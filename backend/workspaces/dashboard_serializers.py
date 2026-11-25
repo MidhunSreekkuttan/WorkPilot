@@ -1,0 +1,90 @@
+from rest_framework import serializers
+
+from .models import Workspace, WorkspaceMembership 
+
+class WorkspaceDashboardMemberSerializer(serializers.ModelSerializer):
+    
+    id = serializers.UUIDField(source="user.id", read_only=True)
+    
+    full_name = serializers.SerializerMethodField()
+    
+    avatar_url = serializers.CharField(source="user.avatar_url", read_only=True)
+    
+    class Meta:
+        model = WorkspaceMembership
+        
+        fields = [
+        "id",
+        "full_name",
+        "avatar_url",
+        ]
+        
+    def get_full_name(self, obj):
+        return obj.user.get_full_name() or obj.user.email.split("@")[0]
+    
+class WorkspaceDashboardSerializer(serializers.ModelSerializer):
+    
+    # Workspace information
+    code = serializers.CharField(source="slug", read_only=True)
+    subtitle = serializers.CharField(source="description", read_only=True)
+    role = serializers.CharField(source="current_role", read_only=True)
+    
+    # Counts from queryset annotations
+    member_count = serializers.IntegerField(read_only=True)
+    projects_count = serializers.IntegerField(read_only=True)
+    total_tasks_count = serializers.IntegerField(read_only=True)
+    completed_tasks_count = serializers.IntegerField(read_only=True)
+    active_tasks_count = serializers.IntegerField(read_only=True)
+    online_count = serializers.IntegerField(read_only=True)
+    
+    # Calculated fields
+    progress = serializers.SerializerMethodField()
+    members = serializers.SerializerMethodField()
+    extra_members = serializers.SerializerMethodField()
+    
+    last_active = serializers.DateTimeField(read_only=True, allow_null=True)
+    
+    class Meta:
+        model = Workspace
+        fields = [
+            "id",
+            "code",
+            "name",
+            "subtitle",
+            "avatar_color",
+            "role",
+
+            "member_count",
+            "projects_count",
+
+            "total_tasks_count",
+            "completed_tasks_count",
+            "active_tasks_count",
+
+            "progress",
+            "online_count",
+            "last_active",
+
+            "members",
+            "extra_members",
+        ]
+        
+    def get_progress(self, obj):
+        total = obj.total_tasks_count
+        completed = obj.completed_tasks_count
+        
+        if total == 0:
+            return 0
+        
+        return round((completed / total) * 100)
+    
+    def get_members(self, obj):
+        # These memberships are loaded using Prefetch in the view.
+        memberships = getattr(obj, "dashboard_members", [])
+        
+        return WorkspaceDashboardMemberSerializer(memberships, many=True).data
+    
+    def get_extra_members(self, obj):
+        displayed_members = len(getattr(obj, "displayed_members", []))
+        
+        return max(obj.member_count - displayed_members, 0)

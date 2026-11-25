@@ -7,7 +7,11 @@ from .views import (
     WorkspaceInvitationCreateView,
 )
 
+from .dashboard_views import WorkspaceDashboardView
+
 urlpatterns = [
+    # New workspace dashboard API
+    path("dashboard/", WorkspaceDashboardView.as_view(), name="workspace-dashboard") ,
     # Workspace collection
     path("", WorkspaceListCreateView.as_view(),name="workspace-list-create"),
     
