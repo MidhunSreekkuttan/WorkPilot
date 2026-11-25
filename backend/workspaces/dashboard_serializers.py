@@ -85,6 +85,6 @@ class WorkspaceDashboardSerializer(serializers.ModelSerializer):
         return WorkspaceDashboardMemberSerializer(memberships, many=True).data
     
     def get_extra_members(self, obj):
-        displayed_members = len(getattr(obj, "displayed_members", []))
+        displayed_members = len(getattr(obj, "dashboard_members", []))
         
         return max(obj.member_count - displayed_members, 0)

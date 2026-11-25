@@ -29,8 +29,6 @@ const WorkSpaceLayout = () => {
 
     if (isLoading) return <LoadingScreen message="Fetching Workspaces" />
 
-    console.log(data?.data);
-
     if (data?.data?.length === 0) {
         return <Navigate to="/onboarding" replace />
     }

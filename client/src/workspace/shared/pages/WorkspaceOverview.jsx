@@ -26,6 +26,8 @@ import {
 import CreateWorkSpace from "../../../components/CreateWorkSpace";
 import JoinWorkSpace from "../../../components/JoinWorkSpace";
 import { PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
+import { useFetchApi } from "../../../coustom-hooks/UseCallApi";
+import LoadingScreen from "../../../components/LoadingScreen";
 
 const initialJoinedWorkspaces = [
   {
@@ -119,16 +121,78 @@ const initialJoinedWorkspaces = [
   },
 ];
 
+const formatRelativeTime = (dateValue) => {
+  if (!dateValue) return "No activity yet"
+
+  const timestamp = new Date(dateValue).getTime()
+  if (Number.isNaN(timestamp)) return "No activity yet";
+
+  const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
+
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes}m ago`;
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+
+  const days = Math.floor(hours / 24);
+
+  return `${days}d ago`
+}
+
 const WorkspaceOverview = () => {
   const navigate = useNavigate();
 
-  const [workspaces, setWorkspaces] = useState(initialJoinedWorkspaces);
   const [activeModal, setActiveModal] = useState(null); // null | "create" | "join"
+  const [localPinnedIds, setLocalPinnedIds] = useState(() => new Set())
+
+  const { data: dashboardResponse, isLoading, isError, refetch } = useFetchApi(
+    ["workspace-dashboard"],
+    "/workspaces/dashboard/",
+    {
+      staleTime: Infinity
+    }
+  )
+
+  const apiWorkspaces = Array.isArray(dashboardResponse?.data) ? dashboardResponse?.data : []
+
+  // Adapt API snake_case fields to the properties used by the workspace cards.
+  const workspaces = apiWorkspaces.map((workspace) => {
+
+    const workspaceId = String(workspace.id)
+    const avatarColor = workspace.avatar_color || "#ff6a00"
+
+    return {
+      id: workspaceId,
+      code: workspace.code || "",
+      name: workspace.name || "Untitled Workspace",
+      subtitle: workspace.subtitle || "",
+      role: workspace.role || "member",
+
+      pinned: typeof workspace.pinned === "boolean" ? workspace.pinned : localPinnedIds.has(workspaceId),
+
+      icon: FaLayerGroup, avatarColor,
+
+      progress: Math.max(0, Math.min(100, Number(workspace.progress) || 0)),
+
+      projectsCount: Number(workspace.projects_count) || 0,
+      activeTasksCount: Number(workspace.active_tasks_count) || 0,
+      onlineCount: Number(workspace.online_count) || 0,
+
+      lastActive: formatRelativeTime(workspace.last_active),
+
+      extraMembers: Math.max(0, Number(workspace.extra_members) || 0),
+
+      members: Array.isArray(workspace.members) ? workspace.members.map(members => members?.avatar_url).filter(avatarUrl => Boolean(avatarUrl)) : []
+    }
+  })
+
   const [roleFilter, setRoleFilter] = useState("all"); // "all" | "manager" | "member" | "pinned"
   const [viewMode, setViewMode] = useState("grid"); // "grid" | "list"
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedCode, setCopiedCode] = useState(null);
 
+  // Handle modal and Escape key.
   useEffect(() => {
     if (activeModal) {
       document.body.style.overflow = "hidden";
@@ -151,11 +215,22 @@ const WorkspaceOverview = () => {
 
   const handleTogglePin = (e, id) => {
     e.stopPropagation();
-    setWorkspaces((prev) =>
-      prev.map((ws) => (ws.id === id ? { ...ws, pinned: !ws.pinned } : ws))
-    );
+
+    setLocalPinnedIds((previous) => {
+      const next = new Set(previous)
+
+      if (next.has(id)) {
+        next.delete(id)
+      } else {
+        next.add(id)
+      }
+
+      return next
+    })
+
   };
 
+  // Copy workspace slug.
   const handleCopyCode = async (e, code) => {
     e.stopPropagation();
     try {
@@ -167,6 +242,7 @@ const WorkspaceOverview = () => {
     }
   };
 
+  // Search and filter workspaces.
   const filteredWorkspaces = workspaces
     .filter((ws) => {
       if (roleFilter === "manager" && ws.role !== "manager") return false;
@@ -183,6 +259,7 @@ const WorkspaceOverview = () => {
     })
     .sort((a, b) => Number(b.pinned) - Number(a.pinned));
 
+  // Dashboard summary statistics.
   const managedCount = workspaces.filter((w) => w.role === "manager").length;
   const memberCount = workspaces.filter((w) => w.role === "member").length;
   const pinnedCount = workspaces.filter((w) => w.pinned).length;
@@ -195,6 +272,27 @@ const WorkspaceOverview = () => {
     { id: "member", label: "Member", count: memberCount },
     { id: "pinned", label: "Pinned", count: pinnedCount },
   ];
+
+  // Loading state.
+  if (isLoading) return <LoadingScreen message="Loading your workspaces..." />
+
+  // API error state.
+  if (isError || !dashboardResponse) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <p className="text-body-md text-text-muted">
+          We could not load your workspaces. Please try again.
+        </p>
+
+        <PrimaryBtn
+          type="button"
+          onClick={() => refetch()}
+          text="Try Again"
+          className="px-5 py-2.5 rounded-xl"
+        />
+      </div>
+    )
+  }
 
   return (
     <>
