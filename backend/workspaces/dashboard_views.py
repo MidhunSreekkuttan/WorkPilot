@@ -5,6 +5,7 @@ from django.db.models import (
     OuterRef,
     Subquery,
     IntegerField,
+    BooleanField,
     Prefetch,
     Value,
 )
@@ -38,6 +39,15 @@ class WorkspaceDashboardView(APIView):
                 user=user,
                 status=WorkspaceMembership.Status.ACTIVE
             ).values("role")[:1]
+        )
+        
+        # Get the current user's pin preference for each workspace.
+        current_pin_query = (
+            WorkspaceMembership.objects.filter(
+                workspace_id=OuterRef("pk"),
+                user=user,
+                status=WorkspaceMembership.Status.ACTIVE
+            ).values("is_pinned")[:1]
         )
         
         # Count active workspace members.
@@ -135,6 +145,15 @@ class WorkspaceDashboardView(APIView):
             .annotate(
                 current_role=Subquery(current_membership),
 
+                is_pinned=Coalesce(
+                    Subquery(
+                        current_pin_query,
+                        output_field=BooleanField()
+                    ),
+                    Value(False),
+                    output_field=BooleanField()                    
+                ),
+                
                 member_count=Coalesce(
                     Subquery(
                         member_count_query,

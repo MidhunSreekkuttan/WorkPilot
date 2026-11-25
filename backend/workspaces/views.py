@@ -28,6 +28,8 @@ from datetime import timedelta
 from django.conf import settings
 from django.utils import timezone
 
+from django.shortcuts import get_object_or_404
+
 # Create your views here.
 
 class WorkspaceListCreateView(APIView):
@@ -269,6 +271,38 @@ class AcceptWorkspaceInvitationView(APIView):
                 "message": "You successfully joined the workspace.",
                 "workspace": WorkspaceSerializer(invitation.workspace).data,
                 "role": membership.role
+            },
+            status=status.HTTP_200_OK
+        )
+        
+class WorkspacePinView(APIView):
+    permission_classes=[IsAuthenticated]
+    
+    def patch(self, request, workspace_id):
+        is_pinned = request.data.get("is_pinned")
+        
+        # Require an actual JSON boolean.
+        if not isinstance(is_pinned, bool):
+            return Response(
+                {"is_pinned": "This field must be true or false."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+            
+            # Only the authenticated user's active membership can be changed.
+        membership = get_object_or_404(
+            WorkspaceMembership,
+            workspace_id=workspace_id,
+            user=request.user,
+            status=WorkspaceMembership.Status.ACTIVE
+        )
+        
+        membership.is_pinned = is_pinned
+        membership.save(update_fields=["is_pinned"])
+        
+        return Response(
+            {
+                "workspace_id": str(workspace_id),
+                "is_pinned": membership.is_pinned,
             },
             status=status.HTTP_200_OK
         )

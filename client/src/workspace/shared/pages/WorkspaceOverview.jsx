@@ -26,100 +26,11 @@ import {
 import CreateWorkSpace from "../../../components/CreateWorkSpace";
 import JoinWorkSpace from "../../../components/JoinWorkSpace";
 import { PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
-import { useFetchApi } from "../../../coustom-hooks/UseCallApi";
+import { useQueryClient } from "@tanstack/react-query";
+import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
+import AxiosInstance from "../../../configs/AxiosInstance";
+import { toast } from "react-toastify";
 import LoadingScreen from "../../../components/LoadingScreen";
-
-const initialJoinedWorkspaces = [
-  {
-    id: "dev-squad",
-    code: "WP-DEV01",
-    name: "Dev Squad",
-    subtitle: "Software Development & Core Architecture",
-    role: "manager",
-    pinned: true,
-    icon: FaCode,
-    iconBg: "bg-brand-orange/15 text-brand-orange border border-brand-orange/30",
-    barColor: "from-brand-orange to-amber-400",
-    progress: 72,
-    projectsCount: 4,
-    activeTasksCount: 18,
-    onlineCount: 5,
-    lastActive: "2m ago",
-    extraMembers: "+3",
-    members: [
-      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=80",
-    ],
-  },
-  {
-    id: "marketing-hub",
-    code: "WP-MKT04",
-    name: "Marketing Hub",
-    subtitle: "Product Launches, Growth & Content Strategy",
-    role: "member",
-    pinned: true,
-    icon: FaBullhorn,
-    iconBg: "bg-brand-emerald/15 text-brand-emerald border border-brand-emerald/30",
-    barColor: "from-brand-emerald to-teal-400",
-    progress: 48,
-    projectsCount: 3,
-    activeTasksCount: 11,
-    onlineCount: 3,
-    lastActive: "18m ago",
-    extraMembers: "+2",
-    members: [
-      "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80",
-    ],
-  },
-  {
-    id: "creative-studio",
-    code: "WP-UXD09",
-    name: "Creative Studio",
-    subtitle: "Kinetic Design System & Brand Tokens",
-    role: "manager",
-    pinned: false,
-    icon: FaPalette,
-    iconBg: "bg-brand-cyan/15 text-brand-cyan border border-brand-cyan/30",
-    barColor: "from-brand-cyan to-sky-400",
-    progress: 85,
-    projectsCount: 5,
-    activeTasksCount: 9,
-    onlineCount: 4,
-    lastActive: "1h ago",
-    extraMembers: "+1",
-    members: [
-      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=100&auto=format&fit=crop&q=80",
-    ],
-  },
-  {
-    id: "cloud-infra-ops",
-    code: "WP-OPS88",
-    name: "Nexus Cloud Ops",
-    subtitle: "Kubernetes Clusters, CI/CD & SRE Telemetry",
-    role: "member",
-    pinned: false,
-    icon: FaServer,
-    iconBg: "bg-primary/15 text-primary border border-primary/30",
-    barColor: "from-indigo-500 to-purple-500",
-    progress: 64,
-    projectsCount: 6,
-    activeTasksCount: 22,
-    onlineCount: 6,
-    lastActive: "3h ago",
-    extraMembers: "+5",
-    members: [
-      "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&auto=format&fit=crop&q=80",
-    ],
-  },
-];
 
 const formatRelativeTime = (dateValue) => {
   if (!dateValue) return "No activity yet"
@@ -144,7 +55,80 @@ const WorkspaceOverview = () => {
   const navigate = useNavigate();
 
   const [activeModal, setActiveModal] = useState(null); // null | "create" | "join"
-  const [localPinnedIds, setLocalPinnedIds] = useState(() => new Set())
+
+  const queryClient = useQueryClient()
+
+  // Track pending requests separately for each workspace.
+  const [pendingPinIds, setPendingPinIds] = useState(() => new Set());
+
+  const pinWorkspaceMutation = useMutateApi(
+    ({ workspaceId, isPinned }) => AxiosInstance.patch(`/workspaces/${workspaceId}/pin/`,
+      { is_pinned: isPinned }
+    ),
+    {
+      // Optimistically update the UI before the server responds.
+      onMutate: async ({ workspaceId, isPinned }) => {
+        const queryKey = ["workspace-dashboard"]
+
+        await queryClient.cancelQueries({ queryKey })
+
+        const previousDashboard = queryClient.getQueryData(queryKey)
+
+        const previousPinned = previousDashboard?.data?.find(workspace => String(workspace.id) === String(workspaceId))?.is_pinned
+
+        queryClient.setQueryData(queryKey, (oldResponse) => {
+          if (!oldResponse || !Array.isArray(oldResponse.data)) return oldResponse
+
+          return {
+            ...oldResponse,
+            data: oldResponse.data.map(workspace => String(workspace.id) === String(workspaceId) ?
+              { ...workspace, is_pinned: isPinned } : workspace
+            )
+          }
+        })
+
+        return { workspaceId, previousPinned }
+      },
+
+      // Restore the previous state if the request fails.
+      onError: (error, _, context) => {
+        if (context?.previousPinned !== undefined) {
+          queryClient.setQueryData(
+            ["workspace-dashboard"],
+            (oldResponse) => {
+              if (!oldResponse || !Array.isArray(oldResponse.data)) return oldResponse
+
+              return {
+                ...oldResponse,
+                data: oldResponse.data.map((workspace) => {
+                  String(workspace.id) === String(context.workspaceId) ?
+                    {
+                      ...workspace,
+                      is_pinned: context.previousPinned
+                    } :
+                    workspace
+                })
+              }
+            }
+          )
+        }
+
+        toast.error(error?.response?.data?.detail || "Unable to update workspace pin.")
+      },
+
+      // Confirm the final state with the backend.
+      onSettled: (_data, _error, variables) => {
+        // Release only this workspace's pending state.
+        setPendingPinIds((previous) => {
+          const update = new Set(previous)
+          update.delete(String(variables.workspaceId))
+          return update
+        })
+
+        queryClient.invalidateQueries({ queryKey: ["workspace-dashboard"] })
+      }
+    }
+  )
 
   const { data: dashboardResponse, isLoading, isError, refetch } = useFetchApi(
     ["workspace-dashboard"],
@@ -169,7 +153,7 @@ const WorkspaceOverview = () => {
       subtitle: workspace.subtitle || "",
       role: workspace.role || "member",
 
-      pinned: typeof workspace.pinned === "boolean" ? workspace.pinned : localPinnedIds.has(workspaceId),
+      pinned: Boolean(workspace.is_pinned),
 
       icon: FaLayerGroup, avatarColor,
 
@@ -213,21 +197,24 @@ const WorkspaceOverview = () => {
     };
   }, [activeModal]);
 
-  const handleTogglePin = (e, id) => {
+  const handleTogglePin = (e, workspace) => {
     e.stopPropagation();
 
-    setLocalPinnedIds((previous) => {
-      const next = new Set(previous)
+    const workspaceId = String(workspace.id);
 
-      if (next.has(id)) {
-        next.delete(id)
-      } else {
-        next.add(id)
-      }
+    // Prevent duplicate requests for the same workspace only.
+    if (pendingPinIds.has(workspaceId)) return
 
-      return next
+    setPendingPinIds((previous) => {
+      const update = new Set(previous)
+      update.add(workspaceId)
+      return update
     })
 
+    pinWorkspaceMutation.mutate({
+      workspaceId,
+      isPinned: !workspace.pinned
+    })
   };
 
   // Copy workspace slug.
@@ -526,8 +513,11 @@ const WorkspaceOverview = () => {
 
                         <button
                           type="button"
-                          onClick={(e) => handleTogglePin(e, ws.id)}
-                          aria-label="Pin workspace"
+                          onClick={(e) => handleTogglePin(e, ws)}
+                          disabled={pendingPinIds.has(ws.id)}
+                          aria-label={ws.pinned ? "Unpin workspace" : "Pin workspace"}
+                          aria-pressed={ws.pinned}
+                          title={ws.pinned ? "Unpin workspace" : "Pin workspace"}
                           className="p-2 rounded-lg text-text-muted hover:text-amber-400 hover:bg-card transition-colors cursor-pointer shrink-0"
                         >
                           {ws.pinned ? (

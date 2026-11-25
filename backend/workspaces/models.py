@@ -84,6 +84,8 @@ class WorkspaceMembership(models.Model):
         related_name="workspace_memberships"
     )
     
+    is_pinned = models.BooleanField(default=False)
+    
     role = models.CharField(
         max_length=20,
         choices=Role.choices,

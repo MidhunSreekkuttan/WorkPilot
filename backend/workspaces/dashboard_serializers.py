@@ -42,6 +42,8 @@ class WorkspaceDashboardSerializer(serializers.ModelSerializer):
     members = serializers.SerializerMethodField()
     extra_members = serializers.SerializerMethodField()
     
+    is_pinned = serializers.BooleanField(read_only=True)
+    
     last_active = serializers.DateTimeField(read_only=True, allow_null=True)
     
     class Meta:
@@ -53,6 +55,7 @@ class WorkspaceDashboardSerializer(serializers.ModelSerializer):
             "subtitle",
             "avatar_color",
             "role",
+            "is_pinned",
 
             "member_count",
             "projects_count",
