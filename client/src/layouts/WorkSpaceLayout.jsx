@@ -19,12 +19,12 @@ const WorkSpaceLayout = () => {
         }
     )
 
-    const { data: detailResponse, isLoading: isDetailLoading } = useFetchApi(
-        ["workspace-detail", workspaceId],
-        `workspaces/${workspaceId}/`,
+    const { data: overviewResponse, isLoading: isOverviewLoading } = useFetchApi(
+        ["workspace-overview", workspaceId],
+        `/workspaces/${workspaceId}/overview/`,
         {
             enabled: Boolean(workspaceId),
-            staleTime: 60 * 1000,
+            staleTime: 30 * 1000,
         }
     )
 
@@ -43,9 +43,9 @@ const WorkSpaceLayout = () => {
     const matchedWorkspace = Array.isArray(data?.data)
         ? data.data.find((ws) => String(ws.id) === String(workspaceId))
         : null;
-    const activeWorkspace = detailResponse?.data || matchedWorkspace || null;
+    const activeWorkspace = overviewResponse?.data?.workspace || matchedWorkspace || null;
     const role = activeWorkspace?.role || "member";
-    const isWorkspaceLoading = Boolean(workspaceId) && isDetailLoading && !activeWorkspace;
+    const isWorkspaceLoading = Boolean(workspaceId) && isOverviewLoading && !activeWorkspace;
 
     return (
         <div className="flex flex-col">
