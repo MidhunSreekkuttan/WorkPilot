@@ -9,6 +9,7 @@ from .views import (
 )
 
 from .dashboard_views import WorkspaceDashboardView
+from .overview_views import WorkspaceOverviewView
 
 urlpatterns = [
     # New workspace dashboard API
@@ -18,6 +19,9 @@ urlpatterns = [
     
     # Workspace details
     path("<uuid:workspace_id>/", WorkspaceDetailView.as_view(), name="workspace-detail"),
+    
+    # Workspace command overview API
+    path("<uuid:workspace_id>/overview/", WorkspaceOverviewView.as_view(), name="workspace-overview"),
     
     path("<uuid:workspace_id>/pin/", WorkspacePinView.as_view(), name="workspace-pin"),
     
