@@ -140,8 +140,8 @@ class TaskWriteSerializer(serializers.ModelSerializer):
         if instance.status == Task.Status.COMPLETED:
             if not instance.completed_at:
                 instance.completed_at = timezone.now()
-            else:
-                instance.completed_at = None
+        else:
+            instance.completed_at = None
                 
         instance.save()
         return instance

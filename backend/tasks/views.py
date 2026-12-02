@@ -80,15 +80,13 @@ def create_task_notification(recipient, actor, workspace, kind, title, body, tas
     )
     
 def sync_task_completion(task):
-    
     if task.status == Task.Status.COMPLETED:
-        
-        if not task.complete_at:
-            task.complete_at = timezone.now()
+        if not task.completed_at:
+            task.completed_at = timezone.now()
             task.save(update_fields=["completed_at", "updated_at"])
-        elif task.complete_at:
-            task.complete_at = None
-            task.save(updated_fields=["completed_at", "updated_at"])
+    elif task.completed_at:
+        task.completed_at = None
+        task.save(update_fields=["completed_at", "updated_at"])
             
 # Task List / Create
 class TaskListCreateView(APIView):
@@ -134,7 +132,7 @@ class TaskListCreateView(APIView):
         assignee = request.query_params.get("assignee", "").strip()
         
         if assignee:
-            tasks = tasks,filter("overdue", "").strip().lower()
+            tasks = tasks.filter(assigned_to_id=assignee)
             
         # Overdue tasks
         overdue = request.query_params.get("overdue", "").strip().lower()
@@ -273,67 +271,67 @@ class TaskDetailView(APIView):
                 partial=True
             )
                 
-            serializer.is_valid(raise_exception=True)
+        serializer.is_valid(raise_exception=True)
+            
+        task = serializer.save()
+            
+        sync_task_completion(task)
+            
+        # Activity log
+        if previous_status != task.status:
+            create_task_activity(
+                workspace=membership.workspace,
+                actor=request.user,
+                task=task,
+                action="task.status_updated",
+                summery=(
+                    f'Changed "{task.title}" status '
+                    f'from {previous_status} to {task.status}.'
+                ),
+                metadata={
+                    "old_status": previous_status,
+                    "new_status": task.status
+                }
+            )
                 
-            task = serializer.save()
+            # Notify the task creator when another user changes status.
+            create_task_notification(
+                recipient=task.created_by,
+                actor=request.user,
+                workspace=membership.workspace,
+                kind="task_status_updated",
+                title="Task status updated",
+                body=(
+                    f'"{task.title}" is now '
+                    f'{task.get_status_display()}.'
+                ),
+                task=task
+            )
                 
-            sync_task_completion(task)
+        # Notify newly assigned member.
+        if previous_assignee_id != task.assigned_to_id:
+            create_task_activity(
+                workspace=membership.workspace,
+                actor=request.user,
+                task=task,
+                action="task.assigned",
+                summery=f'Updated assignee for "{task.title}"'
+            )
                 
-            # Activity log
-            if previous_status != task.status:
-                create_task_activity(
-                    workspace=membership.workspace,
-                    actor=request.user,
-                    task=task,
-                    action="task.status_updated",
-                    summery=(
-                        f'Changed "{task.title}" status'
-                        f'from {previous_status} to {task.status}.'
-                    ),
-                    metadata={
-                        "old_status": previous_status,
-                        "new_status": task.status
-                    }
-                )
-                    
-                # Notify the task creator when another user changes status.
+            if task.assigned_to:
                 create_task_notification(
-                    recipient=task.created_by,
+                    recipient=task.assigned_to.user,
                     actor=request.user,
                     workspace=membership.workspace,
-                    kind="task_status_updated",
-                    title="Task status updated",
-                    body=(
-                        f'"{task.title}" is now'
-                        f'{task.get_status_display()}.'
-                    ),
+                    kind="task_assigned",
+                    title="Task assigned to you",
+                    body=f'You have been assigned "{task.title}".',
                     task=task
                 )
                     
-            # Notify newly assigned member.
-            if previous_assignee_id != task.assigned_to_id:
-                create_task_activity(
-                    workspace=membership.workspace,
-                    actor=request.user,
-                    task=task,
-                    action="tsak.assigned",
-                    summery=f'Updated assingee for "{task.title}"'
-                )
-                    
-                if task.assigned_to:
-                    create_task_notification(
-                        recipient=task.assigned_to.user,
-                        actor=request.user,
-                        workspace=membership.workspace,
-                        kind="task_assigned",
-                        title="Task assigned to you",
-                        body=f'You have been assigned "{task.title}".',
-                        task=task
-                    )
-                        
-            task = get_task_queryset(project).get(id=task.id)
-                
-            return Response(TaskSerializer(task).data, status=status.HTTP_200_OK)
+        task = get_task_queryset(project).get(id=task.id)
+            
+        return Response(TaskSerializer(task).data, status=status.HTTP_200_OK)
             
     def delete(self, request, workspace_id, project_id, task_id):
             

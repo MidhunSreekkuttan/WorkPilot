@@ -46,9 +46,6 @@ def get_annotated_projects_queryset(workspace, current_membership):
     )
     
 class ProjectListCreateView(APIView):
-    permission_classes=[IsAuthenticated]
-    
-class ProjectListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, workspace_id):
@@ -146,7 +143,8 @@ class ProjectDetailView(APIView):
             workspace=membership.workspace,
             actor=request.user,
             action="project.updated",
-            target_type=str(project.id),
+            target_type="project",
+            target_id=str(project.id),
             summary=f'Updated project "{project.name}"',
             metadata={"status" : project.status}
         )
