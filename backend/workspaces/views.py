@@ -116,6 +116,13 @@ class WorkspaceDetailView(APIView):
         workspace = serializer.save()
         
         return Response(WorkspaceSerializer(workspace).data)
+
+    @transaction.atomic
+    def delete(self, request, workspace_id):
+        membership = get_workspace_membership(request.user, workspace_id)
+        require_workspace_manager(membership)
+        membership.workspace.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
     
 def get_workspace_members_queryset(workspace):
     return (

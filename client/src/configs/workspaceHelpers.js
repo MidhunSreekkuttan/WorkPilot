@@ -53,3 +53,33 @@ export const syncWorkspaceCaches = async (queryClient, workspace, role) => {
   await Promise.all(invalidations);
 };
 
+export const removeWorkspaceFromCaches = async (queryClient, workspaceId) => {
+  const targetId = String(workspaceId);
+
+  queryClient.setQueryData(["workspace"], (oldResponse) => {
+    if (!oldResponse || !Array.isArray(oldResponse.data)) return oldResponse;
+    return {
+      ...oldResponse,
+      data: oldResponse.data.filter((ws) => String(ws.id) !== targetId),
+    };
+  });
+
+  queryClient.setQueryData(["workspace-dashboard"], (oldResponse) => {
+    if (!oldResponse || !Array.isArray(oldResponse.data)) return oldResponse;
+    return {
+      ...oldResponse,
+      data: oldResponse.data.filter((ws) => String(ws.id) !== targetId),
+    };
+  });
+
+  queryClient.removeQueries({
+    queryKey: ["workspace-overview", targetId],
+    exact: true,
+  });
+
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["workspace"] }),
+    queryClient.invalidateQueries({ queryKey: ["workspace-dashboard"] }),
+  ]);
+};
+

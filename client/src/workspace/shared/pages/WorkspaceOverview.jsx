@@ -6,6 +6,7 @@ import {
   FaCheck,
   FaClock,
   FaCopy,
+  FaExclamationTriangle,
   FaFolderOpen,
   FaLayerGroup,
   FaListUl,
@@ -13,15 +14,21 @@ import {
   FaRegStar,
   FaSearch,
   FaShieldAlt,
+  FaSpinner,
   FaStar,
   FaStepBackward,
   FaTasks,
   FaThLarge,
+  FaTrashAlt,
   FaUsers,
 } from "react-icons/fa";
 import CreateWorkSpace from "../../../components/CreateWorkSpace";
 import JoinWorkSpace from "../../../components/JoinWorkSpace";
-import { PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
+import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
+import {
+  extractApiError,
+  removeWorkspaceFromCaches,
+} from "../../../configs/workspaceHelpers";
 import { useQueryClient } from "@tanstack/react-query";
 import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
 import AxiosInstance from "../../../configs/AxiosInstance";
@@ -105,15 +112,69 @@ const WorkspaceMemberAvatar = ({ src, name }) => {
   );
 };
 
+const WorkspaceQuickActions = ({
+  workspace,
+  isManager,
+  isPinPending,
+  onTogglePin,
+  onDelete,
+}) => (
+  <div className="flex items-center gap-1 shrink-0">
+    <button
+      type="button"
+      onClick={(e) => onTogglePin(e, workspace)}
+      disabled={isPinPending}
+      aria-label={workspace.pinned ? "Unpin workspace" : "Pin workspace"}
+      aria-pressed={workspace.pinned}
+      title={workspace.pinned ? "Unpin workspace" : "Pin workspace"}
+      className="p-2 rounded-lg text-text-muted hover:text-amber-400 hover:bg-card transition-colors cursor-pointer shrink-0"
+    >
+      {workspace.pinned ? (
+        <FaStar className="text-amber-400 text-sm" />
+      ) : (
+        <FaRegStar className="text-sm" />
+      )}
+    </button>
+    {isManager && (
+      <button
+        type="button"
+        onClick={(e) => onDelete(e, workspace)}
+        aria-label={`Delete ${workspace.name}`}
+        title="Delete workspace"
+        className="p-2 rounded-lg text-text-muted hover:text-error hover:bg-error/10 transition-colors cursor-pointer shrink-0"
+      >
+        <FaTrashAlt className="text-xs" />
+      </button>
+    )}
+  </div>
+);
+
 const WorkspaceOverview = () => {
   const navigate = useNavigate();
 
   const [activeModal, setActiveModal] = useState(null); // null | "create" | "join"
+  const [workspaceToDelete, setWorkspaceToDelete] = useState(null);
 
   const queryClient = useQueryClient()
 
   // Track pending requests separately for each workspace.
   const [pendingPinIds, setPendingPinIds] = useState(() => new Set());
+
+  const deleteWorkspaceMutation = useMutateApi(
+    (workspace) => AxiosInstance.delete(`/workspaces/${workspace.id}/`),
+    {
+      onSuccess: async (_response, workspace) => {
+        await removeWorkspaceFromCaches(queryClient, workspace.id);
+        setWorkspaceToDelete(null);
+        toast.success(`Workspace "${workspace.name}" deleted.`);
+      },
+      onError: (error) => {
+        toast.error(
+          extractApiError(error, "Unable to delete workspace. Please try again.")
+        );
+      },
+    }
+  );
 
   const pinWorkspaceMutation = useMutateApi(
     ({ workspaceId, isPinned }) => AxiosInstance.patch(`/workspaces/${workspaceId}/pin/`,
@@ -249,7 +310,7 @@ const WorkspaceOverview = () => {
 
   // Handle modal and Escape key.
   useEffect(() => {
-    if (activeModal) {
+    if (activeModal || workspaceToDelete) {
       document.body.style.overflow = "hidden";
     } else {
       document.body.style.overflow = "";
@@ -258,6 +319,9 @@ const WorkspaceOverview = () => {
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
         setActiveModal(null);
+        if (!deleteWorkspaceMutation.isPending) {
+          setWorkspaceToDelete(null);
+        }
       }
     };
 
@@ -266,7 +330,13 @@ const WorkspaceOverview = () => {
       document.body.style.overflow = "";
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [activeModal]);
+  }, [activeModal, workspaceToDelete, deleteWorkspaceMutation.isPending]);
+
+  const handleOpenDeleteModal = (e, workspace) => {
+    e.stopPropagation();
+    if (deleteWorkspaceMutation.isPending) return;
+    setWorkspaceToDelete(workspace);
+  };
 
   const handleTogglePin = (e, workspace) => {
     e.stopPropagation();
@@ -587,21 +657,13 @@ const WorkspaceOverview = () => {
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={(e) => handleTogglePin(e, ws)}
-                          disabled={pendingPinIds.has(ws.id)}
-                          aria-label={ws.pinned ? "Unpin workspace" : "Pin workspace"}
-                          aria-pressed={ws.pinned}
-                          title={ws.pinned ? "Unpin workspace" : "Pin workspace"}
-                          className="p-2 rounded-lg text-text-muted hover:text-amber-400 hover:bg-card transition-colors cursor-pointer shrink-0"
-                        >
-                          {ws.pinned ? (
-                            <FaStar className="text-amber-400 text-sm" />
-                          ) : (
-                            <FaRegStar className="text-sm" />
-                          )}
-                        </button>
+                        <WorkspaceQuickActions
+                          workspace={ws}
+                          isManager={isManager}
+                          isPinPending={pendingPinIds.has(ws.id)}
+                          onTogglePin={handleTogglePin}
+                          onDelete={handleOpenDeleteModal}
+                        />
                       </div>
 
                       {/* Workspace Invite Key & Quick Stats */}
@@ -815,21 +877,13 @@ const WorkspaceOverview = () => {
                         </div>
 
                         <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={(e) => handleTogglePin(e, ws)}
-                            disabled={pendingPinIds.has(ws.id)}
-                            aria-label={ws.pinned ? "Unpin workspace" : "Pin workspace"}
-                            aria-pressed={ws.pinned}
-                            title={ws.pinned ? "Unpin workspace" : "Pin workspace"}
-                            className="p-2 rounded-lg text-text-muted hover:text-amber-400 hover:bg-card transition-colors cursor-pointer shrink-0"
-                          >
-                            {ws.pinned ? (
-                              <FaStar className="text-amber-400 text-sm" />
-                            ) : (
-                              <FaRegStar className="text-sm" />
-                            )}
-                          </button>
+                          <WorkspaceQuickActions
+                            workspace={ws}
+                            isManager={isManager}
+                            isPinPending={pendingPinIds.has(ws.id)}
+                            onTogglePin={handleTogglePin}
+                            onDelete={handleOpenDeleteModal}
+                          />
                           <SecondaryBtn
                             type="button"
                             onClick={(e) => {
@@ -866,6 +920,75 @@ const WorkspaceOverview = () => {
         )}
         {activeModal === "join" && (
           <JoinWorkSpace setActiveModal={setActiveModal} />
+        )}
+
+        {/* CONFIRM DELETE WORKSPACE MODAL */}
+        {workspaceToDelete && (
+          <div
+            onClick={(e) => {
+              if (
+                e.target === e.currentTarget &&
+                !deleteWorkspaceMutation.isPending
+              ) {
+                setWorkspaceToDelete(null);
+              }
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+          >
+            <div className="w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl p-6 flex flex-col gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-error/15 border border-error/30 text-error flex items-center justify-center shrink-0">
+                  <FaExclamationTriangle className="text-base" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-headline-sm font-bold text-text-main">
+                    Delete Workspace
+                  </h3>
+                  <p className="text-body-sm text-text-muted mt-1">
+                    Permanently delete{" "}
+                    <strong className="text-text-main">
+                      {workspaceToDelete.name}
+                    </strong>{" "}
+                    {workspaceToDelete.code ? (
+                      <span className="font-mono text-xs text-brand-cyan">
+                        ({workspaceToDelete.code})
+                      </span>
+                    ) : null}
+                    ? This will permanently remove all {workspaceToDelete.projectsCount}{" "}
+                    {workspaceToDelete.projectsCount === 1 ? "project" : "projects"},
+                    tasks, files, memberships, and activity logs inside it.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant/30">
+                <GhostBtn
+                  type="button"
+                  disabled={deleteWorkspaceMutation.isPending}
+                  onClick={() => setWorkspaceToDelete(null)}
+                  text="Cancel"
+                  className="px-4 py-2 rounded-lg disabled:opacity-60 disabled:cursor-not-allowed"
+                />
+                <button
+                  type="button"
+                  disabled={deleteWorkspaceMutation.isPending}
+                  onClick={() =>
+                    deleteWorkspaceMutation.mutate(workspaceToDelete)
+                  }
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-error hover:brightness-110 text-white text-label-md font-semibold transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {deleteWorkspaceMutation.isPending && (
+                    <FaSpinner className="text-xs animate-spin" />
+                  )}
+                  <span>
+                    {deleteWorkspaceMutation.isPending
+                      ? "Deleting..."
+                      : "Delete Workspace"}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </>

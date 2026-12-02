@@ -499,3 +499,28 @@ class WorkspaceOverviewAndTasksTests(APITestCase):
                 email="failed@workpilot.dev",
             ).exists()
         )
+
+    def test_manager_can_delete_workspace_and_member_cannot(self):
+        detail_url = reverse(
+            "workspace-detail",
+            kwargs={"workspace_id": self.workspace.id},
+        )
+
+        # Member cannot delete workspace
+        self.client.force_authenticate(user=self.member_user)
+        member_resp = self.client.delete(detail_url)
+        self.assertEqual(member_resp.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertTrue(Workspace.objects.filter(id=self.workspace.id).exists())
+
+        # Outsider cannot delete workspace
+        self.client.force_authenticate(user=self.outsider_user)
+        outsider_resp = self.client.delete(detail_url)
+        self.assertEqual(outsider_resp.status_code, status.HTTP_404_NOT_FOUND)
+
+        # Manager deletes workspace and cascading child records
+        self.client.force_authenticate(user=self.manager_user)
+        manager_resp = self.client.delete(detail_url)
+        self.assertEqual(manager_resp.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Workspace.objects.filter(id=self.workspace.id).exists())
+        self.assertFalse(Project.objects.filter(workspace_id=self.workspace.id).exists())
+        self.assertFalse(Task.objects.filter(project__workspace_id=self.workspace.id).exists())
