@@ -1,7 +1,10 @@
 from django.contrib import admin
 from django.urls import path, include
 
-from workspaces.views import AcceptWorkspaceInvitationView
+from workspaces.views import (
+    AcceptWorkspaceInvitationView,
+    PreviewWorkspaceInvitationView,
+)
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -12,6 +15,7 @@ urlpatterns = [
     # Workspaces
     path("api/workspaces/", include("workspaces.urls")),
     
-    # Accept invitation
-    path("api/workspace-invitations/accept/", AcceptWorkspaceInvitationView.as_view(), name="workspace-invitation-accept")
+    # Invitation preview & acceptance
+    path("api/workspace-invitations/preview/", PreviewWorkspaceInvitationView.as_view(), name="workspace-invitation-preview"),
+    path("api/workspace-invitations/accept/", AcceptWorkspaceInvitationView.as_view(), name="workspace-invitation-accept"),
 ]

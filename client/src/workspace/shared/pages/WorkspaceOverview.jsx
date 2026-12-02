@@ -1,21 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { useNavigate } from "react-router-dom";
 import {
   FaArrowRight,
-  FaBullhorn,
   FaCheck,
   FaClock,
-  FaCode,
   FaCopy,
   FaFolderOpen,
   FaLayerGroup,
   FaListUl,
-  FaPalette,
   FaPlus,
   FaRegStar,
   FaSearch,
-  FaServer,
   FaShieldAlt,
   FaStar,
   FaStepBackward,
@@ -50,6 +46,64 @@ const formatRelativeTime = (dateValue) => {
 
   return `${days}d ago`
 }
+
+const getInitials = (name) => {
+  if (!name) return "?";
+  const parts = String(name).trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  return (parts[0] || "?").slice(0, 2).toUpperCase();
+};
+
+const WORKSPACE_ACCENT_BARS = {
+  "#ff6a00": "from-brand-orange to-amber-400",
+  "#00a6e0": "from-brand-cyan to-sky-400",
+  "#00ae78": "from-brand-emerald to-teal-400",
+  "#93000a": "from-rose-500 to-brand-orange",
+};
+
+const getWorkspaceAccent = (avatarColor) => {
+  const normalizedColor = /^#[0-9a-f]{6}$/i.test(String(avatarColor || "").trim())
+    ? String(avatarColor).trim().toLowerCase()
+    : "#ff6a00";
+
+  return {
+    avatarColor: normalizedColor,
+    iconStyle: {
+      backgroundColor: `${normalizedColor}22`,
+      color: normalizedColor,
+      borderColor: `${normalizedColor}4d`,
+    },
+    barColor:
+      WORKSPACE_ACCENT_BARS[normalizedColor] || "from-brand-orange to-amber-400",
+  };
+};
+
+const WorkspaceMemberAvatar = ({ src, name }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  if (src && !imgFailed) {
+    return (
+      <img
+        src={src}
+        alt={name || "Team member"}
+        title={name || "Team member"}
+        onError={() => setImgFailed(true)}
+        className="w-7 h-7 rounded-full object-cover ring-2 ring-panel dark:ring-surface-container"
+      />
+    );
+  }
+
+  return (
+    <div
+      title={name || "Team member"}
+      className="w-7 h-7 rounded-full ring-2 ring-panel dark:ring-surface-container bg-brand-orange/15 text-brand-orange border border-brand-orange/30 text-[10px] font-mono font-bold flex items-center justify-center"
+    >
+      {getInitials(name)}
+    </div>
+  );
+};
 
 const WorkspaceOverview = () => {
   const navigate = useNavigate();
@@ -100,14 +154,14 @@ const WorkspaceOverview = () => {
 
               return {
                 ...oldResponse,
-                data: oldResponse.data.map((workspace) => {
-                  String(workspace.id) === String(context.workspaceId) ?
-                    {
-                      ...workspace,
-                      is_pinned: context.previousPinned
-                    } :
-                    workspace
-                })
+                data: oldResponse.data.map((workspace) =>
+                  String(workspace.id) === String(context.workspaceId)
+                    ? {
+                        ...workspace,
+                        is_pinned: context.previousPinned,
+                      }
+                    : workspace
+                ),
               }
             }
           )
@@ -134,7 +188,7 @@ const WorkspaceOverview = () => {
     ["workspace-dashboard"],
     "/workspaces/dashboard/",
     {
-      staleTime: Infinity
+      staleTime: 30 * 1000,
     }
   )
 
@@ -142,20 +196,22 @@ const WorkspaceOverview = () => {
 
   // Adapt API snake_case fields to the properties used by the workspace cards.
   const workspaces = apiWorkspaces.map((workspace) => {
-
     const workspaceId = String(workspace.id)
-    const avatarColor = workspace.avatar_color || "#ff6a00"
+    const { avatarColor, iconStyle, barColor } = getWorkspaceAccent(workspace.avatar_color)
 
     return {
       id: workspaceId,
       code: workspace.code || "",
       name: workspace.name || "Untitled Workspace",
-      subtitle: workspace.subtitle || "",
+      subtitle: workspace.subtitle || "Workspace Collaboration Hub",
       role: workspace.role || "member",
 
       pinned: Boolean(workspace.is_pinned),
 
-      icon: FaLayerGroup, avatarColor,
+      icon: FaLayerGroup,
+      avatarColor,
+      iconStyle,
+      barColor,
 
       progress: Math.max(0, Math.min(100, Number(workspace.progress) || 0)),
 
@@ -167,7 +223,13 @@ const WorkspaceOverview = () => {
 
       extraMembers: Math.max(0, Number(workspace.extra_members) || 0),
 
-      members: Array.isArray(workspace.members) ? workspace.members.map(members => members?.avatar_url).filter(avatarUrl => Boolean(avatarUrl)) : []
+      members: Array.isArray(workspace.members)
+        ? workspace.members.map((member, index) => ({
+            id: member?.id || `${workspaceId}-member-${index}`,
+            fullName: member?.full_name || "Member",
+            avatarUrl: member?.avatar_url || "",
+          }))
+        : [],
     }
   })
 
@@ -175,6 +237,15 @@ const WorkspaceOverview = () => {
   const [viewMode, setViewMode] = useState("grid"); // "grid" | "list"
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedCode, setCopiedCode] = useState(null);
+  const copyTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   // Handle modal and Escape key.
   useEffect(() => {
@@ -220,12 +291,16 @@ const WorkspaceOverview = () => {
   // Copy workspace slug.
   const handleCopyCode = async (e, code) => {
     e.stopPropagation();
+    if (!code) return;
     try {
       await navigator.clipboard.writeText(code);
       setCopiedCode(code);
-      setTimeout(() => setCopiedCode(null), 1600);
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = setTimeout(() => setCopiedCode(null), 1600);
     } catch {
-      // Fallback if clipboard permission is denied
+      toast.error("Unable to copy workspace key.");
     }
   };
 
@@ -403,7 +478,7 @@ const WorkspaceOverview = () => {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Filter by name or WP key..."
+                  placeholder="Filter by name or workspace key..."
                   className="input-kinetic pl-9 h-9 text-body-sm bg-surface-container-lowest"
                 />
               </div>
@@ -485,7 +560,8 @@ const WorkspaceOverview = () => {
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-start gap-3.5 min-w-0">
                           <div
-                            className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${ws.iconBg}`}
+                            style={ws.iconStyle}
+                            className="w-12 h-12 rounded-xl border flex items-center justify-center shrink-0"
                           >
                             <Icon className="text-xl" />
                           </div>
@@ -549,19 +625,20 @@ const WorkspaceOverview = () => {
                         <button
                           type="button"
                           onClick={(e) => handleCopyCode(e, ws.code)}
-                          title="Copy invite key"
-                          className="p-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/30 hover:border-brand-orange/50 flex flex-col text-left transition-colors cursor-pointer"
+                          disabled={!ws.code}
+                          title="Copy workspace key"
+                          className="p-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/30 hover:border-brand-orange/50 flex flex-col text-left transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-default"
                         >
-                          <span className="text-[10px] font-mono text-text-muted uppercase flex items-center justify-between">
-                            <span>Invite Key</span>
+                          <span className="text-[10px] font-mono text-text-muted uppercase flex items-center justify-between w-full">
+                            <span>Workspace Key</span>
                             {copiedCode === ws.code ? (
                               <FaCheck className="text-brand-emerald text-[9px]" />
                             ) : (
                               <FaCopy className="text-[9px]" />
                             )}
                           </span>
-                          <span className="text-xs font-bold text-brand-cyan font-mono mt-1 truncate">
-                            {ws.code}
+                          <span className="text-xs font-bold text-brand-cyan font-mono mt-1 truncate w-full">
+                            {ws.code || "—"}
                           </span>
                         </button>
                       </div>
@@ -587,23 +664,29 @@ const WorkspaceOverview = () => {
 
                     {/* Card Footer: Members + Quick Route Links */}
                     <div className="pt-3.5 border-t border-outline-variant/30 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
                         <div className="flex items-center -space-x-2">
-                          {ws.members.map((avatarUrl, idx) => (
-                            <img
-                              key={idx}
-                              src={avatarUrl}
-                              alt="Team member"
-                              className="w-7 h-7 rounded-full object-cover ring-2 ring-panel dark:ring-surface-container"
+                          {ws.members.map((member) => (
+                            <WorkspaceMemberAvatar
+                              key={member.id}
+                              src={member.avatarUrl}
+                              name={member.fullName}
                             />
                           ))}
-                          <div className="w-7 h-7 rounded-full ring-2 ring-panel dark:ring-surface-container bg-card dark:bg-surface-container-highest text-text-muted text-[10px] font-bold flex items-center justify-center">
-                            {ws.extraMembers}
-                          </div>
+                          {ws.extraMembers > 0 && (
+                            <div className="w-7 h-7 rounded-full ring-2 ring-panel dark:ring-surface-container bg-card dark:bg-surface-container-highest text-text-muted text-[10px] font-bold flex items-center justify-center">
+                              +{ws.extraMembers}
+                            </div>
+                          )}
                         </div>
-                        <span className="text-[11px] font-mono text-text-muted hidden sm:inline-flex items-center gap-1">
-                          <FaClock className="text-[10px]" />
-                          {ws.lastActive}
+                        <span className="text-[11px] font-mono text-text-muted hidden sm:inline-flex items-center gap-1 truncate">
+                          <FaClock className="text-[10px] shrink-0" />
+                          <span>{ws.lastActive}</span>
+                          {ws.onlineCount > 0 && (
+                            <span className="text-brand-emerald">
+                              • {ws.onlineCount} online
+                            </span>
+                          )}
                         </span>
                       </div>
 
@@ -680,7 +763,8 @@ const WorkspaceOverview = () => {
                     >
                       <div className="flex items-center gap-4 min-w-0">
                         <div
-                          className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${ws.iconBg}`}
+                          style={ws.iconStyle}
+                          className="w-11 h-11 rounded-xl border flex items-center justify-center shrink-0"
                         >
                           <Icon className="text-lg" />
                         </div>
@@ -731,6 +815,21 @@ const WorkspaceOverview = () => {
                         </div>
 
                         <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={(e) => handleTogglePin(e, ws)}
+                            disabled={pendingPinIds.has(ws.id)}
+                            aria-label={ws.pinned ? "Unpin workspace" : "Pin workspace"}
+                            aria-pressed={ws.pinned}
+                            title={ws.pinned ? "Unpin workspace" : "Pin workspace"}
+                            className="p-2 rounded-lg text-text-muted hover:text-amber-400 hover:bg-card transition-colors cursor-pointer shrink-0"
+                          >
+                            {ws.pinned ? (
+                              <FaStar className="text-amber-400 text-sm" />
+                            ) : (
+                              <FaRegStar className="text-sm" />
+                            )}
+                          </button>
                           <SecondaryBtn
                             type="button"
                             onClick={(e) => {

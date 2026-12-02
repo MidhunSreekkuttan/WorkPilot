@@ -11,7 +11,7 @@ const WorkSpaceLayout = () => {
     const { pathname } = useLocation()
     const hideNavbar = pathname === "/work-space"
 
-    const { data, isLoading } = useFetchApi(
+    const { data, isLoading, isFetching } = useFetchApi(
         ["workspace"],
         "workspaces/",
         {
@@ -34,7 +34,7 @@ const WorkSpaceLayout = () => {
         }
     }, [data])
 
-    if (isLoading) return <LoadingScreen message="Fetching Workspaces" />
+    if (isLoading || (isFetching && !data?.data?.length)) return <LoadingScreen message="Fetching Workspaces" />
 
     if (data?.data?.length === 0) {
         return <Navigate to="/onboarding" replace />

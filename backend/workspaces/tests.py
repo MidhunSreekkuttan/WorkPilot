@@ -428,8 +428,24 @@ class WorkspaceOverviewAndTasksTests(APITestCase):
         self.assertEqual(list_resp.status_code, status.HTTP_200_OK)
         self.assertEqual(len(list_resp.json()), 1)
 
-        # Outsider accepts invitation and receives manager role
+        # Outsider previews invitation before accepting, while another user gets 403
+        preview_url = reverse("workspace-invitation-preview")
+        self.client.force_authenticate(user=self.member_user)
+        wrong_user_preview = self.client.get(preview_url, {"token": raw_token})
+        self.assertEqual(wrong_user_preview.status_code, status.HTTP_403_FORBIDDEN)
+
         self.client.force_authenticate(user=self.outsider_user)
+        invalid_preview = self.client.get(preview_url, {"token": "nonexistent-token"})
+        self.assertEqual(invalid_preview.status_code, status.HTTP_400_BAD_REQUEST)
+
+        preview_resp = self.client.get(preview_url, {"token": raw_token})
+        self.assertEqual(preview_resp.status_code, status.HTTP_200_OK)
+        preview_data = preview_resp.json()
+        self.assertEqual(preview_data["workspace"]["name"], self.workspace.name)
+        self.assertEqual(preview_data["role"], "manager")
+        self.assertEqual(preview_data["member_count"], 3)
+
+        # Outsider accepts invitation and receives manager role
         accept_url = reverse("workspace-invitation-accept")
         accept_resp = self.client.post(
             accept_url,
@@ -438,6 +454,10 @@ class WorkspaceOverviewAndTasksTests(APITestCase):
         )
         self.assertEqual(accept_resp.status_code, status.HTTP_200_OK)
         self.assertEqual(accept_resp.json()["role"], "manager")
+
+        # Preview fails once already accepted / active member
+        used_preview = self.client.get(preview_url, {"token": raw_token})
+        self.assertEqual(used_preview.status_code, status.HTTP_400_BAD_REQUEST)
 
         # Manager creates and revokes another invitation
         self.client.force_authenticate(user=self.manager_user)

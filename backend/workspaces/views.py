@@ -394,75 +394,100 @@ class WorkspaceInvitationDetailView(APIView):
 
         return Response(status=status.HTTP_204_NO_CONTENT)
     
+def _resolve_pending_invitation(raw_token, user, *, lock=False):
+    """Validate an invitation token against the current user and return (invitation, membership)."""
+    serializer = AcceptInvitationSerializer(data={"token": raw_token or ""})
+    serializer.is_valid(raise_exception=True)
+    token = serializer.validated_data["token"]
+
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+    queryset = WorkspaceInvitation.objects.select_related("workspace", "invited_by")
+    if lock:
+        queryset = queryset.select_for_update()
+
+    invitation = queryset.filter(
+        token_hash=token_hash,
+        status=WorkspaceInvitation.Status.PENDING,
+    ).first()
+
+    if not invitation or invitation.expires_at <= timezone.now():
+        raise ValidationError("This invitation is invalid or has expired.")
+
+    if invitation.email.casefold() != user.email.casefold():
+        raise PermissionDenied("This invitation belongs to another email address.")
+
+    existing_membership = WorkspaceMembership.objects.filter(
+        workspace=invitation.workspace,
+        user=user,
+    ).first()
+    if existing_membership:
+        if existing_membership.status == WorkspaceMembership.Status.SUSPENDED:
+            raise PermissionDenied("Your membership in this workspace is suspended.")
+        if existing_membership.status == WorkspaceMembership.Status.ACTIVE:
+            raise ValidationError("You are already a member of this workspace.")
+
+    return invitation, existing_membership
+
+
+class PreviewWorkspaceInvitationView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        invitation, _ = _resolve_pending_invitation(
+            request.query_params.get("token", ""),
+            request.user,
+            lock=False,
+        )
+        member_count = WorkspaceMembership.objects.filter(
+            workspace=invitation.workspace,
+            status=WorkspaceMembership.Status.ACTIVE,
+        ).count()
+        invited_by_name = (
+            invitation.invited_by.get_full_name() or invitation.invited_by.email
+            if invitation.invited_by
+            else "Workspace Manager"
+        )
+        return Response(
+            {
+                "workspace": WorkspaceSerializer(invitation.workspace).data,
+                "role": invitation.role,
+                "member_count": member_count,
+                "invited_by_name": invited_by_name,
+                "invited_by_email": (
+                    invitation.invited_by.email if invitation.invited_by else ""
+                ),
+                "expires_at": invitation.expires_at,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
 class AcceptWorkspaceInvitationView(APIView):
 
     permission_classes = [IsAuthenticated]
 
     @transaction.atomic
     def post(self, request):
-
-        serializer = AcceptInvitationSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-
-        token = serializer.validated_data["token"]
-
-        token_hash = hashlib.sha256(
-            token.encode("utf-8")
-        ).hexdigest()
-
-        invitation = (
-            WorkspaceInvitation.objects
-            .select_for_update()
-            .filter(
-                token_hash=token_hash,
-                status=WorkspaceInvitation.Status.PENDING
-            )
-            .first()
+        invitation, existing_membership = _resolve_pending_invitation(
+            request.data.get("token", ""),
+            request.user,
+            lock=True,
         )
 
-        if not invitation or invitation.expires_at <= timezone.now():
-            raise ValidationError(
-                "This invitation is invalid or has expired."
+        if existing_membership is None:
+            membership = WorkspaceMembership.objects.create(
+                workspace=invitation.workspace,
+                user=request.user,
+                role=invitation.role,
+                status=WorkspaceMembership.Status.ACTIVE,
             )
-
-        if invitation.email.casefold() != request.user.email.casefold():
-            raise PermissionDenied(
-                "This invitation belongs to another email address."
-            )
-
-        membership, created = WorkspaceMembership.objects.get_or_create(
-            workspace=invitation.workspace,
-            user=request.user,
-            defaults={
-                "role": invitation.role,
-                "status": WorkspaceMembership.Status.ACTIVE
-            }
-        )
-
-        if not created:
-
-            if membership.status == WorkspaceMembership.Status.LEFT:
-
-                membership.status = WorkspaceMembership.Status.ACTIVE
-                membership.role = invitation.role
-                membership.joined_at = timezone.now()
-
-                membership.save(update_fields=[
-                    "status",
-                    "role",
-                    "joined_at"
-                ])
-
-            elif membership.status == WorkspaceMembership.Status.SUSPENDED:
-
-                raise PermissionDenied(
-                    "Your membership in this workspace is suspended."
-                )
-
-            else:
-                raise ValidationError(
-                    "You are already a member of this workspace."
-                )
+        else:
+            existing_membership.status = WorkspaceMembership.Status.ACTIVE
+            existing_membership.role = invitation.role
+            existing_membership.joined_at = timezone.now()
+            existing_membership.save(update_fields=["status", "role", "joined_at"])
+            membership = existing_membership
 
         # Mark invitation as accepted (new and existing membership).
         invitation.status = WorkspaceInvitation.Status.ACCEPTED
