@@ -16,7 +16,11 @@ from rest_framework.views import APIView
 
 from activity.models import ActivityLog
 from notifications.models import Notification
-from workspaces.permissions import get_workspace_memberships_by_user_id
+from projects.permissions import get_workspace_project_code_map
+from workspaces.permissions import (
+    get_workspace_membership,
+    get_workspace_memberships_by_user_id,
+)
 from .models import Task, TaskComment, TaskAttachment
 
 from .permissions import (
@@ -36,27 +40,109 @@ from .serializers import (
 )
 
 # helper
-def get_task_queryset(project):
-    
+def _annotate_task_queryset(queryset):
     return (
-        Task.objects.filter(project=project).select_related(
+        queryset.select_related(
             "project",
             "created_by",
-            "assigned_to__user"
-        ).annotate(
+            "assigned_to__user",
+        )
+        .annotate(
             attachments_count=Count("attachments", distinct=True),
-            comments_count=Count("comments", distinct=True)
-        ).order_by("-created_at")
+            comments_count=Count("comments", distinct=True),
+        )
+        .order_by("-created_at")
     )
 
 
-def get_task_serializer_context(membership, project):
-    """Build shared context so TaskSerializer avoids N+1 workspace membership queries."""
+def get_task_queryset(project):
+    return _annotate_task_queryset(Task.objects.filter(project=project))
+
+
+def get_task_serializer_context(membership, project=None, *, workspace=None):
+    """Build shared context so TaskSerializer avoids N+1 workspace queries."""
+    target_workspace = workspace or project.workspace
     return {
-        "memberships_by_user_id": get_workspace_memberships_by_user_id(project.workspace),
+        "memberships_by_user_id": get_workspace_memberships_by_user_id(target_workspace),
+        "project_code_map": get_workspace_project_code_map(target_workspace),
         "current_membership_id": membership.id,
         "now": timezone.now(),
     }
+
+
+def apply_task_filters(tasks, request, membership):
+    """Apply shared task list filters and safe ordering."""
+    project_filter = request.query_params.get("project", "").strip()
+    if project_filter and project_filter != "all":
+        tasks = tasks.filter(project_id=project_filter)
+
+    status_filter = request.query_params.get("status", "").strip().lower()
+    if status_filter and status_filter != "all":
+        tasks = tasks.filter(status=status_filter)
+
+    priority_filter = request.query_params.get("priority", "").strip().lower()
+    if priority_filter and priority_filter != "all":
+        tasks = tasks.filter(priority=priority_filter)
+
+    search = request.query_params.get("search", "").strip()
+    if search:
+        tasks = tasks.filter(
+            Q(title__icontains=search) | Q(description__icontains=search)
+        )
+
+    mine = request.query_params.get("mine", "").strip().lower()
+    if mine in ("true", "1"):
+        tasks = tasks.filter(assigned_to=membership)
+
+    assignee = request.query_params.get("assignee", "").strip()
+    if assignee:
+        tasks = tasks.filter(assigned_to_id=assignee)
+
+    overdue = request.query_params.get("overdue", "").strip().lower()
+    if overdue in ("true", "1"):
+        tasks = tasks.filter(due_date__lt=timezone.now()).exclude(
+            status=Task.Status.COMPLETED
+        )
+
+    ordering = request.query_params.get("ordering", "-created_at")
+    allowed_ordering = {
+        "created_at",
+        "-created_at",
+        "due_date",
+        "-due_date",
+        "priority",
+        "-priority",
+        "title",
+        "-title",
+    }
+    if ordering not in allowed_ordering:
+        ordering = "-created_at"
+
+    return tasks.order_by(ordering)
+
+
+class WorkspaceTaskListView(APIView):
+    """List tasks across a workspace scoped to the caller's role and project access."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, workspace_id):
+        membership = get_workspace_membership(request.user, workspace_id)
+        workspace = membership.workspace
+
+        tasks = _annotate_task_queryset(
+            Task.objects.filter(project__workspace=workspace)
+        )
+        if membership.role != membership.Role.MANAGER:
+            tasks = tasks.filter(project__memberships__membership=membership).distinct()
+
+        tasks = apply_task_filters(tasks, request, membership)
+        serializer = TaskSerializer(
+            tasks,
+            many=True,
+            context=get_task_serializer_context(membership, workspace=workspace),
+        )
+        return Response(serializer.data, status=status.HTTP_200_OK)
     
 def create_task_activity(workspace, actor, task, action, summery, metadata=None):
     
@@ -109,72 +195,14 @@ class TaskListCreateView(APIView):
             project_id
         )
         
-        tasks = get_task_queryset(project)
-        
-        # Status filter
-        status_filter = request.query_params.get("status", "").strip().lower()
-        
-        if status_filter and status_filter != "all":
-            
-            tasks = tasks.filter(status=status_filter)
-            
-        # Priority filter
-        priority_filter = request.query_params.get("priority", "").strip().lower()
-        
-        if priority_filter and priority_filter != "all":
-            tasks = tasks.filter(priority=priority_filter)
-            
-        # Search
-        search = request.query_params.get("search", "").strip().lower()
-        
-        if search:
-            tasks = tasks.filter(
-                Q(title__icontains=search) | Q(description__icontains=search)
-            )
-            
-        # Current member's assigned tasks
-        mine = request.query_params.get("mine", "").strip().lower()
-        
-        if mine in ("true", "1"):
-            tasks = tasks.filter(assigned_to=membership)
-            
-        # Filter by a particular workspace membership
-        assignee = request.query_params.get("assignee", "").strip()
-        
-        if assignee:
-            tasks = tasks.filter(assigned_to_id=assignee)
-            
-        # Overdue tasks
-        overdue = request.query_params.get("overdue", "").strip().lower()
-        
-        if overdue in ("true", "1"):
-            tasks = tasks.filter(due_date__lt=timezone.now()).exclude(status=Task.Status.COMPLETED)
-            
-        # Ordering
-        ordering = request.query_params.get("ordering", "-created_at")
-        
-        allowed_ordering = {
-            "created_at",
-            "-created_at",
-            "due_date",
-            "-due_date",
-            "priority",
-            "-priority",
-            "title",
-            "-title",
-        }
-        
-        if ordering not in allowed_ordering:
-            ordering = "-created_at"
-            
-        tasks = tasks.order_by(ordering)
-        
+        tasks = apply_task_filters(get_task_queryset(project), request, membership)
+
         serializers = TaskSerializer(
             tasks,
             many=True,
             context=get_task_serializer_context(membership, project),
         )
-        
+
         return Response(serializers.data, status=status.HTTP_200_OK)
     
     @transaction.atomic

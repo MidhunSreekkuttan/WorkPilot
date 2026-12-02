@@ -9,6 +9,17 @@ const AxiosInstance = axios.create({
     },
 });
 
+AxiosInstance.interceptors.request.use((config) => {
+    if (config.data instanceof FormData && config.headers) {
+        if (typeof config.headers.delete === "function") {
+            config.headers.delete("Content-Type");
+        } else {
+            delete config.headers["Content-Type"];
+        }
+    }
+    return config;
+});
+
 const AUTH_EXCLUDED_URLS = [
     "/auth/token/",
     "/auth/token/refresh/",

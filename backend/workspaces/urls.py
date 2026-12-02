@@ -12,6 +12,7 @@ from .views import (
 
 from .dashboard_views import WorkspaceDashboardView
 from .overview_views import WorkspaceOverviewView
+from tasks.views import WorkspaceTaskListView
 
 urlpatterns = [
     # New workspace dashboard API
@@ -35,6 +36,9 @@ urlpatterns = [
     path("<uuid:workspace_id>/invitations/", WorkspaceInvitationCreateView.as_view(), name="workspace-invitation-create"),
     path("<uuid:workspace_id>/invitations/<uuid:invitation_id>/", WorkspaceInvitationDetailView.as_view(), name="workspace-invitation-detail"),
     
+    # Workspace tasks
+    path("<uuid:workspace_id>/tasks/", WorkspaceTaskListView.as_view(), name="workspace-tasks"),
+
     # Workspace projects
     path("<uuid:workspace_id>/projects/", include("projects.urls")),
 ]

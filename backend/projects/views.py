@@ -21,7 +21,7 @@ from workspaces.permissions import (
 )
 
 from .models import Project, ProjectMembership
-from .permissions import get_workspace_project
+from .permissions import get_workspace_project, get_workspace_project_code_map
 from .serializers import (
     AddProjectMemberSerializer,
     ProjectCreateSerializer,
@@ -29,11 +29,6 @@ from .serializers import (
     ProjectSerializer,
     ProjectUpdateSerializer
 )
-
-def get_workspace_project_code_map(workspace):
-    """Map project UUIDs to deterministic sequential codes ordered by creation time."""
-    project_ids = Project.objects.filter(workspace=workspace).order_by("created_at").values_list("id", flat=True)
-    return {project_id: f"PRJ-{index:02d}" for index, project_id in enumerate(project_ids, start=1)}
 
 def get_annotated_projects_queryset(workspace, current_membership):
     is_member_subquery = ProjectMembership.objects.filter(

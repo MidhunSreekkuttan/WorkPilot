@@ -8,6 +8,8 @@ from .models import Task, TaskComment, TaskAttachment
 
 class TaskSerializer(serializers.ModelSerializer):
     short_code = serializers.SerializerMethodField()
+    project_name = serializers.CharField(source="project.name", read_only=True)
+    project_code = serializers.SerializerMethodField()
     status_display = serializers.CharField(source="get_status_display", read_only=True)
     priority_display = serializers.CharField(source="get_priority_display", read_only=True)
     assigned_to = serializers.SerializerMethodField()
@@ -24,6 +26,8 @@ class TaskSerializer(serializers.ModelSerializer):
             "id",
             "short_code",
             "project",
+            "project_name",
+            "project_code",
             "title",
             "description",
             "assigned_to",
@@ -47,6 +51,10 @@ class TaskSerializer(serializers.ModelSerializer):
 
     def get_short_code(self, obj):
         return f"WP-{str(obj.id).split('-')[0][:6].upper()}"
+
+    def get_project_code(self, obj):
+        code_map = self.context.get("project_code_map", {})
+        return code_map.get(obj.project_id) or f"PRJ-{str(obj.project_id).split('-')[0][:4].upper()}"
         
     def get_assigned_to(self, obj):
         membership = obj.assigned_to

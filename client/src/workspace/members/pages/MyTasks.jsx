@@ -1,329 +1,226 @@
 import { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "react-toastify";
 import {
   FaBolt,
   FaCalendarAlt,
-  FaCheck,
   FaCheckCircle,
   FaClipboardList,
   FaClock,
-  FaCodeBranch,
   FaColumns,
-  FaCopy,
   FaExclamationTriangle,
+  FaEye,
   FaFilter,
   FaFolderOpen,
   FaListUl,
-  FaPlus,
+  FaPaperclip,
+  FaRegCommentDots,
   FaSearch,
   FaTimes,
 } from "react-icons/fa";
+import LoadingScreen from "../../../components/LoadingScreen";
+import AxiosInstance from "../../../configs/AxiosInstance";
+import {
+  TASK_PRIORITY_OPTIONS,
+  TASK_STATUS_COLUMNS,
+  adaptTaskRecord,
+  formatDateOnly,
+  formatDateTime,
+  getNextCycleStatus,
+  getNextStatusActionLabel,
+  getTaskPriorityStyle,
+  getTaskStatusStyle,
+  invalidateAllTaskQueries,
+} from "../../../configs/taskHelpers";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
-import useForm from "../../../coustom-hooks/UseForm";
-
-const initialMemberTasks = [
-  {
-    id: "WP-509",
-    title: "Audit dark-mode contrast tokens on Kanban cards",
-    description:
-      "Verify WCAG AA contrast ratios across surface-container elevation tiers and hover states.",
-    projectId: "kinetic-design-system",
-    projectName: "Kinetic Horizon UI Kit",
-    projectCode: "PRJ-03",
-    priority: "High",
-    status: "In Progress",
-    dueDate: "Today, 6:00 PM",
-    prRef: "PR #151",
-    branch: "chore/a11y-dark-tokens",
-    checklist: [
-      {
-        id: "c1",
-        label: "Verify surface-level-2 border contrast in dark mode",
-        done: true,
-      },
-      {
-        id: "c2",
-        label: "Test orange focus-ring visibility on input-kinetic",
-        done: true,
-      },
-      {
-        id: "c3",
-        label: "Update badge-review background opacity token",
-        done: false,
-      },
-      {
-        id: "c4",
-        label: "Run visual regression snapshot suite",
-        done: false,
-      },
-    ],
-  },
-  {
-    id: "WP-518",
-    title: "Wire role-based route guards for workspace views",
-    description:
-      "Enforce manager and member route boundaries across workspace navigation outlets.",
-    projectId: "saml-sso-engine",
-    projectName: "Multi-Tenant SAML SSO",
-    projectCode: "PRJ-04",
-    priority: "High",
-    status: "In Review",
-    dueDate: "Tomorrow",
-    prRef: "PR #153",
-    branch: "feat/rbac-route-guards",
-    checklist: [
-      {
-        id: "c1",
-        label: "Configure ProtectedRoute outlet context check",
-        done: true,
-      },
-      {
-        id: "c2",
-        label: "Add fallback redirect for unauthorized roles",
-        done: true,
-      },
-      {
-        id: "c3",
-        label: "Verify lazy suspense loading screen transitions",
-        done: true,
-      },
-    ],
-  },
-  {
-    id: "WP-524",
-    title: "Optimize virtualized transaction list memory footprint",
-    description:
-      "Reduce DOM node allocation during rapid inertial scrolling on mobile viewports.",
-    projectId: "fintech-mobile",
-    projectName: "Fintech Mobile Banking",
-    projectCode: "PRJ-01",
-    priority: "Medium",
-    status: "In Progress",
-    dueDate: "Fri, Dec 12",
-    prRef: "PR #156",
-    branch: "perf/virtual-list-pool",
-    checklist: [
-      {
-        id: "c1",
-        label: "Profile React 19 render commits in DevTools",
-        done: true,
-      },
-      {
-        id: "c2",
-        label: "Memoize row item renderer and status badges",
-        done: false,
-      },
-      {
-        id: "c3",
-        label: "Benchmark 60fps scroll on low-tier Android",
-        done: false,
-      },
-    ],
-  },
-  {
-    id: "WP-477",
-    title: "Add exponential backoff to webhook client SDK",
-    description:
-      "Prevent retry storms when downstream banking endpoints return HTTP 429.",
-    projectId: "api-gateway-v4",
-    projectName: "Core API v4 Gateway",
-    projectCode: "PRJ-02",
-    priority: "Low",
-    status: "Completed",
-    dueDate: "Completed",
-    prRef: "PR #142",
-    branch: "fix/sdk-backoff-jitter",
-    checklist: [
-      { id: "c1", label: "Implement full-jitter backoff formula", done: true },
-      { id: "c2", label: "Add unit tests for 429 & 503 responses", done: true },
-    ],
-  },
-];
-
-const statusColumns = ["In Progress", "In Review", "Completed"];
+import { extractApiError } from "../../../configs/workspaceHelpers";
+import { useGlobalUserContext } from "../../../context/GlobalUserContext";
+import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
+import {
+  ActorIdentity,
+  TaskDiscussionAndFiles,
+} from "../../shared/components/TaskInspectorSections";
 
 const MyTasks = () => {
-  const { workspaceId = "12345" } = useParams();
+  const { workspaceId } = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { userData } = useGlobalUserContext();
+  const outletContext = useOutletContext() || {};
+  const workspaceName =
+    outletContext.workspace?.name || `Workspace #${workspaceId}`;
 
-  const [tasks, setTasks] = useState(initialMemberTasks);
   const [viewMode, setViewMode] = useState("list"); // "list" | "kanban"
   const [statusFilter, setStatusFilter] = useState("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [copiedBranchId, setCopiedBranchId] = useState(null);
-  const [activeTaskModal, setActiveTaskModal] = useState(null);
+  const [activeTaskId, setActiveTaskId] = useState(null);
+  const [pendingTaskIds, setPendingTaskIds] = useState(() => new Set());
 
-  const { values, handleChange } = useForm({
-    newSubtask: "",
-    prRef: "",
-  });
+  const {
+    data: tasksResponse,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useFetchApi(
+    ["my-tasks", workspaceId],
+    `/workspaces/${workspaceId}/tasks/?mine=true`,
+    {
+      enabled: Boolean(workspaceId),
+      staleTime: 30 * 1000,
+    }
+  );
+
+  const updateStatusMutation = useMutateApi(
+    ({ projectId, taskId, status }) =>
+      AxiosInstance.patch(
+        `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/`,
+        { status }
+      ),
+    {
+      onSuccess: (response, variables) => {
+        invalidateAllTaskQueries(queryClient, workspaceId, variables.projectId);
+        toast.success(
+          `Updated #${response?.data?.short_code || ""} to ${response?.data?.status_display || variables.status
+          }.`
+        );
+      },
+      onError: (err) => {
+        toast.error(extractApiError(err, "Unable to update task status."));
+      },
+      onSettled: (_data, _error, variables) => {
+        setPendingTaskIds((prev) => {
+          const next = new Set(prev);
+          next.delete(String(variables.taskId));
+          return next;
+        });
+      },
+    }
+  );
 
   useEffect(() => {
+    document.body.style.overflow = activeTaskId ? "hidden" : "";
     const handleEsc = (e) => {
       if (e.key === "Escape") {
-        setActiveTaskModal(null);
+        setActiveTaskId(null);
       }
     };
     window.addEventListener("keydown", handleEsc);
-    return () => window.removeEventListener("keydown", handleEsc);
-  }, []);
-
-  // Toggle individual checklist item
-  const handleToggleSubtask = (taskId, checklistId) => {
-    setTasks((prev) =>
-      prev.map((task) => {
-        if (task.id !== taskId) return task;
-        const updatedChecklist = task.checklist.map((item) =>
-          item.id === checklistId ? { ...item, done: !item.done } : item
-        );
-        return { ...task, checklist: updatedChecklist };
-      })
-    );
-  };
-
-  // Cycle task status forward
-  const handleCycleStatus = (taskId) => {
-    const nextStatusMap = {
-      "In Progress": "In Review",
-      "In Review": "Completed",
-      Completed: "In Progress",
+    return () => {
+      document.body.style.overflow = "";
+      window.removeEventListener("keydown", handleEsc);
     };
+  }, [activeTaskId]);
 
-    setTasks((prev) =>
-      prev.map((task) => {
-        if (task.id !== taskId) return task;
-        const nextStatus = nextStatusMap[task.status] || "In Progress";
-        return {
-          ...task,
-          status: nextStatus,
-          checklist:
-            nextStatus === "Completed"
-              ? task.checklist.map((c) => ({ ...c, done: true }))
-              : task.checklist,
-        };
-      })
+  if (isLoading) {
+    return <LoadingScreen message="Loading your assigned tasks..." />;
+  }
+
+  if (isError || !tasksResponse?.data) {
+    return (
+      <div className="min-h-[calc(100vh-7.5rem)] flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <p className="text-body-md text-text-muted max-w-md">
+          {extractApiError(
+            error,
+            "We could not load your assigned tasks. Please try again."
+          )}
+        </p>
+        <div className="flex items-center gap-3">
+          <SecondaryBtn
+            type="button"
+            onClick={() => navigate(`/work-space/${workspaceId}`)}
+            text="Back to Overview"
+            className="px-4 py-2.5 rounded-xl"
+          />
+          <PrimaryBtn
+            type="button"
+            onClick={() => refetch()}
+            text="Try Again"
+            className="px-5 py-2.5 rounded-xl"
+          />
+        </div>
+      </div>
     );
-  };
+  }
 
-  // Copy git branch name
-  const handleCopyBranch = async (taskId, branchName) => {
-    try {
-      await navigator.clipboard.writeText(branchName);
-      setCopiedBranchId(taskId);
-      setTimeout(() => setCopiedBranchId(null), 1600);
-    } catch {
-      // Fallback if clipboard permissions are denied
-    }
-  };
+  const rawTasks = Array.isArray(tasksResponse.data) ? tasksResponse.data : [];
+  const tasks = rawTasks.map(adaptTaskRecord);
+  const activeTask =
+    tasks.find((t) => t.id === String(activeTaskId)) || null;
 
-  // Open modal to add subtask or update PR
-  const handleOpenTaskModal = (task) => {
-    handleChange({
-      target: { name: "prRef", value: task.prRef, type: "text" },
+  const handleStatusChange = (task, nextStatus) => {
+    if (!nextStatus || task.status === nextStatus) return;
+    if (pendingTaskIds.has(task.id)) return;
+
+    setPendingTaskIds((prev) => {
+      const next = new Set(prev);
+      next.add(task.id);
+      return next;
     });
-    handleChange({
-      target: { name: "newSubtask", value: "", type: "text" },
+
+    updateStatusMutation.mutate({
+      projectId: task.projectId,
+      taskId: task.id,
+      status: nextStatus,
     });
-    setActiveTaskModal(task);
   };
 
-  // Save new subtask & PR reference
-  const handleUpdateTaskSubmit = (e) => {
-    e.preventDefault();
-    if (!activeTaskModal) return;
-
-    const trimmedSubtask = values.newSubtask.trim();
-    const trimmedPr = values.prRef.trim();
-
-    setTasks((prev) =>
-      prev.map((task) => {
-        if (task.id !== activeTaskModal.id) return task;
-
-        const updatedChecklist = trimmedSubtask
-          ? [
-            ...task.checklist,
-            {
-              id: `c-${Date.now()}`,
-              label: trimmedSubtask,
-              done: false,
-            },
-          ]
-          : task.checklist;
-
-        return {
-          ...task,
-          prRef: trimmedPr || task.prRef,
-          checklist: updatedChecklist,
-        };
-      })
-    );
-
-    setActiveTaskModal(null);
-  };
-
-  // Filter tasks
+  const q = searchQuery.trim().toLowerCase();
   const filteredTasks = tasks.filter((task) => {
     if (statusFilter !== "all" && task.status !== statusFilter) return false;
     if (priorityFilter !== "all" && task.priority !== priorityFilter)
       return false;
 
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
+    if (!q) return true;
     return (
       task.title.toLowerCase().includes(q) ||
-      task.id.toLowerCase().includes(q) ||
+      task.shortCode.toLowerCase().includes(q) ||
+      task.description.toLowerCase().includes(q) ||
       task.projectName.toLowerCase().includes(q) ||
-      task.branch.toLowerCase().includes(q)
+      task.projectCode.toLowerCase().includes(q) ||
+      (task.assignedBy?.full_name || "").toLowerCase().includes(q)
     );
   });
 
   // Personal Telemetry Calculations
   const totalAssigned = tasks.length;
-  const inProgressCount = tasks.filter((t) => t.status === "In Progress").length;
-  const inReviewCount = tasks.filter((t) => t.status === "In Review").length;
-  const completedCount = tasks.filter((t) => t.status === "Completed").length;
+  const todoCount = tasks.filter((t) => t.status === "todo").length;
+  const inProgressCount = tasks.filter((t) => t.status === "in_progress").length;
+  const inReviewCount = tasks.filter((t) => t.status === "in_review").length;
+  const blockedCount = tasks.filter((t) => t.status === "blocked").length;
+  const completedCount = tasks.filter((t) => t.status === "completed").length;
+  const overdueCount = tasks.filter((t) => t.isOverdue).length;
+  const completionRate =
+    totalAssigned > 0 ? Math.round((completedCount / totalAssigned) * 100) : 0;
 
-  const totalSubtasks = tasks.reduce((acc, t) => acc + t.checklist.length, 0);
-  const completedSubtasks = tasks.reduce(
-    (acc, t) => acc + t.checklist.filter((c) => c.done).length,
-    0
-  );
-  const checklistVelocity = Math.round(
-    (completedSubtasks / (totalSubtasks || 1)) * 100
-  );
+  const statusTabs = [
+    { id: "all", label: "All", count: totalAssigned },
+    { id: "todo", label: "To Do", count: todoCount },
+    { id: "in_progress", label: "In Progress", count: inProgressCount },
+    { id: "in_review", label: "In Review", count: inReviewCount },
+    { id: "blocked", label: "Blocked", count: blockedCount },
+    { id: "completed", label: "Completed", count: completedCount },
+  ];
 
-  const getStatusBadge = (status) => {
-    if (status === "Completed") return "badge-completed";
-    if (status === "In Review") return "badge-review";
-    return "badge-in-progress";
-  };
-
-  const getPriorityBadge = (priority) => {
-    if (priority === "High")
-      return "bg-error/15 text-error border border-error/30";
-    if (priority === "Medium")
-      return "bg-brand-orange/15 text-brand-orange border border-brand-orange/30";
-    return "bg-brand-cyan/15 text-brand-cyan border border-brand-cyan/30";
-  };
-
-  const getNextActionLabel = (status) => {
-    if (status === "In Progress") return "Submit for PR Review →";
-    if (status === "In Review") return "Mark Completed ✓";
-    return "Reopen Task ↺";
-  };
+  const userDisplayName =
+    userData?.full_name ||
+    [userData?.first_name, userData?.last_name].filter(Boolean).join(" ") ||
+    userData?.email ||
+    "Member";
 
   return (
     <>
       <Helmet>
-        <title>WorkPilot | My Tasks (Workspace #{workspaceId})</title>
+        <title>WorkPilot | My Tasks • {workspaceName}</title>
       </Helmet>
 
       <div className="min-h-[calc(100vh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
         <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-8 py-6 flex flex-col gap-6">
           {/* =========================================================
-              1. PERSONAL TELEMETRY & SPRINT VELOCITY HEADER
+              1. PERSONAL TELEMETRY HEADER
              ========================================================= */}
           <section className="bg-panel dark:bg-surface-container rounded-2xl p-5 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -337,21 +234,20 @@ const MyTasks = () => {
                       <FaBolt className="text-[10px]" />
                       PERSONAL EXECUTION CONSOLE
                     </span>
-                    <span className="text-xs font-mono text-text-muted">
-                      ENGINEER: ALEX CHEN
+                    <span className="text-xs font-mono text-text-muted uppercase">
+                      {workspaceName} • {userDisplayName}
                     </span>
                   </div>
                   <h1 className="text-headline-md sm:text-headline-lg font-extrabold text-text-main tracking-tight mt-1">
                     My Assigned Tasks
                   </h1>
                   <p className="text-body-md text-text-muted">
-                    Execute sprint deliverables, check off technical subtasks,
-                    and push branches for PR review.
+                    Update task progress, post execution comments, and upload
+                    deliverable attachments across your assigned projects.
                   </p>
                 </div>
               </div>
 
-              {/* View Mode Switcher */}
               <div className="flex items-center gap-3 self-start lg:self-center shrink-0">
                 <div className="inline-flex items-center bg-surface-container-lowest p-1 rounded-xl border border-outline-variant/40">
                   <button
@@ -388,8 +284,11 @@ const MyTasks = () => {
                     ASSIGNED TO ME
                   </span>
                   <div className="text-2xl font-extrabold font-display text-text-main mt-1">
-                    {totalAssigned} Tasks
+                    {totalAssigned} {totalAssigned === 1 ? "Task" : "Tasks"}
                   </div>
+                  <span className="text-[11px] font-mono text-text-muted">
+                    {todoCount} to do • {overdueCount} overdue
+                  </span>
                 </div>
                 <div className="w-10 h-10 rounded-xl bg-primary/15 border border-primary/30 text-primary flex items-center justify-center">
                   <FaClipboardList className="text-base" />
@@ -399,11 +298,14 @@ const MyTasks = () => {
               <div className="bg-surface-container-low rounded-xl p-4 border border-outline-variant/30 flex items-center justify-between">
                 <div>
                   <span className="text-label-caps text-text-muted">
-                    ACTIVE CODING
+                    IN PROGRESS
                   </span>
                   <div className="text-2xl font-extrabold font-display text-brand-orange mt-1">
                     {inProgressCount}
                   </div>
+                  <span className="text-[11px] font-mono text-text-muted">
+                    Currently active
+                  </span>
                 </div>
                 <div className="w-10 h-10 rounded-xl bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center">
                   <FaClock className="text-base" />
@@ -413,25 +315,34 @@ const MyTasks = () => {
               <div className="bg-surface-container-low rounded-xl p-4 border border-outline-variant/30 flex items-center justify-between">
                 <div>
                   <span className="text-label-caps text-text-muted">
-                    IN PR REVIEW
+                    IN REVIEW / BLOCKED
                   </span>
                   <div className="text-2xl font-extrabold font-display text-brand-cyan mt-1">
-                    {inReviewCount}
+                    {inReviewCount}{" "}
+                    <span className="text-sm font-mono text-error font-semibold">
+                      / {blockedCount} blk
+                    </span>
                   </div>
+                  <span className="text-[11px] font-mono text-text-muted">
+                    Awaiting sign-off
+                  </span>
                 </div>
                 <div className="w-10 h-10 rounded-xl bg-brand-cyan/15 border border-brand-cyan/30 text-brand-cyan flex items-center justify-center">
-                  <FaCodeBranch className="text-base" />
+                  <FaEye className="text-base" />
                 </div>
               </div>
 
               <div className="bg-surface-container-low rounded-xl p-4 border border-outline-variant/30 flex items-center justify-between">
                 <div>
                   <span className="text-label-caps text-text-muted">
-                    SUBTASK VELOCITY ({checklistVelocity}%)
+                    COMPLETION ({completionRate}%)
                   </span>
                   <div className="text-2xl font-extrabold font-display text-brand-emerald mt-1">
-                    {completedSubtasks}/{totalSubtasks}
+                    {completedCount}/{totalAssigned}
                   </div>
+                  <span className="text-[11px] font-mono text-text-muted">
+                    Delivered tasks
+                  </span>
                 </div>
                 <div className="w-10 h-10 rounded-xl bg-brand-emerald/15 border border-brand-emerald/30 text-brand-emerald flex items-center justify-center">
                   <FaCheckCircle className="text-base" />
@@ -443,14 +354,14 @@ const MyTasks = () => {
           {/* =========================================================
               2. SEARCH & FILTER BAR
              ========================================================= */}
-          <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3.5">
+          <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3.5">
             <div className="relative flex-1 flex items-center">
               <FaSearch className="absolute left-3.5 text-text-muted text-xs pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search my tasks by ID (#WP-509), title, project, or branch..."
+                placeholder="Search my tasks by WP ID, title, project, or assigner..."
                 className="input-kinetic pl-9 bg-surface-container-lowest h-10"
               />
             </div>
@@ -462,18 +373,13 @@ const MyTasks = () => {
               </div>
 
               {/* Status Tabs */}
-              <div className="flex items-center gap-1 bg-surface-container-lowest p-1 rounded-xl border border-outline-variant/40">
-                {[
-                  { id: "all", label: "All", count: totalAssigned },
-                  { id: "In Progress", label: "In Progress", count: inProgressCount },
-                  { id: "In Review", label: "In Review", count: inReviewCount },
-                  { id: "Completed", label: "Completed", count: completedCount },
-                ].map((tab) => (
+              <div className="flex items-center gap-1 bg-surface-container-lowest p-1 rounded-xl border border-outline-variant/40 overflow-x-auto no-scrollbar">
+                {statusTabs.map((tab) => (
                   <button
                     key={tab.id}
                     type="button"
                     onClick={() => setStatusFilter(tab.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${statusFilter === tab.id
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${statusFilter === tab.id
                         ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
                         : "text-text-muted hover:text-text-main"
                       }`}
@@ -486,16 +392,18 @@ const MyTasks = () => {
                 ))}
               </div>
 
-              {/* Priority Select */}
               <select
+                aria-label="Filter by priority"
                 value={priorityFilter}
                 onChange={(e) => setPriorityFilter(e.target.value)}
                 className="h-10 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant/50 text-body-sm text-text-main focus:outline-none focus:border-brand-orange cursor-pointer"
               >
                 <option value="all">All Priorities</option>
-                <option value="High">High Priority</option>
-                <option value="Medium">Medium Priority</option>
-                <option value="Low">Low Priority</option>
+                {TASK_PRIORITY_OPTIONS.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label} Priority
+                  </option>
+                ))}
               </select>
 
               {(statusFilter !== "all" ||
@@ -522,11 +430,10 @@ const MyTasks = () => {
             <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               {filteredTasks.length > 0 ? (
                 filteredTasks.map((task) => {
-                  const doneCount = task.checklist.filter((c) => c.done).length;
-                  const totalCount = task.checklist.length;
-                  const pct = Math.round(
-                    (doneCount / (totalCount || 1)) * 100
-                  );
+                  const stStyle = getTaskStatusStyle(task.status);
+                  const priStyle = getTaskPriorityStyle(task.priority);
+                  const isBusy = pendingTaskIds.has(task.id);
+                  const dueLabel = formatDateTime(task.dueDate);
 
                   return (
                     <div
@@ -534,22 +441,24 @@ const MyTasks = () => {
                       className="bg-panel dark:bg-surface-container rounded-2xl p-5 sm:p-6 border border-outline-variant/40 shadow-level-2 card-kinetic-interactive flex flex-col justify-between gap-5"
                     >
                       <div className="flex flex-col gap-4">
-                        {/* Top Metadata Row */}
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <span className="px-2.5 py-0.5 rounded bg-brand-orange/15 border border-brand-orange/30 text-brand-orange font-mono text-xs font-bold">
-                              #{task.id}
+                              #{task.shortCode}
                             </span>
                             <span
-                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-mono font-semibold ${getPriorityBadge(
-                                task.priority
-                              )}`}
+                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-mono font-semibold ${priStyle.badgeClass}`}
                             >
-                              {task.priority === "High" && (
+                              {priStyle.isElevated && (
                                 <FaExclamationTriangle className="text-[10px]" />
                               )}
-                              {task.priority}
+                              {priStyle.label}
                             </span>
+                            {task.isOverdue && (
+                              <span className="px-2 py-0.5 rounded bg-error/15 text-error border border-error/30 text-[10px] font-mono font-bold uppercase">
+                                Overdue
+                              </span>
+                            )}
                             <button
                               type="button"
                               onClick={() =>
@@ -560,137 +469,111 @@ const MyTasks = () => {
                               className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-card dark:bg-surface-container-highest text-xs text-text-muted hover:text-brand-orange transition-colors cursor-pointer"
                             >
                               <FaFolderOpen className="text-[10px] text-brand-orange" />
+                              <span className="font-mono text-brand-cyan">
+                                {task.projectCode}
+                              </span>
                               <span>{task.projectName}</span>
                             </button>
                           </div>
 
                           <span
-                            className={`px-3 py-1 rounded-full text-xs font-mono font-semibold ${getStatusBadge(
-                              task.status
-                            )}`}
+                            className={`px-3 py-1 rounded-full text-xs font-mono font-semibold ${stStyle.badgeClass}`}
                           >
-                            {task.status}
+                            {task.statusDisplay}
                           </span>
                         </div>
 
-                        {/* Title & Description */}
                         <div>
                           <h2 className="text-headline-sm font-bold text-text-main leading-snug">
                             {task.title}
                           </h2>
-                          <p className="text-body-sm text-text-muted mt-1">
-                            {task.description}
+                          <p className="text-body-sm text-text-muted mt-1 leading-relaxed">
+                            {task.description ||
+                              "No task description provided."}
                           </p>
                         </div>
 
-                        {/* Git Branch & Due Date Telemetry Strip */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-surface-container-low border border-outline-variant/30 text-xs font-mono">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <FaCodeBranch className="text-brand-cyan shrink-0" />
-                            <span className="text-brand-cyan truncate">
-                              {task.branch}
+                        {/* Assigner & Due Date Audit Strip */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-surface-container-lowest border border-outline-variant/30">
+                          <div>
+                            <span className="text-[10px] font-mono uppercase text-text-muted block mb-1.5">
+                              Assigned By
                             </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleCopyBranch(task.id, task.branch)
-                              }
-                              title="Copy branch name"
-                              className="text-text-muted hover:text-text-main p-1 rounded transition-colors cursor-pointer"
-                            >
-                              {copiedBranchId === task.id ? (
-                                <FaCheck className="text-brand-emerald text-[11px]" />
-                              ) : (
-                                <FaCopy className="text-[11px]" />
-                              )}
-                            </button>
-                            <span className="text-text-placeholder">|</span>
-                            <span className="text-text-main font-semibold">
-                              {task.prRef}
-                            </span>
-                          </div>
-
-                          <span className="inline-flex items-center gap-1.5 text-text-muted">
-                            <FaCalendarAlt className="text-brand-orange text-[11px]" />
-                            {task.dueDate}
-                          </span>
-                        </div>
-
-                        {/* Interactive Subtask Checklist */}
-                        <div className="bg-surface-container-lowest p-4 rounded-xl border border-outline-variant/30 flex flex-col gap-3">
-                          <div className="flex items-center justify-between">
-                            <span className="text-label-caps text-text-muted font-mono">
-                              TECHNICAL SUBTASKS ({doneCount}/{totalCount})
-                            </span>
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs font-mono font-bold text-brand-orange">
-                                {pct}%
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenTaskModal(task)}
-                                className="inline-flex items-center gap-1 text-xs font-mono text-brand-cyan hover:underline cursor-pointer"
-                              >
-                                <FaPlus className="text-[9px]" />
-                                <span>Add Item</span>
-                              </button>
-                            </div>
-                          </div>
-
-                          <div className="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
-                            <div
-                              style={{ width: `${pct}%` }}
-                              className="h-full rounded-full bg-gradient-to-r from-brand-orange to-brand-emerald transition-all duration-300"
+                            <ActorIdentity
+                              actor={task.assignedBy}
+                              emptyLabel="Workspace Manager"
                             />
                           </div>
 
-                          <div className="flex flex-col gap-2 pt-1">
-                            {task.checklist.map((item) => (
-                              <label
-                                key={item.id}
-                                className="flex items-start gap-2.5 text-body-sm cursor-pointer select-none group"
-                              >
-                                <div className="relative flex items-center justify-center shrink-0 mt-0.5">
-                                  <input
-                                    type="checkbox"
-                                    checked={item.done}
-                                    onChange={() =>
-                                      handleToggleSubtask(task.id, item.id)
-                                    }
-                                    className="peer checkbox-kinetic"
-                                  />
-                                  <FaCheck className="absolute text-[9px] text-white opacity-0 peer-checked:opacity-100 pointer-events-none transition-opacity" />
-                                </div>
-                                <span
-                                  className={`transition-colors ${item.done
-                                      ? "line-through text-text-muted"
-                                      : "text-text-main group-hover:text-brand-orange"
-                                    }`}
-                                >
-                                  {item.label}
-                                </span>
-                              </label>
-                            ))}
+                          <div className="flex flex-col justify-center gap-1 text-xs font-mono">
+                            <span
+                              className={`inline-flex items-center gap-1.5 ${task.isOverdue
+                                  ? "text-error font-semibold"
+                                  : "text-text-muted"
+                                }`}
+                            >
+                              <FaCalendarAlt className="text-brand-orange text-[11px]" />
+                              <span>{dueLabel || "No due date"}</span>
+                            </span>
+                            <div className="flex items-center gap-3 text-[11px] text-text-muted">
+                              <span className="inline-flex items-center gap-1">
+                                <FaRegCommentDots className="text-[10px]" />
+                                {task.commentsCount} comments
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <FaPaperclip className="text-[10px]" />
+                                {task.attachmentsCount} files
+                              </span>
+                            </div>
                           </div>
                         </div>
                       </div>
 
                       {/* Card Footer Actions */}
-                      <div className="pt-3 border-t border-outline-variant/30 flex flex-wrap items-center justify-between gap-3">
-                        <SecondaryBtn
-                          type="button"
-                          onClick={() => handleOpenTaskModal(task)}
-                          text="Update PR / Subtasks"
-                          icon={<FaCodeBranch className="text-xs text-brand-cyan" />}
-                          position="left"
-                          className="px-4 py-2 rounded-xl text-xs"
-                        />
+                      <div className="pt-3 border-t border-outline-variant/30 flex flex-wrap items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-2">
+                          <SecondaryBtn
+                            type="button"
+                            onClick={() => setActiveTaskId(task.id)}
+                            text="Comments & Files"
+                            icon={
+                              <FaRegCommentDots className="text-xs text-brand-cyan" />
+                            }
+                            position="left"
+                            className="px-3.5 py-2 rounded-xl text-xs"
+                          />
+                          <select
+                            aria-label={`Set status for ${task.title}`}
+                            value={task.status}
+                            disabled={isBusy}
+                            onChange={(e) =>
+                              handleStatusChange(task, e.target.value)
+                            }
+                            className="h-9 px-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/50 text-xs font-mono text-text-main focus:outline-none focus:border-brand-orange cursor-pointer disabled:opacity-60"
+                          >
+                            {TASK_STATUS_COLUMNS.map((st) => (
+                              <option key={st.id} value={st.id}>
+                                {st.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
 
                         <PrimaryBtn
                           type="button"
-                          onClick={() => handleCycleStatus(task.id)}
-                          text={getNextActionLabel(task.status)}
-                          className="px-4 py-2 rounded-xl text-xs"
+                          disabled={isBusy}
+                          onClick={() =>
+                            handleStatusChange(
+                              task,
+                              getNextCycleStatus(task.status)
+                            )
+                          }
+                          text={
+                            isBusy
+                              ? "Updating..."
+                              : getNextStatusActionLabel(task.status)
+                          }
+                          className="px-4 py-2 rounded-xl text-xs disabled:opacity-60"
                         />
                       </div>
                     </div>
@@ -700,42 +583,39 @@ const MyTasks = () => {
                 <div className="lg:col-span-2 bg-panel dark:bg-surface-container rounded-2xl p-12 border border-outline-variant/40 text-center flex flex-col items-center gap-3">
                   <FaClipboardList className="text-3xl text-text-muted" />
                   <h3 className="text-title-md font-bold text-text-main">
-                    No assigned tasks match your filter
+                    {tasks.length === 0
+                      ? "No tasks assigned to you yet"
+                      : "No assigned tasks match your filter"}
                   </h3>
-                  <p className="text-body-sm text-text-muted max-w-md">
-                    Try clearing your search query or switching status tabs to
-                    view all sprint deliverables assigned to you.
+                  <p className="text-body-sm text-text-muted max-w-[40vw]">
+                    {tasks.length === 0
+                      ? "When a workspace manager assigns a task to you, it will appear here."
+                      : "Try clearing your search query or switching status tabs."}
                   </p>
                 </div>
               )}
             </section>
           ) : (
-            /* =========================================================
-               KANBAN BOARD VIEW
-               ========================================================= */
-            <section className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-              {statusColumns.map((colStatus) => {
+            /* KANBAN BOARD VIEW (ALL 5 STATUS COLUMNS) */
+            <section className="flex gap-4 overflow-x-auto pb-2 items-start">
+              {TASK_STATUS_COLUMNS.map((col) => {
                 const colTasks = filteredTasks.filter(
-                  (t) => t.status === colStatus
+                  (t) => t.status === col.id
                 );
+                const colStyle = getTaskStatusStyle(col.id);
 
                 return (
                   <div
-                    key={colStatus}
-                    className="bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4 min-h-[420px]"
+                    key={col.id}
+                    className="min-w-[275px] flex-1 bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4 min-h-[420px]"
                   >
                     <div className="flex items-center justify-between pb-3 border-b border-outline-variant/30">
                       <div className="flex items-center gap-2">
                         <span
-                          className={`w-2.5 h-2.5 rounded-full ${colStatus === "Completed"
-                              ? "bg-brand-emerald"
-                              : colStatus === "In Review"
-                                ? "bg-brand-cyan"
-                                : "bg-brand-orange"
-                            }`}
+                          className={`w-2.5 h-2.5 rounded-full ${colStyle.dotClass}`}
                         />
                         <h2 className="text-title-md font-bold text-text-main">
-                          {colStatus}
+                          {col.label}
                         </h2>
                       </div>
                       <span className="px-2.5 py-0.5 rounded-full bg-card dark:bg-surface-container-highest text-xs font-mono font-bold text-text-muted">
@@ -746,73 +626,67 @@ const MyTasks = () => {
                     <div className="flex flex-col gap-3.5">
                       {colTasks.length > 0 ? (
                         colTasks.map((task) => {
-                          const doneCount = task.checklist.filter(
-                            (c) => c.done
-                          ).length;
-                          const pct = Math.round(
-                            (doneCount / (task.checklist.length || 1)) * 100
-                          );
+                          const priStyle = getTaskPriorityStyle(task.priority);
+                          const isBusy = pendingTaskIds.has(task.id);
+                          const dueLabel = formatDateOnly(task.dueDate);
 
                           return (
                             <div
                               key={task.id}
-                              onClick={() => handleOpenTaskModal(task)}
-                              className="card-kinetic card-kinetic-interactive bg-card/60 dark:bg-surface-container-low flex flex-col gap-3 cursor-pointer"
+                              onClick={() => setActiveTaskId(task.id)}
+                              className="card-kinetic card-kinetic-interactive bg-card/60 dark:bg-surface-container-low p-4 flex flex-col gap-3 cursor-pointer"
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-1.5">
-                                  <span
-                                    className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${getPriorityBadge(
-                                      task.priority
-                                    )}`}
-                                  >
-                                    {task.priority}
-                                  </span>
-                                  <span className="text-xs font-mono font-semibold text-text-muted">
-                                    #{task.id}
-                                  </span>
-                                </div>
-                                <span className="text-[11px] font-mono text-brand-cyan bg-surface-container-lowest px-2 py-0.5 rounded border border-outline-variant/30">
-                                  {task.prRef}
+                                <span
+                                  className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${priStyle.badgeClass}`}
+                                >
+                                  {priStyle.label}
+                                </span>
+                                <span className="text-xs font-mono font-semibold text-text-muted">
+                                  #{task.shortCode}
                                 </span>
                               </div>
 
-                              <h3 className="text-title-md font-bold text-text-main leading-snug">
+                              <h3 className="text-body-md font-bold text-text-main leading-snug">
                                 {task.title}
                               </h3>
 
-                              <div className="bg-panel/80 dark:bg-surface-container p-2.5 rounded-lg border border-outline-variant/30 flex flex-col gap-1.5">
-                                <div className="flex items-center justify-between text-xs">
-                                  <span className="text-text-muted truncate">
-                                    {task.projectName}
-                                  </span>
-                                  <span className="font-mono font-bold text-text-main">
-                                    {doneCount}/{task.checklist.length}
-                                  </span>
-                                </div>
-                                <div className="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
-                                  <div
-                                    style={{ width: `${pct}%` }}
-                                    className="h-full rounded-full bg-gradient-to-r from-brand-orange to-brand-emerald transition-all duration-300"
-                                  />
-                                </div>
+                              <div className="bg-panel/80 dark:bg-surface-container px-2.5 py-2 rounded-lg border border-outline-variant/30 flex items-center justify-between gap-2 text-xs">
+                                <span className="text-text-muted truncate">
+                                  <span className="font-mono text-brand-cyan">
+                                    {task.projectCode}
+                                  </span>{" "}
+                                  • {task.projectName}
+                                </span>
+                                <span className="font-mono text-[11px] text-text-muted shrink-0">
+                                  {task.commentsCount}c / {task.attachmentsCount}f
+                                </span>
                               </div>
 
                               <div className="pt-2 border-t border-outline-variant/25 flex items-center justify-between gap-2">
-                                <span className="text-[11px] font-mono text-text-muted flex items-center gap-1">
+                                <span
+                                  className={`text-[11px] font-mono flex items-center gap-1 ${task.isOverdue
+                                      ? "text-error font-semibold"
+                                      : "text-text-muted"
+                                    }`}
+                                >
                                   <FaCalendarAlt className="text-[10px] text-brand-orange" />
-                                  {task.dueDate}
+                                  {dueLabel || "No due"}
                                 </span>
 
                                 <button
                                   type="button"
+                                  disabled={isBusy}
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    handleCycleStatus(task.id);
+                                    handleStatusChange(
+                                      task,
+                                      getNextCycleStatus(task.status)
+                                    );
                                   }}
-                                  className="px-2.5 py-1 rounded bg-brand-orange/15 hover:bg-brand-orange text-brand-orange hover:text-white text-[10px] font-mono font-bold transition-colors cursor-pointer"
+                                  className="px-2.5 py-1 rounded bg-brand-orange/15 hover:bg-brand-orange text-brand-orange hover:text-white text-[10px] font-mono font-bold transition-colors cursor-pointer disabled:opacity-50"
                                 >
-                                  Advance →
+                                  {isBusy ? "..." : "Advance →"}
                                 </button>
                               </div>
                             </div>
@@ -820,7 +694,7 @@ const MyTasks = () => {
                         })
                       ) : (
                         <div className="py-10 px-4 text-center rounded-xl border border-dashed border-outline-variant/40 text-xs text-text-muted">
-                          No tasks in {colStatus}
+                          No tasks in {col.label}
                         </div>
                       )}
                     </div>
@@ -832,101 +706,112 @@ const MyTasks = () => {
         </main>
 
         {/* =========================================================
-            4. ADD SUBTASK & UPDATE PR TELEMETRY MODAL
+            4. TASK EXECUTION, COMMENTS & ATTACHMENTS MODAL
            ========================================================= */}
-        {activeTaskModal && (
+        {activeTask && (
           <div
             onClick={(e) => {
-              if (e.target === e.currentTarget) setActiveTaskModal(null);
+              if (e.target === e.currentTarget) setActiveTaskId(null);
             }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
           >
-            <div className="relative w-full max-w-[40vw] bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl overflow-hidden">
-              <div className="px-6 pt-6 pb-4 flex items-center justify-between border-b border-outline-variant/30">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center">
-                    <FaCodeBranch className="text-base" />
+            <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl">
+              <div className="px-6 pt-5 pb-4 flex items-start justify-between gap-3 border-b border-outline-variant/30 sticky top-0 bg-panel dark:bg-surface-container z-10">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-mono font-bold text-brand-orange bg-brand-orange/15 px-2 py-0.5 rounded">
+                      #{activeTask.shortCode}
+                    </span>
+                    <span className="text-xs font-mono text-brand-cyan">
+                      {activeTask.projectCode} • {activeTask.projectName}
+                    </span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold ${getTaskStatusStyle(activeTask.status).badgeClass
+                        }`}
+                    >
+                      {activeTask.statusDisplay}
+                    </span>
                   </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-mono font-bold text-brand-orange">
-                        #{activeTaskModal.id}
-                      </span>
-                      <span className="text-xs text-on-surface-variant">
-                        • {activeTaskModal.projectName}
-                      </span>
-                    </div>
-                    <h3 className="text-headline-sm font-bold text-on-surface">
-                      Update Task Telemetry
-                    </h3>
-                  </div>
+                  <h3 className="text-headline-sm font-bold text-text-main mt-2">
+                    {activeTask.title}
+                  </h3>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setActiveTaskModal(null)}
-                  className="text-on-surface-variant hover:text-on-surface p-1.5 rounded-lg cursor-pointer"
+                  aria-label="Close task modal"
+                  onClick={() => setActiveTaskId(null)}
+                  className="text-text-muted hover:text-text-main p-1.5 rounded-lg cursor-pointer shrink-0"
                 >
                   <FaTimes />
                 </button>
               </div>
 
-              <form
-                onSubmit={handleUpdateTaskSubmit}
-                className="p-6 flex flex-col gap-4"
-              >
-                <div className="p-3.5 rounded-xl bg-surface-container-lowest border border-outline-variant/30">
-                  <p className="text-title-md font-bold text-on-surface">
-                    {activeTaskModal.title}
-                  </p>
-                  <p className="text-xs font-mono text-brand-cyan mt-1">
-                    Branch: {activeTaskModal.branch}
-                  </p>
+              <div className="p-6 flex flex-col gap-5">
+                <p className="text-body-md text-text-muted bg-surface-container-lowest p-3.5 rounded-xl border border-outline-variant/30 whitespace-pre-wrap">
+                  {activeTask.description || "No task description provided."}
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-surface-container-lowest border border-outline-variant/30">
+                  <div>
+                    <span className="text-[10px] font-mono uppercase text-text-muted block mb-1.5">
+                      Assigned By
+                    </span>
+                    <ActorIdentity
+                      actor={activeTask.assignedBy}
+                      emptyLabel="Workspace Manager"
+                    />
+                  </div>
+                  <div className="flex flex-col justify-center gap-1.5">
+                    <label className="text-[10px] font-mono uppercase text-text-muted">
+                      Update Status
+                    </label>
+                    <select
+                      value={activeTask.status}
+                      disabled={pendingTaskIds.has(activeTask.id)}
+                      onChange={(e) =>
+                        handleStatusChange(activeTask, e.target.value)
+                      }
+                      className="input-kinetic bg-panel h-9 text-xs font-mono"
+                    >
+                      {TASK_STATUS_COLUMNS.map((st) => (
+                        <option key={st.id} value={st.id}>
+                          {st.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-label-md text-on-surface">
-                    Add New Checklist Subtask
-                  </label>
-                  <input
-                    type="text"
-                    name="newSubtask"
-                    value={values.newSubtask}
-                    onChange={handleChange}
-                    placeholder="e.g. Write integration test for edge case"
-                    className="input-kinetic bg-surface-container-lowest"
+                <TaskDiscussionAndFiles
+                  workspaceId={workspaceId}
+                  projectId={activeTask.projectId}
+                  taskId={activeTask.id}
+                  isManager={false}
+                  currentUserId={userData?.id}
+                />
+
+                <div className="pt-3 border-t border-outline-variant/30 flex items-center justify-between gap-2">
+                  <SecondaryBtn
+                    type="button"
+                    onClick={() => {
+                      setActiveTaskId(null);
+                      navigate(
+                        `/work-space/${workspaceId}/projects/${activeTask.projectId}`
+                      );
+                    }}
+                    text="Inspect Project"
+                    icon={<FaFolderOpen className="text-xs text-brand-orange" />}
+                    position="left"
+                    className="px-3.5 py-2 rounded-lg text-xs"
                   />
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-label-md text-on-surface">
-                    Linked Pull Request Reference
-                  </label>
-                  <input
-                    type="text"
-                    name="prRef"
-                    value={values.prRef}
-                    onChange={handleChange}
-                    placeholder="e.g. PR #158"
-                    className="input-kinetic bg-surface-container-lowest font-mono"
-                  />
-                </div>
-
-                <div className="pt-4 mt-2 border-t border-outline-variant/30 flex items-center justify-end gap-2.5">
                   <GhostBtn
                     type="button"
-                    onClick={() => setActiveTaskModal(null)}
-                    text="Cancel"
-                    className="px-4 py-2.5 rounded-lg"
-                  />
-                  <PrimaryBtn
-                    type="submit"
-                    text="Save Changes"
-                    icon={<FaCheck className="text-xs" />}
-                    position="left"
-                    className="px-5 py-2.5 rounded-lg"
+                    onClick={() => setActiveTaskId(null)}
+                    text="Close"
+                    className="px-4 py-2 rounded-lg"
                   />
                 </div>
-              </form>
+              </div>
             </div>
           </div>
         )}

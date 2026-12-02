@@ -33,3 +33,16 @@ def require_project_member_or_manager(membership, project):
         raise PermissionDenied("You must be assigned to this project to perform this action.")
     
     return True
+
+
+def get_workspace_project_code_map(workspace):
+    """Map project UUIDs to deterministic sequential codes ordered by creation time."""
+    project_ids = (
+        Project.objects.filter(workspace=workspace)
+        .order_by("created_at")
+        .values_list("id", flat=True)
+    )
+    return {
+        project_id: f"PRJ-{index:02d}"
+        for index, project_id in enumerate(project_ids, start=1)
+    }
