@@ -1,167 +1,512 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
-import { useParams } from "react-router-dom";
+import { useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "react-toastify";
 import {
   FaCheck,
   FaCog,
-  FaLock,
+  FaCopy,
+  FaExclamationTriangle,
   FaPalette,
   FaSave,
   FaShieldAlt,
+  FaSpinner,
   FaTrashAlt,
+  FaUsers,
 } from "react-icons/fa";
-import { PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
-import useForm from "../../../coustom-hooks/UseForm";
+import LoadingScreen from "../../../components/LoadingScreen";
+import AxiosInstance from "../../../configs/AxiosInstance";
+import { formatDateOnly, formatDateTime, getInitials } from "../../../configs/taskHelpers";
+import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
+import {
+  extractApiError,
+  removeWorkspaceFromCaches,
+  syncWorkspaceCaches,
+} from "../../../configs/workspaceHelpers";
+import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
+
+const PALETTE_COLORS = [
+  { id: "orange", label: "Orange", hex: "#ff6a00" },
+  { id: "cyan", label: "Cyan", hex: "#00a6e0" },
+  { id: "emerald", label: "Emerald", hex: "#00ae78" },
+  { id: "crimson", label: "Crimson", hex: "#93000a" },
+];
+
+const TEAM_SIZES = [
+  { label: "Just me", value: "solo" },
+  { label: "2 - 10", value: "small" },
+  { label: "11 - 50", value: "medium" },
+  { label: "50+", value: "large" },
+];
 
 const WorkspaceSettings = () => {
-  const { workspaceId = "12345" } = useParams();
-  const [saved, setSaved] = useState(false);
-  const [accentColor, setAccentColor] = useState("#FF6A00");
+  const { workspaceId } = useParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const outletContext = useOutletContext() || {};
 
-  const { values, handleChange } = useForm({
-    workspaceName: "Dev Squad",
-    workspaceSlug: "dev-squad",
-    workspaceDescription: "Software Development Team & Core Engineering Squad",
-    ssoEnforced: true,
-    requirePrReview: true,
-  });
+  const [draft, setDraft] = useState(null);
+  const [copiedSlug, setCopiedSlug] = useState(false);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+
+  const {
+    data: workspaceResponse,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useFetchApi(
+    ["workspace-detail", workspaceId],
+    `/workspaces/${workspaceId}/`,
+    {
+      enabled: Boolean(workspaceId),
+      staleTime: 30 * 1000,
+    }
+  );
+
+  const updateSettingsMutation = useMutateApi(
+    (payload) => AxiosInstance.patch(`/workspaces/${workspaceId}/`, payload),
+    {
+      onSuccess: async (response) => {
+        const updatedWorkspace = response?.data;
+        if (updatedWorkspace) {
+          queryClient.setQueryData(
+            ["workspace-detail", workspaceId],
+            response
+          );
+          await syncWorkspaceCaches(
+            queryClient,
+            updatedWorkspace,
+            updatedWorkspace.role || outletContext.role
+          );
+        }
+        queryClient.invalidateQueries({
+          queryKey: ["workspace-detail", workspaceId],
+        });
+        setDraft(null);
+        toast.success("Workspace configuration saved.");
+      },
+      onError: (err) => {
+        toast.error(
+          extractApiError(err, "Unable to save workspace settings.")
+        );
+      },
+    }
+  );
+
+  const deleteWorkspaceMutation = useMutateApi(
+    () => AxiosInstance.delete(`/workspaces/${workspaceId}/`),
+    {
+      onSuccess: async () => {
+        const deletedName = workspaceResponse?.data?.name || "Workspace";
+        setIsDeleteModalOpen(false);
+        await removeWorkspaceFromCaches(queryClient, workspaceId);
+        queryClient.removeQueries({
+          queryKey: ["workspace-detail", workspaceId],
+          exact: true,
+        });
+        toast.success(`Workspace "${deletedName}" deleted.`);
+        navigate("/work-space", { replace: true });
+      },
+      onError: (err) => {
+        toast.error(extractApiError(err, "Unable to delete workspace."));
+      },
+    }
+  );
+
+  useEffect(() => {
+    document.body.style.overflow = isDeleteModalOpen ? "hidden" : "";
+    const handleEsc = (e) => {
+      if (e.key === "Escape" && !deleteWorkspaceMutation.isPending) {
+        setIsDeleteModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleEsc);
+    return () => {
+      document.body.style.overflow = "";
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, [isDeleteModalOpen, deleteWorkspaceMutation.isPending]);
+
+  if (isLoading) {
+    return <LoadingScreen message="Loading workspace settings..." />;
+  }
+
+  if (isError || !workspaceResponse?.data) {
+    return (
+      <div className="min-h-[calc(100vh-7.5rem)] flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <p className="text-body-md text-text-muted max-w-md">
+          {extractApiError(
+            error,
+            "We could not load workspace settings. Please try again."
+          )}
+        </p>
+        <div className="flex items-center gap-3">
+          <SecondaryBtn
+            type="button"
+            onClick={() => navigate(`/work-space/${workspaceId}`)}
+            text="Back to Overview"
+            className="px-4 py-2.5 rounded-xl"
+          />
+          <PrimaryBtn
+            type="button"
+            onClick={() => refetch()}
+            text="Try Again"
+            className="px-5 py-2.5 rounded-xl"
+          />
+        </div>
+      </div>
+    );
+  }
+
+  const ws = workspaceResponse.data;
+  const serverValues = {
+    name: ws.name || "",
+    description: ws.description || "",
+    avatarColor: (ws.avatar_color || "#ff6a00").toLowerCase(),
+    teamSize: ws.estimated_team_size || "solo",
+  };
+
+  const activeDraft = draft && draft.workspaceId === workspaceId ? draft : null;
+  const formValues = activeDraft || { workspaceId, ...serverValues };
+
+  const updateField = (field, value) => {
+    setDraft((prev) => {
+      const base =
+        prev && prev.workspaceId === workspaceId
+          ? prev
+          : { workspaceId, ...serverValues };
+      return { ...base, [field]: value };
+    });
+  };
+
+  const isDirty =
+    formValues.name !== serverValues.name ||
+    formValues.description !== serverValues.description ||
+    formValues.avatarColor !== serverValues.avatarColor ||
+    formValues.teamSize !== serverValues.teamSize;
+
+  const handleCopySlug = async () => {
+    if (!ws.slug) return;
+    try {
+      await navigator.clipboard.writeText(ws.slug);
+      setCopiedSlug(true);
+      setTimeout(() => setCopiedSlug(false), 1600);
+    } catch {
+      toast.error("Unable to copy workspace key.");
+    }
+  };
 
   const handleSettingsSubmit = (e) => {
     e.preventDefault();
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+    if (updateSettingsMutation.isPending) return;
+
+    const cleanName = formValues.name.trim();
+    if (!cleanName) {
+      toast.error("Workspace name cannot be empty.");
+      return;
+    }
+
+    updateSettingsMutation.mutate({
+      name: cleanName,
+      description: formValues.description.trim(),
+      avatar_color: formValues.avatarColor,
+      estimated_team_size: formValues.teamSize,
+    });
   };
 
   return (
     <>
       <Helmet>
-        <title>WorkPilot | Workspace Settings (#{workspaceId})</title>
+        <title>WorkPilot | Settings • {ws.name}</title>
       </Helmet>
 
       <div className="min-h-[calc(100vh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
         <main className="max-w-4xl w-full mx-auto px-4 sm:px-8 py-8 flex flex-col gap-6">
           {/* Header */}
-          <div className="bg-panel dark:bg-surface-container rounded-2xl p-6 border border-outline-variant/40 shadow-level-2 flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center">
-              <FaCog className="text-xl" />
+          <div className="bg-panel dark:bg-surface-container rounded-2xl p-6 border border-outline-variant/40 shadow-level-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-4 min-w-0">
+              <div
+                style={{ backgroundColor: formValues.avatarColor }}
+                className="w-12 h-12 rounded-xl text-white flex items-center justify-center font-bold text-lg shadow-md shrink-0 transition-colors"
+              >
+                {getInitials(formValues.name || ws.name)}
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-headline-md font-extrabold text-text-main truncate">
+                    Workspace Settings
+                  </h1>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-orange/15 text-brand-orange border border-brand-orange/30 text-[10px] font-mono uppercase font-bold">
+                    <FaShieldAlt className="text-[8px]" />
+                    {ws.role || "manager"}
+                  </span>
+                </div>
+                <p className="text-body-sm text-text-muted mt-0.5">
+                  Configure workspace identity, team scope, and lifecycle
+                  controls.
+                </p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-headline-md font-extrabold text-text-main">
-                Workspace Governance &amp; Settings
-              </h1>
-              <p className="text-body-sm text-text-muted">
-                Configure tenant metadata, security compliance, and accent palette tokens.
-              </p>
+
+            <div className="text-xs font-mono text-text-muted flex flex-col sm:items-end gap-1 shrink-0">
+              <span>Created: {formatDateOnly(ws.created_at) || "—"}</span>
+              <span>Updated: {formatDateTime(ws.updated_at) || "—"}</span>
             </div>
           </div>
 
           <form onSubmit={handleSettingsSubmit} className="flex flex-col gap-6">
             {/* General Information Card */}
             <div className="bg-panel dark:bg-surface-container rounded-2xl p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4">
-              <h2 className="text-headline-sm font-bold text-text-main pb-3 border-b border-outline-variant/30">
-                General Information
+              <h2 className="text-headline-sm font-bold text-text-main pb-3 border-b border-outline-variant/30 flex items-center gap-2">
+                <FaCog className="text-brand-orange text-sm" />
+                <span>General Information</span>
               </h2>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-label-md text-text-main">
-                    Workspace Name
+                  <label
+                    htmlFor="ws-settings-name"
+                    className="text-label-md text-text-main"
+                  >
+                    Workspace Name <span className="text-brand-orange">*</span>
                   </label>
                   <input
+                    id="ws-settings-name"
                     type="text"
-                    name="workspaceName"
-                    value={values.workspaceName}
-                    onChange={handleChange}
+                    required
+                    maxLength={120}
+                    disabled={updateSettingsMutation.isPending}
+                    value={formValues.name}
+                    onChange={(e) => updateField("name", e.target.value)}
                     className="input-kinetic bg-surface-container-lowest"
                   />
                 </div>
 
                 <div className="flex flex-col gap-1.5">
                   <label className="text-label-md text-text-main">
-                    URL Slug
+                    Workspace Key (Slug)
                   </label>
-                  <input
-                    type="text"
-                    name="workspaceSlug"
-                    value={values.workspaceSlug}
-                    onChange={handleChange}
-                    className="input-kinetic bg-surface-container-lowest font-mono text-xs"
-                  />
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={ws.slug || ""}
+                      className="input-kinetic bg-surface-container-lowest font-mono text-xs text-text-muted flex-1"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleCopySlug}
+                      title="Copy workspace key"
+                      className="h-10 px-3 rounded-lg bg-card hover:bg-card-hover border border-outline-variant/40 text-xs font-mono text-text-main inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                    >
+                      {copiedSlug ? (
+                        <FaCheck className="text-brand-emerald" />
+                      ) : (
+                        <FaCopy />
+                      )}
+                      <span>{copiedSlug ? "Copied" : "Copy"}</span>
+                    </button>
+                  </div>
                 </div>
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label className="text-label-md text-text-main">
+                <label
+                  htmlFor="ws-settings-desc"
+                  className="text-label-md text-text-main"
+                >
                   Description
                 </label>
                 <textarea
-                  rows={2}
-                  name="workspaceDescription"
-                  value={values.workspaceDescription}
-                  onChange={handleChange}
+                  id="ws-settings-desc"
+                  rows={3}
+                  disabled={updateSettingsMutation.isPending}
+                  value={formValues.description}
+                  onChange={(e) => updateField("description", e.target.value)}
+                  placeholder="Describe the operational purpose of this workspace..."
                   className="w-full p-3 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-text-main text-body-md focus:outline-none focus:border-brand-orange resize-none"
                 />
               </div>
             </div>
 
-            {/* Security & Compliance Card */}
-            <div className="bg-panel dark:bg-surface-container rounded-2xl p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4">
+            {/* Identity Palette & Team Scope Card */}
+            <div className="bg-panel dark:bg-surface-container rounded-2xl p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-5">
               <h2 className="text-headline-sm font-bold text-text-main pb-3 border-b border-outline-variant/30 flex items-center gap-2">
-                <FaShieldAlt className="text-brand-orange text-sm" />
-                Security &amp; Access Governance
+                <FaPalette className="text-brand-orange text-sm" />
+                <span>Appearance &amp; Team Scope</span>
               </h2>
 
-              <div className="flex flex-col gap-3.5">
-                <label className="flex items-center justify-between p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/30 cursor-pointer">
-                  <div>
-                    <p className="text-title-md font-semibold text-text-main">
-                      Enforce SAML SSO
-                    </p>
-                    <p className="text-body-sm text-text-muted">
-                      Require corporate Okta or Azure AD identity validation for all members.
-                    </p>
+              <div className="flex flex-col gap-2">
+                <span className="text-label-md text-text-main">
+                  Workspace Avatar Accent Color
+                </span>
+                <div className="flex items-center gap-3">
+                  <div
+                    style={{ backgroundColor: formValues.avatarColor }}
+                    className="w-10 h-10 rounded-lg flex items-center justify-center font-bold text-white text-sm transition-colors"
+                  >
+                    {getInitials(formValues.name || ws.name)}
                   </div>
-                  <input
-                    type="checkbox"
-                    name="ssoEnforced"
-                    checked={values.ssoEnforced}
-                    onChange={handleChange}
-                    className="checkbox-kinetic"
-                  />
-                </label>
+                  <div className="flex items-center gap-2.5">
+                    {PALETTE_COLORS.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        disabled={updateSettingsMutation.isPending}
+                        aria-label={`Select ${item.label} accent color`}
+                        onClick={() => updateField("avatarColor", item.hex)}
+                        style={{ backgroundColor: item.hex }}
+                        className={`w-7 h-7 rounded-full ring-offset-2 ring-offset-panel dark:ring-offset-surface-container focus:outline-none cursor-pointer transition-all ${
+                          formValues.avatarColor === item.hex
+                            ? "ring-2 ring-brand-orange scale-110"
+                            : "opacity-80 hover:opacity-100"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
 
-                <label className="flex items-center justify-between p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/30 cursor-pointer">
-                  <div>
-                    <p className="text-title-md font-semibold text-text-main">
-                      Mandatory PR Review Check
-                    </p>
-                    <p className="text-body-sm text-text-muted">
-                      Block task status advancement until linked GitHub PR is approved.
-                    </p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    name="requirePrReview"
-                    checked={values.requirePrReview}
-                    onChange={handleChange}
-                    className="checkbox-kinetic"
-                  />
-                </label>
+              <div className="flex flex-col gap-2">
+                <span className="text-label-md text-text-main flex items-center gap-2">
+                  <FaUsers className="text-xs text-brand-cyan" />
+                  <span>Estimated Team Size</span>
+                </span>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {TEAM_SIZES.map((size) => (
+                    <button
+                      key={size.value}
+                      type="button"
+                      disabled={updateSettingsMutation.isPending}
+                      onClick={() => updateField("teamSize", size.value)}
+                      className={`py-2.5 px-3 rounded-xl text-label-md text-center border transition-colors cursor-pointer ${
+                        formValues.teamSize === size.value
+                          ? "bg-brand-orange/15 text-brand-orange border-brand-orange/40 font-semibold"
+                          : "bg-surface-container-lowest text-text-muted border-outline-variant/40 hover:text-text-main"
+                      }`}
+                    >
+                      {size.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
             {/* Save Button Bar */}
-            <div className="flex items-center justify-end gap-3 pt-2">
+            <div className="flex items-center justify-end gap-3">
+              {isDirty && (
+                <GhostBtn
+                  type="button"
+                  disabled={updateSettingsMutation.isPending}
+                  onClick={() => setDraft(null)}
+                  text="Reset Changes"
+                  className="px-4 py-2.5 rounded-xl"
+                />
+              )}
               <PrimaryBtn
                 type="submit"
-                text={saved ? "Settings Saved!" : "Save Configuration"}
-                icon={saved && <FaCheck className="text-xs" />}
+                disabled={!isDirty || updateSettingsMutation.isPending}
+                text={
+                  updateSettingsMutation.isPending
+                    ? "Saving..."
+                    : "Save Configuration"
+                }
+                icon={
+                  updateSettingsMutation.isPending ? (
+                    <FaSpinner className="text-xs animate-spin" />
+                  ) : (
+                    <FaSave className="text-xs" />
+                  )
+                }
                 position="left"
-                className="px-6 py-3 rounded-xl text-label-lg shadow-orange-glow"
+                className="px-6 py-3 rounded-xl text-label-lg shadow-orange-glow disabled:opacity-60 disabled:cursor-not-allowed"
               />
             </div>
           </form>
+
+          {/* Danger Zone Card */}
+          <section className="bg-panel dark:bg-surface-container rounded-2xl p-6 border border-error/30 shadow-level-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-headline-sm font-bold text-error flex items-center gap-2">
+                <FaExclamationTriangle className="text-sm" />
+                <span>Danger Zone</span>
+              </h2>
+              <p className="text-body-sm text-text-muted mt-1">
+                Permanently delete <strong>{ws.name}</strong> along with all
+                projects, tasks, files, and membership records.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsDeleteModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-error/15 hover:bg-error text-error hover:text-white border border-error/30 text-label-md font-semibold transition-colors cursor-pointer shrink-0"
+            >
+              <FaTrashAlt className="text-xs" />
+              <span>Delete Workspace</span>
+            </button>
+          </section>
         </main>
+
+        {/* Confirm Delete Modal */}
+        {isDeleteModalOpen && (
+          <div
+            onClick={(e) => {
+              if (
+                e.target === e.currentTarget &&
+                !deleteWorkspaceMutation.isPending
+              ) {
+                setIsDeleteModalOpen(false);
+              }
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+          >
+            <div className="w-full max-w-md bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl p-6 flex flex-col gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-error/15 border border-error/30 text-error flex items-center justify-center shrink-0">
+                  <FaExclamationTriangle className="text-base" />
+                </div>
+                <div>
+                  <h3 className="text-headline-sm font-bold text-text-main">
+                    Delete Workspace
+                  </h3>
+                  <p className="text-body-sm text-text-muted mt-1">
+                    Permanently delete{" "}
+                    <strong className="text-text-main">{ws.name}</strong>? All
+                    projects, tasks, uploaded files, and workspace activity will
+                    be removed immediately.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant/30">
+                <GhostBtn
+                  type="button"
+                  disabled={deleteWorkspaceMutation.isPending}
+                  onClick={() => setIsDeleteModalOpen(false)}
+                  text="Cancel"
+                  className="px-4 py-2 rounded-lg"
+                />
+                <button
+                  type="button"
+                  disabled={deleteWorkspaceMutation.isPending}
+                  onClick={() => deleteWorkspaceMutation.mutate()}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-error hover:brightness-110 text-white text-label-md font-semibold transition-all cursor-pointer disabled:opacity-60"
+                >
+                  {deleteWorkspaceMutation.isPending && (
+                    <FaSpinner className="text-xs animate-spin" />
+                  )}
+                  <span>
+                    {deleteWorkspaceMutation.isPending
+                      ? "Deleting..."
+                      : "Delete Workspace"}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </>
   );

@@ -1,13 +1,17 @@
+from io import BytesIO
+
 from django.db.models import (Count, OuterRef, Subquery, Q)
 from django.db import transaction
 
+from django.http import FileResponse
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import ValidationError, PermissionDenied
 
-from .models import Workspace, WorkspaceMembership, WorkspaceInvitation
+from .models import Workspace, WorkspaceFile, WorkspaceMembership, WorkspaceInvitation
 from activity.models import ActivityLog
 from backend.emails import send_workspace_invitation_email
 from projects.models import ProjectMembership
@@ -20,7 +24,10 @@ from .serializers import (
     WorkspaceUpdateSerializer,
     WorkspaceMemberSerializer,
     WorkspaceInvitationSerializer,
-    AcceptInvitationSerializer
+    AcceptInvitationSerializer,
+    WorkspaceFileSerializer,
+    WorkspaceFileUploadSerializer,
+    infer_workspace_file_type,
 )
 
 from .permissions import get_workspace_membership, require_workspace_manager
@@ -114,8 +121,19 @@ class WorkspaceDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         
         workspace = serializer.save()
-        
-        return Response(WorkspaceSerializer(workspace).data)
+
+        ActivityLog.objects.create(
+            workspace=workspace,
+            actor=request.user,
+            action="workspace.updated",
+            target_type="workspace",
+            target_id=str(workspace.id),
+            summary=f'Updated workspace settings for "{workspace.name}"',
+        )
+
+        response_data = WorkspaceSerializer(workspace).data
+        response_data["role"] = membership.role
+        return Response(response_data, status=status.HTTP_200_OK)
 
     @transaction.atomic
     def delete(self, request, workspace_id):
@@ -544,4 +562,134 @@ class WorkspacePinView(APIView):
                 "is_pinned": membership.is_pinned,
             },
             status=status.HTTP_200_OK
+        )
+
+
+class WorkspaceFilesView(APIView):
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get(self, request, workspace_id):
+        membership = get_workspace_membership(request.user, workspace_id)
+        files_qs = (
+            WorkspaceFile.objects.filter(workspace=membership.workspace)
+            .select_related("uploaded_by")
+            .defer("file_data")
+            .order_by("-uploaded_at")
+        )
+
+        search = request.query_params.get("search", "").strip()
+        if search:
+            files_qs = files_qs.filter(
+                Q(name__icontains=search)
+                | Q(uploaded_by__email__icontains=search)
+                | Q(uploaded_by__first_name__icontains=search)
+                | Q(uploaded_by__last_name__icontains=search)
+            )
+
+        file_list = list(files_qs)
+        file_type = request.query_params.get("type", "").strip().lower()
+        if file_type and file_type != "all":
+            file_list = [
+                f for f in file_list if infer_workspace_file_type(f.name) == file_type
+            ]
+
+        return Response(
+            WorkspaceFileSerializer(file_list, many=True).data,
+            status=status.HTTP_200_OK,
+        )
+
+    @transaction.atomic
+    def post(self, request, workspace_id):
+        membership = get_workspace_membership(request.user, workspace_id)
+        serializer = WorkspaceFileUploadSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        uploaded_file = serializer.validated_data["file"]
+        raw_custom_name = serializer.validated_data.get("name", "").strip()
+        base_name = raw_custom_name or uploaded_file.name
+        clean_name = base_name.replace("\\", "/").split("/")[-1].strip()[:255]
+        if not clean_name:
+            clean_name = uploaded_file.name.replace("\\", "/").split("/")[-1][:255]
+
+        file_bytes = uploaded_file.read()
+
+        workspace_file = WorkspaceFile.objects.create(
+            workspace=membership.workspace,
+            uploaded_by=request.user,
+            name=clean_name,
+            file_data=file_bytes,
+            content_type=uploaded_file.content_type or "application/octet-stream",
+            size_bytes=len(file_bytes),
+        )
+
+        ActivityLog.objects.create(
+            workspace=membership.workspace,
+            actor=request.user,
+            action="workspace.file_uploaded",
+            target_type="file",
+            target_id=str(workspace_file.id),
+            summary=f'Uploaded document "{workspace_file.name}"',
+            metadata={"size_bytes": workspace_file.size_bytes},
+        )
+
+        return Response(
+            WorkspaceFileSerializer(workspace_file).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class WorkspaceFileDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def delete(self, request, workspace_id, file_id):
+        membership = get_workspace_membership(request.user, workspace_id)
+        workspace_file = get_object_or_404(
+            WorkspaceFile.objects.select_related("uploaded_by").defer("file_data"),
+            id=file_id,
+            workspace=membership.workspace,
+        )
+
+        if (
+            membership.role != WorkspaceMembership.Role.MANAGER
+            and workspace_file.uploaded_by_id != request.user.id
+        ):
+            raise PermissionDenied("You can only delete files you uploaded.")
+
+        file_name = workspace_file.name
+        file_id_str = str(workspace_file.id)
+        workspace_file.delete()
+
+        ActivityLog.objects.create(
+            workspace=membership.workspace,
+            actor=request.user,
+            action="workspace.file_deleted",
+            target_type="file",
+            target_id=file_id_str,
+            summary=f'Removed document "{file_name}"',
+        )
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class WorkspaceFileDownloadView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, workspace_id, file_id):
+        membership = get_workspace_membership(request.user, workspace_id)
+        workspace_file = get_object_or_404(
+            WorkspaceFile,
+            id=file_id,
+            workspace=membership.workspace,
+        )
+
+        if not workspace_file.file_data:
+            raise ValidationError({"file": "File content is unavailable."})
+
+        return FileResponse(
+            BytesIO(bytes(workspace_file.file_data)),
+            as_attachment=True,
+            filename=workspace_file.name,
+            content_type=workspace_file.content_type or "application/octet-stream",
         )

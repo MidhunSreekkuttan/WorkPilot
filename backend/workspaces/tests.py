@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -13,7 +14,12 @@ from rest_framework.test import APITestCase
 from activity.models import ActivityLog
 from projects.models import Project, ProjectMembership
 from tasks.models import Task
-from workspaces.models import Workspace, WorkspaceInvitation, WorkspaceMembership
+from workspaces.models import (
+    Workspace,
+    WorkspaceFile,
+    WorkspaceInvitation,
+    WorkspaceMembership,
+)
 
 User = get_user_model()
 
@@ -524,3 +530,155 @@ class WorkspaceOverviewAndTasksTests(APITestCase):
         self.assertFalse(Workspace.objects.filter(id=self.workspace.id).exists())
         self.assertFalse(Project.objects.filter(workspace_id=self.workspace.id).exists())
         self.assertFalse(Task.objects.filter(project__workspace_id=self.workspace.id).exists())
+
+    def test_workspace_settings_update_and_validation(self):
+        detail_url = reverse(
+            "workspace-detail",
+            kwargs={"workspace_id": self.workspace.id},
+        )
+
+        # Member cannot patch settings
+        self.client.force_authenticate(user=self.member_user)
+        self.assertEqual(
+            self.client.patch(
+                detail_url, data={"name": "Unauthorized"}, format="json"
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Manager validation errors
+        self.client.force_authenticate(user=self.manager_user)
+        self.assertEqual(
+            self.client.patch(detail_url, data={"name": "   "}, format="json").status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(
+            self.client.patch(
+                detail_url, data={"avatar_color": "not-hex"}, format="json"
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # Valid update returns updated fields + role and logs ActivityLog
+        resp = self.client.patch(
+            detail_url,
+            data={
+                "name": "Core Platform HQ",
+                "description": "Updated charter",
+                "avatar_color": "#00A6E0",
+                "estimated_team_size": "medium",
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        data = resp.json()
+        self.assertEqual(data["name"], "Core Platform HQ")
+        self.assertEqual(data["description"], "Updated charter")
+        self.assertEqual(data["avatar_color"], "#00a6e0")
+        self.assertEqual(data["estimated_team_size"], "medium")
+        self.assertEqual(data["role"], "manager")
+        self.assertTrue(
+            ActivityLog.objects.filter(
+                workspace=self.workspace, action="workspace.updated"
+            ).exists()
+        )
+
+    def test_workspace_files_upload_list_download_and_delete_permissions(self):
+        files_url = reverse(
+            "workspace-files",
+            kwargs={"workspace_id": self.workspace.id},
+        )
+
+        # Manager uploads a PDF (stored in database BinaryField)
+        self.client.force_authenticate(user=self.manager_user)
+        mgr_file = SimpleUploadedFile(
+            "architecture.pdf",
+            b"%PDF-1.4 sample",
+            content_type="application/pdf",
+        )
+        mgr_upload = self.client.post(
+            files_url,
+            data={"file": mgr_file, "name": "System_RFC.pdf"},
+            format="multipart",
+        )
+        self.assertEqual(mgr_upload.status_code, status.HTTP_201_CREATED)
+        mgr_payload = mgr_upload.json()
+        self.assertEqual(mgr_payload["name"], "System_RFC.pdf")
+        self.assertEqual(mgr_payload["file_type"], "pdf")
+        self.assertEqual(mgr_payload["content_type"], "application/pdf")
+        mgr_file_id = mgr_payload["id"]
+        self.assertEqual(
+            bytes(WorkspaceFile.objects.get(id=mgr_file_id).file_data),
+            b"%PDF-1.4 sample",
+        )
+
+        # Member uploads a JSON file
+        self.client.force_authenticate(user=self.member_user)
+        mem_file = SimpleUploadedFile(
+            "tokens.json",
+            b'{"color":"#ff6a00"}',
+            content_type="application/json",
+        )
+        mem_upload = self.client.post(
+            files_url,
+            data={"file": mem_file},
+            format="multipart",
+        )
+        self.assertEqual(mem_upload.status_code, status.HTTP_201_CREATED)
+        mem_file_id = mem_upload.json()["id"]
+        self.assertEqual(mem_upload.json()["file_type"], "code")
+
+        # List & filter by type
+        all_files = self.client.get(files_url)
+        self.assertEqual(all_files.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(all_files.json()), 2)
+
+        pdf_only = self.client.get(files_url, {"type": "pdf"})
+        self.assertEqual([f["id"] for f in pdf_only.json()], [mgr_file_id])
+
+        # Download streams binary bytes from database
+        dl_url = reverse(
+            "workspace-file-download",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "file_id": mgr_file_id,
+            },
+        )
+        dl_resp = self.client.get(dl_url)
+        self.assertEqual(dl_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(b"".join(dl_resp.streaming_content), b"%PDF-1.4 sample")
+        dl_resp.close()
+
+        # Member cannot delete manager's file, can delete own file
+        mgr_del_url = reverse(
+            "workspace-file-detail",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "file_id": mgr_file_id,
+            },
+        )
+        self.assertEqual(
+            self.client.delete(mgr_del_url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        mem_del_url = reverse(
+            "workspace-file-detail",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "file_id": mem_file_id,
+            },
+        )
+        self.assertEqual(
+            self.client.delete(mem_del_url).status_code,
+            status.HTTP_204_NO_CONTENT,
+        )
+        self.assertFalse(WorkspaceFile.objects.filter(id=mem_file_id).exists())
+
+        # Manager can delete any remaining file
+        self.client.force_authenticate(user=self.manager_user)
+        self.assertEqual(
+            self.client.delete(mgr_del_url).status_code,
+            status.HTTP_204_NO_CONTENT,
+        )
+        self.assertFalse(WorkspaceFile.objects.filter(id=mgr_file_id).exists())

@@ -7,7 +7,10 @@ from .views import (
     WorkspaceMemberDetailView,
     WorkspaceInvitationCreateView,
     WorkspaceInvitationDetailView,
-    WorkspacePinView
+    WorkspacePinView,
+    WorkspaceFilesView,
+    WorkspaceFileDetailView,
+    WorkspaceFileDownloadView,
 )
 
 from .dashboard_views import WorkspaceDashboardView
@@ -36,6 +39,11 @@ urlpatterns = [
     path("<uuid:workspace_id>/invitations/", WorkspaceInvitationCreateView.as_view(), name="workspace-invitation-create"),
     path("<uuid:workspace_id>/invitations/<uuid:invitation_id>/", WorkspaceInvitationDetailView.as_view(), name="workspace-invitation-detail"),
     
+    # Workspace files
+    path("<uuid:workspace_id>/files/", WorkspaceFilesView.as_view(), name="workspace-files"),
+    path("<uuid:workspace_id>/files/<int:file_id>/", WorkspaceFileDetailView.as_view(), name="workspace-file-detail"),
+    path("<uuid:workspace_id>/files/<int:file_id>/download/", WorkspaceFileDownloadView.as_view(), name="workspace-file-download"),
+
     # Workspace tasks
     path("<uuid:workspace_id>/tasks/", WorkspaceTaskListView.as_view(), name="workspace-tasks"),
 
