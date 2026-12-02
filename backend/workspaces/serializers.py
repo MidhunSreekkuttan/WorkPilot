@@ -6,6 +6,22 @@ from django.utils.text import slugify
 from rest_framework import serializers
 from .models import Workspace, WorkspaceInvitation, WorkspaceMembership
 
+
+def serialize_workspace_actor(user, membership=None):
+    """Build a consistent user + optional workspace membership summary payload."""
+    if not user:
+        return None
+    return {
+        "id": str(user.id),
+        "user_id": str(user.id),
+        "membership_id": str(membership.id) if membership else None,
+        "full_name": user.get_full_name() or user.email.split("@")[0],
+        "email": user.email,
+        "avatar_url": user.avatar_url or "",
+        "job_title": user.job_title or "",
+        "workspace_role": membership.role if membership else None,
+    }
+
 class WorkspaceSerializer(serializers.ModelSerializer):
     
     class Meta:

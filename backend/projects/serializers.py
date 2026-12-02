@@ -1,7 +1,9 @@
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 
 from workspaces.models import WorkspaceMembership
+from workspaces.serializers import serialize_workspace_actor
 from .models import Project, ProjectMembership
 
 class ProjectMemberSerializer(serializers.ModelSerializer):
@@ -14,6 +16,10 @@ class ProjectMemberSerializer(serializers.ModelSerializer):
     avatar_url = serializers.CharField(source="membership.user.avatar_url", read_only=True)
     job_title = serializers.CharField(source="membership.user.job_title", read_only=True)
     workspace_role = serializers.CharField(source="membership.role", read_only=True)
+    last_seen_at = serializers.DateTimeField(source="membership.user.last_seen_at", read_only=True)
+    online = serializers.SerializerMethodField()
+    active_tasks_count = serializers.SerializerMethodField()
+    completed_tasks_count = serializers.SerializerMethodField()
     
     class Meta:
         model = ProjectMembership
@@ -28,6 +34,10 @@ class ProjectMemberSerializer(serializers.ModelSerializer):
             "avatar_url",
             "job_title",
             "workspace_role",
+            "last_seen_at",
+            "online",
+            "active_tasks_count",
+            "completed_tasks_count",
             "added_by",
             "joined_at",
         ]
@@ -36,11 +46,26 @@ class ProjectMemberSerializer(serializers.ModelSerializer):
     def get_full_name(self, obj):
         user = obj.membership.user
         return user.get_full_name() or user.email.split("@")[0]
+
+    def get_online(self, obj):
+        online_threshold = self.context.get("online_threshold")
+        last_seen = obj.membership.user.last_seen_at
+        return bool(last_seen and online_threshold and last_seen >= online_threshold)
+
+    def get_active_tasks_count(self, obj):
+        counts = self.context.get("member_task_counts", {}).get(obj.membership_id)
+        return counts.get("active", 0) if counts else 0
+
+    def get_completed_tasks_count(self, obj):
+        counts = self.context.get("member_task_counts", {}).get(obj.membership_id)
+        return counts.get("completed", 0) if counts else 0
     
 class ProjectSerializer(serializers.ModelSerializer):
     code = serializers.SerializerMethodField()
     status_display = serializers.CharField(source="get_status_display", read_only=True)
     created_by_name = serializers.SerializerMethodField()
+    created_by_detail = serializers.SerializerMethodField()
+    is_overdue = serializers.SerializerMethodField()
     member_count = serializers.IntegerField(read_only=True, default=0)
     tasks_total = serializers.IntegerField(read_only=True, default=0)
     tasks_done = serializers.IntegerField(read_only=True, default=0)
@@ -61,8 +86,10 @@ class ProjectSerializer(serializers.ModelSerializer):
             "status_display",
             "start_date",
             "due_date",
+            "is_overdue",
             "created_by",
             "created_by_name",
+            "created_by_detail",
             "member_count",
             "tasks_total",
             "tasks_done",
@@ -86,6 +113,22 @@ class ProjectSerializer(serializers.ModelSerializer):
 
     def get_created_by_name(self, obj):
         return obj.created_by.get_full_name() or obj.created_by.email.split("@")[0]
+
+    def get_created_by_detail(self, obj):
+        membership_map = self.context.get("memberships_by_user_id", {})
+        return serialize_workspace_actor(
+            obj.created_by,
+            membership_map.get(obj.created_by_id),
+        )
+
+    def get_is_overdue(self, obj):
+        if not obj.due_date or obj.status in (
+            Project.Status.COMPLETED,
+            Project.Status.ARCHIVED,
+        ):
+            return False
+        today = self.context.get("today") or timezone.localdate()
+        return obj.due_date < today
     
     def get_progress(self, obj):
         total = getattr(obj, "tasks_total", 0) or 0
@@ -101,7 +144,11 @@ class ProjectSerializer(serializers.ModelSerializer):
             memberships = obj.memberships.filter(
                 membership__status=WorkspaceMembership.Status.ACTIVE
             ).select_related("membership__user").order_by("joined_at")
-        return ProjectMemberSerializer(memberships, many=True).data
+        return ProjectMemberSerializer(
+            memberships,
+            many=True,
+            context=self.context,
+        ).data
     
 class ProjectCreateSerializer(serializers.ModelSerializer):
     member_ids = serializers.ListField(

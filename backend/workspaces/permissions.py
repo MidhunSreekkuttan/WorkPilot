@@ -23,3 +23,14 @@ def require_workspace_manager(membership):
         )
 
     return membership
+
+
+def get_workspace_memberships_by_user_id(workspace):
+    """Map user_id -> active WorkspaceMembership with user loaded in one query."""
+    return {
+        m.user_id: m
+        for m in WorkspaceMembership.objects.filter(
+            workspace=workspace,
+            status=WorkspaceMembership.Status.ACTIVE,
+        ).select_related("user")
+    }

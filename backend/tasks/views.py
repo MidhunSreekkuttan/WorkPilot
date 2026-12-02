@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 
 from activity.models import ActivityLog
 from notifications.models import Notification
+from workspaces.permissions import get_workspace_memberships_by_user_id
 from .models import Task, TaskComment, TaskAttachment
 
 from .permissions import (
@@ -47,6 +48,15 @@ def get_task_queryset(project):
             comments_count=Count("comments", distinct=True)
         ).order_by("-created_at")
     )
+
+
+def get_task_serializer_context(membership, project):
+    """Build shared context so TaskSerializer avoids N+1 workspace membership queries."""
+    return {
+        "memberships_by_user_id": get_workspace_memberships_by_user_id(project.workspace),
+        "current_membership_id": membership.id,
+        "now": timezone.now(),
+    }
     
 def create_task_activity(workspace, actor, task, action, summery, metadata=None):
     
@@ -137,7 +147,7 @@ class TaskListCreateView(APIView):
         # Overdue tasks
         overdue = request.query_params.get("overdue", "").strip().lower()
         
-        if overdue:
+        if overdue in ("true", "1"):
             tasks = tasks.filter(due_date__lt=timezone.now()).exclude(status=Task.Status.COMPLETED)
             
         # Ordering
@@ -159,7 +169,11 @@ class TaskListCreateView(APIView):
             
         tasks = tasks.order_by(ordering)
         
-        serializers = TaskSerializer(tasks, many=True)
+        serializers = TaskSerializer(
+            tasks,
+            many=True,
+            context=get_task_serializer_context(membership, project),
+        )
         
         return Response(serializers.data, status=status.HTTP_200_OK)
     
@@ -211,14 +225,20 @@ class TaskListCreateView(APIView):
             
         task = get_task_queryset(project).get(id=task.id)
         
-        return Response(TaskSerializer(task).data, status=status.HTTP_201_CREATED)
+        return Response(
+            TaskSerializer(
+                task,
+                context=get_task_serializer_context(membership, project),
+            ).data,
+            status=status.HTTP_201_CREATED
+        )
     
     # Task Detail / Update / Delete
 class TaskDetailView(APIView):
     permission_classes=[IsAuthenticated]
         
     def get(self, request, workspace_id, project_id, task_id):
-        _, project, task = get_task_context(
+        membership, project, task = get_task_context(
             request.user,
             workspace_id,
             project_id,
@@ -227,7 +247,10 @@ class TaskDetailView(APIView):
             
         task = get_task_queryset(project).get(id=task.id)
             
-        serializer = TaskSerializer(task)
+        serializer = TaskSerializer(
+            task,
+            context=get_task_serializer_context(membership, project),
+        )
             
         return Response(serializer.data, status=status.HTTP_200_OK)
         
@@ -331,7 +354,13 @@ class TaskDetailView(APIView):
                     
         task = get_task_queryset(project).get(id=task.id)
             
-        return Response(TaskSerializer(task).data, status=status.HTTP_200_OK)
+        return Response(
+            TaskSerializer(
+                task,
+                context=get_task_serializer_context(membership, project),
+            ).data,
+            status=status.HTTP_200_OK
+        )
             
     def delete(self, request, workspace_id, project_id, task_id):
             

@@ -1,6 +1,9 @@
+from datetime import timedelta
+
 from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -10,7 +13,12 @@ from rest_framework.views import APIView
 from activity.models import ActivityLog
 from tasks.models import Task
 from workspaces.models import WorkspaceMembership
-from workspaces.permissions import get_workspace_membership, require_workspace_manager
+from workspaces.overview_serializers import WorkspaceOverviewActivitySerializer
+from workspaces.permissions import (
+    get_workspace_membership,
+    get_workspace_memberships_by_user_id,
+    require_workspace_manager,
+)
 
 from .models import Project, ProjectMembership
 from .permissions import get_workspace_project
@@ -92,7 +100,17 @@ class ProjectListCreateView(APIView):
         for proj in project_list:
             proj.code = code_map.get(proj.id)
 
-        serializer = ProjectSerializer(project_list, many=True)
+        serializer = ProjectSerializer(
+            project_list,
+            many=True,
+            context={
+                "online_threshold": timezone.now() - timedelta(minutes=5),
+                "memberships_by_user_id": get_workspace_memberships_by_user_id(
+                    membership.workspace
+                ),
+                "today": timezone.localdate(),
+            },
+        )
         return Response(serializer.data, status=status.HTTP_200_OK)
         
     def post(self, request, workspace_id):
@@ -126,7 +144,16 @@ class ProjectListCreateView(APIView):
         annotated_project.code = get_workspace_project_code_map(membership.workspace).get(project.id)
         
         return Response(
-            ProjectSerializer(annotated_project).data,
+            ProjectSerializer(
+                annotated_project,
+                context={
+                    "online_threshold": timezone.now() - timedelta(minutes=5),
+                    "memberships_by_user_id": get_workspace_memberships_by_user_id(
+                        membership.workspace
+                    ),
+                    "today": timezone.localdate(),
+                },
+            ).data,
             status=status.HTTP_201_CREATED
         )
         
@@ -135,14 +162,91 @@ class ProjectDetailView(APIView):
     
     def get(self, request, workspace_id, project_id):
         membership = get_workspace_membership(request.user, workspace_id)
-        
+        now = timezone.now()
+
         project = get_object_or_404(
             get_annotated_projects_queryset(membership.workspace, membership),
             id=project_id
         )
         project.code = get_workspace_project_code_map(membership.workspace).get(project.id)
-        
-        return Response(ProjectSerializer(project).data, status=status.HTTP_200_OK)
+
+        project_tasks = list(
+            Task.objects.filter(project=project).only(
+                "id",
+                "status",
+                "priority",
+                "due_date",
+                "assigned_to_id",
+            )
+        )
+        task_breakdown = {
+            "total": len(project_tasks),
+            "todo": 0,
+            "in_progress": 0,
+            "in_review": 0,
+            "blocked": 0,
+            "completed": 0,
+            "high_urgent": 0,
+            "high_urgent_open": 0,
+            "overdue": 0,
+        }
+        member_task_counts = {}
+        task_id_strings = []
+
+        for task in project_tasks:
+            task_id_strings.append(str(task.id))
+            if task.status in task_breakdown:
+                task_breakdown[task.status] += 1
+
+            is_completed = task.status == Task.Status.COMPLETED
+            if task.priority in (Task.Priority.HIGH, Task.Priority.URGENT):
+                task_breakdown["high_urgent"] += 1
+                if not is_completed:
+                    task_breakdown["high_urgent_open"] += 1
+
+            if not is_completed and task.due_date and task.due_date < now:
+                task_breakdown["overdue"] += 1
+
+            if task.assigned_to_id:
+                counts = member_task_counts.setdefault(
+                    task.assigned_to_id,
+                    {"active": 0, "completed": 0},
+                )
+                if is_completed:
+                    counts["completed"] += 1
+                else:
+                    counts["active"] += 1
+
+        activity_filter = Q(target_type="project", target_id=str(project.id))
+        if task_id_strings:
+            activity_filter |= Q(target_type="task", target_id__in=task_id_strings)
+
+        recent_activities = list(
+            ActivityLog.objects.filter(workspace=membership.workspace)
+            .filter(activity_filter)
+            .select_related("actor")
+            .order_by("-created_at")[:25]
+        )
+
+        memberships_by_user_id = get_workspace_memberships_by_user_id(
+            membership.workspace
+        )
+        data = ProjectSerializer(
+            project,
+            context={
+                "online_threshold": now - timedelta(minutes=5),
+                "memberships_by_user_id": memberships_by_user_id,
+                "member_task_counts": member_task_counts,
+                "today": timezone.localdate(now),
+            },
+        ).data
+        data["task_breakdown"] = task_breakdown
+        data["recent_activities"] = WorkspaceOverviewActivitySerializer(
+            recent_activities,
+            many=True,
+        ).data
+
+        return Response(data, status=status.HTTP_200_OK)
     
     def patch(self, request, workspace_id, project_id):
         membership, project = get_workspace_project(
@@ -204,10 +308,19 @@ class ProjectMembersView(APIView):
         _, project = get_workspace_project(request.user, workspace_id, project_id)
         
         members = (
-            ProjectMembership.objects.filter(project=project)
+            ProjectMembership.objects.filter(
+                project=project,
+                membership__status=WorkspaceMembership.Status.ACTIVE,
+            )
+            .select_related("membership__user")
+            .order_by("joined_at")
         )
         
-        serializer = ProjectMemberSerializer(members, many=True)
+        serializer = ProjectMemberSerializer(
+            members,
+            many=True,
+            context={"online_threshold": timezone.now() - timedelta(minutes=5)},
+        )
         return Response(serializer.data, status=status.HTTP_200_OK)
     
     @transaction.atomic
@@ -246,7 +359,10 @@ class ProjectMembersView(APIView):
         )
         
         return Response(
-            ProjectMemberSerializer(project_member).data,
+            ProjectMemberSerializer(
+                project_member,
+                context={"online_threshold": timezone.now() - timedelta(minutes=5)},
+            ).data,
             status=status.HTTP_201_CREATED
         )
         
