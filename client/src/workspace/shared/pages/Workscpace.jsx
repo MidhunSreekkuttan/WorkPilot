@@ -345,7 +345,7 @@ const Workspace = () => {
         active: Boolean(b.active),
     }));
 
-    const activities = apiActivities.map((ev) => ({
+    const activities = apiActivities.slice(0, 10).map((ev) => ({
         id: ev.id,
         actorName: ev.actor_name || "System",
         summary: ev.summary || "",
@@ -741,8 +741,8 @@ const Workspace = () => {
 
                                     <span
                                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-caps font-mono border ${attentionCount === 0
-                                                ? "bg-brand-emerald/15 border-brand-emerald/30 text-brand-emerald"
-                                                : "bg-error/15 border-error/30 text-error"
+                                            ? "bg-brand-emerald/15 border-brand-emerald/30 text-brand-emerald"
+                                            : "bg-error/15 border-error/30 text-error"
                                             }`}
                                     >
                                         <FaBolt className="text-[10px]" />
@@ -892,8 +892,8 @@ const Workspace = () => {
                                                     type="button"
                                                     onClick={() => setProjectFilter(tab.id)}
                                                     className={`px-2.5 py-1 rounded-lg text-label-md transition-colors cursor-pointer ${active
-                                                            ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
-                                                            : "text-text-muted hover:text-text-main"
+                                                        ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
+                                                        : "text-text-muted hover:text-text-main"
                                                         }`}
                                                 >
                                                     {tab.label}
@@ -1051,8 +1051,8 @@ const Workspace = () => {
                                                         setTaskFilter(tab.id);
                                                     }}
                                                     className={`px-2.5 py-1 rounded-lg text-label-md transition-colors cursor-pointer ${taskFilter === tab.id
-                                                            ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
-                                                            : "text-text-muted hover:text-text-main"
+                                                        ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
+                                                        : "text-text-muted hover:text-text-main"
                                                         }`}
                                                 >
                                                     {tab.label}
@@ -1085,8 +1085,8 @@ const Workspace = () => {
                                                 <div
                                                     key={task.id}
                                                     className={`p-3.5 sm:px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 table-row-kinetic ${isHighOrUrgent && !task.completed
-                                                            ? "priority-bar-left"
-                                                            : ""
+                                                        ? "priority-bar-left"
+                                                        : ""
                                                         }`}
                                                 >
                                                     <div className="flex items-start sm:items-center gap-3 min-w-0">
@@ -1120,8 +1120,8 @@ const Workspace = () => {
                                                                 </span>
                                                                 <p
                                                                     className={`text-body-md font-semibold truncate ${task.completed
-                                                                            ? "line-through text-text-muted"
-                                                                            : "text-text-main"
+                                                                        ? "line-through text-text-muted"
+                                                                        : "text-text-main"
                                                                         }`}
                                                                 >
                                                                     {task.title}
@@ -1226,16 +1226,16 @@ const Workspace = () => {
                                                 <div
                                                     style={{ height: `${barHeight}%` }}
                                                     className={`w-full rounded-t-md transition-all ${bar.completedCount === 0
-                                                            ? "bg-outline-variant/30"
-                                                            : bar.active
-                                                                ? "bg-gradient-to-t from-brand-orange-dark to-amber-400 shadow-orange-glow"
-                                                                : "bg-brand-cyan/30 hover:bg-brand-cyan/50"
+                                                        ? "bg-outline-variant/30"
+                                                        : bar.active
+                                                            ? "bg-gradient-to-t from-brand-orange-dark to-amber-400 shadow-orange-glow"
+                                                            : "bg-brand-cyan/30 hover:bg-brand-cyan/50"
                                                         }`}
                                                 />
                                                 <span
                                                     className={`text-[11px] font-mono whitespace-nowrap ${bar.active
-                                                            ? "text-brand-orange font-bold"
-                                                            : "text-text-muted"
+                                                        ? "text-brand-orange font-bold"
+                                                        : "text-text-muted"
                                                         }`}
                                                 >
                                                     {bar.label}
@@ -1297,8 +1297,8 @@ const Workspace = () => {
                                                     <span
                                                         title={member.online ? "Online" : "Offline"}
                                                         className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-panel dark:border-surface-container ${member.online
-                                                                ? "bg-brand-emerald"
-                                                                : "bg-text-placeholder"
+                                                            ? "bg-brand-emerald"
+                                                            : "bg-text-placeholder"
                                                             }`}
                                                     />
                                                 </div>
@@ -1342,7 +1342,7 @@ const Workspace = () => {
                                     <div className="flex items-center gap-2">
                                         <FaHistory className="text-brand-orange text-sm" />
                                         <h3 className="text-title-md font-bold text-text-main">
-                                            Live Activity Stream
+                                            Recent Activities
                                         </h3>
                                     </div>
                                     <span className="text-[11px] font-mono text-text-muted">
@@ -1396,7 +1396,7 @@ const Workspace = () => {
                         }}
                         className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
                     >
-                        <div className="w-full max-w-xl bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl p-6 flex flex-col gap-4">
+                        <div className="w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl p-6 flex flex-col gap-4">
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-2.5">
                                     <div className="w-9 h-9 rounded-lg bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center">

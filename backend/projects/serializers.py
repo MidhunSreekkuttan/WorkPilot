@@ -38,6 +38,8 @@ class ProjectMemberSerializer(serializers.ModelSerializer):
         return user.get_full_name() or user.email.split("@")[0]
     
 class ProjectSerializer(serializers.ModelSerializer):
+    code = serializers.SerializerMethodField()
+    status_display = serializers.CharField(source="get_status_display", read_only=True)
     created_by_name = serializers.SerializerMethodField()
     member_count = serializers.IntegerField(read_only=True, default=0)
     tasks_total = serializers.IntegerField(read_only=True, default=0)
@@ -45,15 +47,18 @@ class ProjectSerializer(serializers.ModelSerializer):
     my_tasks_count = serializers.IntegerField(read_only=True, default=0)
     progress = serializers.SerializerMethodField()
     is_member = serializers.BooleanField(read_only=True, default=False)
+    members = serializers.SerializerMethodField()
     
     class Meta:
         model = Project
         fields = [
             "id",
+            "code",
             "workspace",
             "name",
             "description",
             "status",
+            "status_display",
             "start_date",
             "due_date",
             "created_by",
@@ -64,6 +69,7 @@ class ProjectSerializer(serializers.ModelSerializer):
             "my_tasks_count",
             "progress",
             "is_member",
+            "members",
             "created_at",
             "updated_at",
         ]
@@ -75,6 +81,9 @@ class ProjectSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         
+    def get_code(self, obj):
+        return getattr(obj, "code", None) or f"PRJ-{str(obj.id).split('-')[0][:4].upper()}"
+
     def get_created_by_name(self, obj):
         return obj.created_by.get_full_name() or obj.created_by.email.split("@")[0]
     
@@ -85,6 +94,14 @@ class ProjectSerializer(serializers.ModelSerializer):
         if total == 0:
             return 0
         return round((done / total) * 100)
+
+    def get_members(self, obj):
+        memberships = getattr(obj, "active_project_memberships", None)
+        if memberships is None:
+            memberships = obj.memberships.filter(
+                membership__status=WorkspaceMembership.Status.ACTIVE
+            ).select_related("membership__user").order_by("joined_at")
+        return ProjectMemberSerializer(memberships, many=True).data
     
 class ProjectCreateSerializer(serializers.ModelSerializer):
     member_ids = serializers.ListField(

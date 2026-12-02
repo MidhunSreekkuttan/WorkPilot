@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import Count, Exists, OuterRef, Q
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 from django.shortcuts import get_object_or_404
 
 from rest_framework import status
@@ -9,6 +9,7 @@ from rest_framework.views import APIView
 
 from activity.models import ActivityLog
 from tasks.models import Task
+from workspaces.models import WorkspaceMembership
 from workspaces.permissions import get_workspace_membership, require_workspace_manager
 
 from .models import Project, ProjectMembership
@@ -21,15 +22,34 @@ from .serializers import (
     ProjectUpdateSerializer
 )
 
+def get_workspace_project_code_map(workspace):
+    """Map project UUIDs to deterministic sequential codes ordered by creation time."""
+    project_ids = Project.objects.filter(workspace=workspace).order_by("created_at").values_list("id", flat=True)
+    return {project_id: f"PRJ-{index:02d}" for index, project_id in enumerate(project_ids, start=1)}
+
 def get_annotated_projects_queryset(workspace, current_membership):
     is_member_subquery = ProjectMembership.objects.filter(
         project_id=OuterRef("pk"),
         membership=current_membership
     )
+    active_members_prefetch = Prefetch(
+        "memberships",
+        queryset=(
+            ProjectMembership.objects
+            .filter(membership__status=WorkspaceMembership.Status.ACTIVE)
+            .select_related("membership__user")
+            .order_by("joined_at")
+        ),
+        to_attr="active_project_memberships",
+    )
 
     return (
         Project.objects.filter(workspace=workspace).select_related("created_by").annotate(
-            member_count=Count("memberships", distinct=True),
+            member_count=Count(
+                "memberships",
+                filter=Q(memberships__membership__status=WorkspaceMembership.Status.ACTIVE),
+                distinct=True,
+            ),
             tasks_total=Count("tasks", distinct=True),
             tasks_done=Count(
                 "tasks",
@@ -42,7 +62,7 @@ def get_annotated_projects_queryset(workspace, current_membership):
                 distinct=True
             ),
             is_member=Exists(is_member_subquery)
-        ).order_by("-created_at")
+        ).prefetch_related(active_members_prefetch).order_by("-created_at")
     )
     
 class ProjectListCreateView(APIView):
@@ -67,7 +87,12 @@ class ProjectListCreateView(APIView):
         if mine_only in ("true", "1"):
             projects = projects.filter(memberships__membership=membership)
 
-        serializer = ProjectSerializer(projects, many=True)
+        code_map = get_workspace_project_code_map(membership.workspace)
+        project_list = list(projects)
+        for proj in project_list:
+            proj.code = code_map.get(proj.id)
+
+        serializer = ProjectSerializer(project_list, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
         
     def post(self, request, workspace_id):
@@ -98,6 +123,7 @@ class ProjectListCreateView(APIView):
         annotated_project = get_annotated_projects_queryset(
             membership.workspace, membership
         ).get(id=project.id)
+        annotated_project.code = get_workspace_project_code_map(membership.workspace).get(project.id)
         
         return Response(
             ProjectSerializer(annotated_project).data,
@@ -114,14 +140,9 @@ class ProjectDetailView(APIView):
             get_annotated_projects_queryset(membership.workspace, membership),
             id=project_id
         )
+        project.code = get_workspace_project_code_map(membership.workspace).get(project.id)
         
-        data = ProjectSerializer(project).data
-        memberships = (
-            ProjectMembership.objects.filter(project=project).select_related("membership__user").order_by("joined_at")
-        )
-        data["members"] = ProjectMemberSerializer(memberships, many=True).data
-        
-        return Response(data, status=status.HTTP_200_OK)
+        return Response(ProjectSerializer(project).data, status=status.HTTP_200_OK)
     
     def patch(self, request, workspace_id, project_id):
         membership, project = get_workspace_project(
