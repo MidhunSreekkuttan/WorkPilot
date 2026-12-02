@@ -1,3 +1,327 @@
-from django.test import TestCase
+from datetime import timedelta
 
-# Create your tests here.
+from django.contrib.auth import get_user_model
+from django.urls import reverse
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+from activity.models import ActivityLog
+from projects.models import Project, ProjectMembership
+from tasks.models import Task
+from workspaces.models import Workspace, WorkspaceMembership
+
+User = get_user_model()
+
+
+class WorkspaceOverviewAndTasksTests(APITestCase):
+    def setUp(self):
+        self.now = timezone.now()
+        self.manager_user = User.objects.create_user(
+            email="manager@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="Sarah",
+            last_name="Kim",
+            job_title="Engineering Manager",
+            avatar_url="https://example.com/sarah.png",
+            last_seen_at=self.now,
+        )
+        self.member_user = User.objects.create_user(
+            email="member@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="Alex",
+            last_name="Chen",
+            job_title="Frontend Engineer",
+            last_seen_at=self.now - timedelta(minutes=2),
+        )
+        self.other_member_user = User.objects.create_user(
+            email="other@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="David",
+            last_name="Lee",
+            job_title="Backend Engineer",
+            last_seen_at=self.now - timedelta(hours=2),
+        )
+        self.outsider_user = User.objects.create_user(
+            email="outsider@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="Chris",
+            last_name="Walker",
+        )
+
+        self.workspace = Workspace.objects.create(
+            name="Core Squad",
+            slug="core-squad--1234abcd",
+            description="Core platform engineering",
+            created_by=self.manager_user,
+        )
+        self.manager_membership = WorkspaceMembership.objects.create(
+            workspace=self.workspace,
+            user=self.manager_user,
+            role=WorkspaceMembership.Role.MANAGER,
+        )
+        self.member_membership = WorkspaceMembership.objects.create(
+            workspace=self.workspace,
+            user=self.member_user,
+            role=WorkspaceMembership.Role.MEMBER,
+        )
+        self.other_membership = WorkspaceMembership.objects.create(
+            workspace=self.workspace,
+            user=self.other_member_user,
+            role=WorkspaceMembership.Role.MEMBER,
+        )
+
+        self.shared_project = Project.objects.create(
+            workspace=self.workspace,
+            name="API Gateway",
+            description="Edge routing service",
+            status=Project.Status.ACTIVE,
+            due_date=(self.now + timedelta(days=5)).date(),
+            created_by=self.manager_user,
+        )
+        ProjectMembership.objects.create(
+            project=self.shared_project,
+            membership=self.manager_membership,
+            added_by=self.manager_user,
+        )
+        ProjectMembership.objects.create(
+            project=self.shared_project,
+            membership=self.member_membership,
+            added_by=self.manager_user,
+        )
+        ProjectMembership.objects.create(
+            project=self.shared_project,
+            membership=self.other_membership,
+            added_by=self.manager_user,
+        )
+
+        self.restricted_project = Project.objects.create(
+            workspace=self.workspace,
+            name="Security Audit",
+            description="Internal compliance audit",
+            status=Project.Status.ON_HOLD,
+            due_date=(self.now + timedelta(days=12)).date(),
+            created_by=self.manager_user,
+        )
+        ProjectMembership.objects.create(
+            project=self.restricted_project,
+            membership=self.manager_membership,
+            added_by=self.manager_user,
+        )
+
+        self.member_task = Task.objects.create(
+            project=self.shared_project,
+            title="Build rate limiter UI",
+            assigned_to=self.member_membership,
+            created_by=self.manager_user,
+            status=Task.Status.IN_PROGRESS,
+            priority=Task.Priority.HIGH,
+            due_date=self.now + timedelta(days=2),
+        )
+        self.teammate_task = Task.objects.create(
+            project=self.shared_project,
+            title="Configure Redis TLS",
+            assigned_to=self.other_membership,
+            created_by=self.manager_user,
+            status=Task.Status.COMPLETED,
+            priority=Task.Priority.MEDIUM,
+            completed_at=self.now - timedelta(days=1),
+        )
+        self.restricted_task = Task.objects.create(
+            project=self.restricted_project,
+            title="Rotate SAML signing key",
+            assigned_to=self.manager_membership,
+            created_by=self.manager_user,
+            status=Task.Status.TODO,
+            priority=Task.Priority.URGENT,
+        )
+
+        ActivityLog.objects.create(
+            workspace=self.workspace,
+            actor=self.manager_user,
+            action="project.create",
+            target_type="project",
+            target_id=str(self.shared_project.id),
+            summary='Created project "API Gateway"',
+        )
+
+        self.overview_url = reverse(
+            "workspace-overview",
+            kwargs={"workspace_id": self.workspace.id},
+        )
+
+    def test_unauthenticated_overview_rejected(self):
+        response = self.client.get(self.overview_url)
+        self.assertIn(
+            response.status_code,
+            (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
+        )
+
+    def test_outsider_cannot_view_workspace_overview(self):
+        self.client.force_authenticate(user=self.outsider_user)
+        response = self.client.get(self.overview_url)
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_manager_receives_full_workspace_overview(self):
+        self.client.force_authenticate(user=self.manager_user)
+        response = self.client.get(self.overview_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        data = response.json()
+        self.assertEqual(data["workspace"]["role"], "manager")
+        self.assertEqual(data["workspace"]["name"], "Core Squad")
+        self.assertEqual(data["workspace"]["member_count"], 3)
+        self.assertEqual(data["workspace"]["online_count"], 2)
+
+        kpis = data["kpis"]
+        self.assertEqual(kpis["total_tasks_count"], 3)
+        self.assertEqual(kpis["completed_tasks_count"], 1)
+        self.assertEqual(kpis["open_tasks_count"], 2)
+        self.assertEqual(kpis["projects_total"], 2)
+        self.assertEqual(kpis["projects_active"], 1)
+        self.assertEqual(kpis["projects_on_hold"], 1)
+        self.assertEqual(kpis["high_priority_open_count"], 2)
+        self.assertEqual(kpis["activities_today_count"], 1)
+        self.assertEqual(kpis["next_due_days"], 2)
+
+        self.assertEqual(len(data["projects"]), 2)
+        self.assertEqual(len(data["tasks"]), 3)
+        self.assertEqual(len(data["squad_roster"]), 3)
+        self.assertEqual(data["squad_roster"][0]["name"], "Sarah Kim")
+        self.assertEqual(len(data["velocity_trend"]), 5)
+        self.assertEqual(data["velocity_trend"][-1]["completed_count"], 1)
+        self.assertEqual(len(data["activities"]), 1)
+
+    def test_member_overview_scopes_tasks_to_member_projects(self):
+        self.client.force_authenticate(user=self.member_user)
+        response = self.client.get(self.overview_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        data = response.json()
+        self.assertEqual(data["workspace"]["role"], "member")
+        task_ids = {t["id"] for t in data["tasks"]}
+        self.assertEqual(
+            task_ids,
+            {str(self.member_task.id), str(self.teammate_task.id)},
+        )
+        self.assertNotIn(str(self.restricted_task.id), task_ids)
+
+        mine_flags = {t["id"]: t["is_mine"] for t in data["tasks"]}
+        self.assertTrue(mine_flags[str(self.member_task.id)])
+        self.assertFalse(mine_flags[str(self.teammate_task.id)])
+
+    def test_manager_can_create_and_toggle_task(self):
+        self.client.force_authenticate(user=self.manager_user)
+        create_url = reverse(
+            "task-list-create",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "project_id": self.shared_project.id,
+            },
+        )
+        create_resp = self.client.post(
+            create_url,
+            data={
+                "title": "Add circuit breaker metrics",
+                "description": "Expose Prometheus counters",
+                "assigned_to_id": str(self.member_membership.id),
+                "priority": "high",
+                "status": "in_progress",
+            },
+            format="json",
+        )
+        self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+        new_task_id = create_resp.json()["id"]
+
+        detail_url = reverse(
+            "task-detail",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "project_id": self.shared_project.id,
+                "task_id": new_task_id,
+            },
+        )
+        complete_resp = self.client.patch(
+            detail_url,
+            data={"status": "completed"},
+            format="json",
+        )
+        self.assertEqual(complete_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(complete_resp.json()["status"], "completed")
+        self.assertIsNotNone(complete_resp.json()["completed_at"])
+
+        reopen_resp = self.client.patch(
+            detail_url,
+            data={"status": "in_progress"},
+            format="json",
+        )
+        self.assertEqual(reopen_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(reopen_resp.json()["status"], "in_progress")
+        self.assertIsNone(reopen_resp.json()["completed_at"])
+
+    def test_member_can_only_toggle_own_task_status(self):
+        self.client.force_authenticate(user=self.member_user)
+        own_url = reverse(
+            "task-detail",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "project_id": self.shared_project.id,
+                "task_id": self.member_task.id,
+            },
+        )
+        ok_resp = self.client.patch(
+            own_url,
+            data={"status": "completed"},
+            format="json",
+        )
+        self.assertEqual(ok_resp.status_code, status.HTTP_200_OK)
+        self.assertIsNotNone(ok_resp.json()["completed_at"])
+
+        # Cannot edit non-status fields
+        bad_field_resp = self.client.patch(
+            own_url,
+            data={"title": "Hijacked"},
+            format="json",
+        )
+        self.assertEqual(bad_field_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Cannot toggle another member's task
+        other_url = reverse(
+            "task-detail",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "project_id": self.shared_project.id,
+                "task_id": self.teammate_task.id,
+            },
+        )
+        forbidden_resp = self.client.patch(
+            other_url,
+            data={"status": "in_progress"},
+            format="json",
+        )
+        self.assertEqual(forbidden_resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_empty_workspace_overview_handles_zero_division(self):
+        empty_ws = Workspace.objects.create(
+            name="Fresh Hub",
+            slug="fresh-hub--abcd1234",
+            created_by=self.manager_user,
+        )
+        WorkspaceMembership.objects.create(
+            workspace=empty_ws,
+            user=self.manager_user,
+            role=WorkspaceMembership.Role.MANAGER,
+        )
+        self.client.force_authenticate(user=self.manager_user)
+        url = reverse("workspace-overview", kwargs={"workspace_id": empty_ws.id})
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        data = response.json()
+        self.assertEqual(data["kpis"]["completion_rate"], 0)
+        self.assertEqual(data["kpis"]["on_time_health_pct"], 100)
+        self.assertIsNone(data["kpis"]["avg_cycle_days"])
+        self.assertIsNone(data["kpis"]["next_due_date"])
+        self.assertEqual(data["projects"], [])
+        self.assertEqual(data["tasks"], [])
+        self.assertEqual(len(data["velocity_trend"]), 5)
