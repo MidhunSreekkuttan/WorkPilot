@@ -4,7 +4,7 @@ from django.db import transaction
 from django.utils.text import slugify
 
 from rest_framework import serializers
-from .models import Workspace, WorkspaceMembership
+from .models import Workspace, WorkspaceInvitation, WorkspaceMembership
 
 class WorkspaceSerializer(serializers.ModelSerializer):
     
@@ -116,8 +116,12 @@ class WorkspaceMemberSerializer(serializers.ModelSerializer):
     email = serializers.EmailField(source="user.email", read_only=True)
     first_name = serializers.CharField(source="user.first_name", read_only=True)
     last_name = serializers.CharField(source="user.last_name", read_only=True)
+    full_name = serializers.SerializerMethodField()
     avatar_url = serializers.CharField(source="user.avatar_url", read_only=True)
     job_title = serializers.CharField(source="user.job_title", read_only=True)
+    last_seen_at = serializers.DateTimeField(source="user.last_seen_at", read_only=True)
+    online = serializers.SerializerMethodField()
+    assigned_projects_count = serializers.IntegerField(read_only=True, default=0)
     
     class Meta:
         model = WorkspaceMembership
@@ -128,11 +132,46 @@ class WorkspaceMemberSerializer(serializers.ModelSerializer):
             "email",
             "first_name",
             "last_name",
+            "full_name",
             "avatar_url",
             "job_title",
             "role",
+            "last_seen_at",
+            "online",
+            "assigned_projects_count",
             "joined_at",
         ]
+
+    def get_full_name(self, obj):
+        return obj.user.get_full_name() or obj.user.email.split("@")[0]
+
+    def get_online(self, obj):
+        online_threshold = self.context.get("online_threshold")
+        last_seen = obj.user.last_seen_at
+        return bool(last_seen and online_threshold and last_seen >= online_threshold)
+
+
+class WorkspaceInvitationSerializer(serializers.ModelSerializer):
+
+    invited_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = WorkspaceInvitation
+        fields = [
+            "id",
+            "email",
+            "role",
+            "status",
+            "invited_by_name",
+            "expires_at",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+    def get_invited_by_name(self, obj):
+        if not obj.invited_by:
+            return "Manager"
+        return obj.invited_by.get_full_name() or obj.invited_by.email.split("@")[0]
         
 class AcceptInvitationSerializer(serializers.Serializer):
     

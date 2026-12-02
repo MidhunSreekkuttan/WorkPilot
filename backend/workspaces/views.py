@@ -8,6 +8,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import ValidationError, PermissionDenied
 
 from .models import Workspace, WorkspaceMembership, WorkspaceInvitation
+from activity.models import ActivityLog
+from projects.models import ProjectMembership
+from tasks.models import Task
 
 from .serializers import (
     WorkspaceSerializer,
@@ -15,6 +18,7 @@ from .serializers import (
     WorkspaceListSerializer, 
     WorkspaceUpdateSerializer,
     WorkspaceMemberSerializer,
+    WorkspaceInvitationSerializer,
     AcceptInvitationSerializer
 )
 
@@ -112,6 +116,23 @@ class WorkspaceDetailView(APIView):
         
         return Response(WorkspaceSerializer(workspace).data)
     
+def get_workspace_members_queryset(workspace):
+    return (
+        WorkspaceMembership.objects.filter(
+            workspace=workspace,
+            status=WorkspaceMembership.Status.ACTIVE,
+        )
+        .select_related("user")
+        .annotate(
+            assigned_projects_count=Count(
+                "project_assignments",
+                filter=Q(project_assignments__project__workspace=workspace),
+                distinct=True,
+            )
+        )
+    )
+
+
 class WorkspaceMembersView(APIView):
     permission_classes=[IsAuthenticated]
     
@@ -119,17 +140,153 @@ class WorkspaceMembersView(APIView):
         
         membership = get_workspace_membership(request.user, workspace_id)
         
-        members = WorkspaceMembership.objects.filter(
-            workspace=membership.workspace,
-            status=WorkspaceMembership.Status.ACTIVE
-        ).select_related("user")
+        members = list(get_workspace_members_queryset(membership.workspace))
+        members.sort(
+            key=lambda m: (0 if m.role == WorkspaceMembership.Role.MANAGER else 1, m.joined_at)
+        )
         
-        serializer = WorkspaceMemberSerializer(members, many=True)
+        serializer = WorkspaceMemberSerializer(
+            members,
+            many=True,
+            context={"online_threshold": timezone.now() - timedelta(minutes=5)},
+        )
         
         return Response(serializer.data)
-    
+
+
+class WorkspaceMemberDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, workspace_id, membership_id):
+        membership = get_workspace_membership(request.user, workspace_id)
+        require_workspace_manager(membership)
+
+        target_membership = get_object_or_404(
+            get_workspace_members_queryset(membership.workspace),
+            id=membership_id,
+        )
+
+        new_role = str(request.data.get("role", "")).strip().lower()
+        if new_role not in (
+            WorkspaceMembership.Role.MANAGER,
+            WorkspaceMembership.Role.MEMBER,
+        ):
+            raise ValidationError({"role": "Role must be 'manager' or 'member'."})
+
+        if (
+            target_membership.role == WorkspaceMembership.Role.MANAGER
+            and new_role == WorkspaceMembership.Role.MEMBER
+        ):
+            has_other_manager = (
+                WorkspaceMembership.objects.filter(
+                    workspace=membership.workspace,
+                    status=WorkspaceMembership.Status.ACTIVE,
+                    role=WorkspaceMembership.Role.MANAGER,
+                )
+                .exclude(id=target_membership.id)
+                .exists()
+            )
+            if not has_other_manager:
+                raise ValidationError(
+                    {"role": "A workspace must have at least one active manager."}
+                )
+
+        if target_membership.role != new_role:
+            old_role = target_membership.role
+            target_membership.role = new_role
+            target_membership.save(update_fields=["role"])
+
+            ActivityLog.objects.create(
+                workspace=membership.workspace,
+                actor=request.user,
+                action="workspace.member_role_updated",
+                target_type="member",
+                target_id=str(target_membership.id),
+                summary=f"Changed {target_membership.user.email} role from {old_role} to {new_role}",
+                metadata={"old_role": old_role, "new_role": new_role},
+            )
+
+        serializer = WorkspaceMemberSerializer(
+            target_membership,
+            context={"online_threshold": timezone.now() - timedelta(minutes=5)},
+        )
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    @transaction.atomic
+    def delete(self, request, workspace_id, membership_id):
+        membership = get_workspace_membership(request.user, workspace_id)
+        require_workspace_manager(membership)
+
+        target_membership = get_object_or_404(
+            WorkspaceMembership.objects.select_related("user"),
+            workspace=membership.workspace,
+            status=WorkspaceMembership.Status.ACTIVE,
+            id=membership_id,
+        )
+
+        if target_membership.id == membership.id:
+            raise ValidationError(
+                {"detail": "You cannot remove your own membership from this page."}
+            )
+
+        if target_membership.role == WorkspaceMembership.Role.MANAGER:
+            has_other_manager = (
+                WorkspaceMembership.objects.filter(
+                    workspace=membership.workspace,
+                    status=WorkspaceMembership.Status.ACTIVE,
+                    role=WorkspaceMembership.Role.MANAGER,
+                )
+                .exclude(id=target_membership.id)
+                .exists()
+            )
+            if not has_other_manager:
+                raise ValidationError(
+                    {"detail": "Cannot remove the last active manager of the workspace."}
+                )
+
+        Task.objects.filter(
+            project__workspace=membership.workspace,
+            assigned_to=target_membership,
+        ).exclude(status=Task.Status.COMPLETED).update(assigned_to=None)
+
+        ProjectMembership.objects.filter(membership=target_membership).delete()
+
+        target_membership.status = WorkspaceMembership.Status.LEFT
+        target_membership.is_pinned = False
+        target_membership.save(update_fields=["status", "is_pinned"])
+
+        ActivityLog.objects.create(
+            workspace=membership.workspace,
+            actor=request.user,
+            action="workspace.member_removed",
+            target_type="member",
+            target_id=str(target_membership.id),
+            summary=f"Removed {target_membership.user.email} from workspace",
+        )
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class WorkspaceInvitationCreateView(APIView):
     permission_classes=[IsAuthenticated]
+
+    def get(self, request, workspace_id):
+        membership = get_workspace_membership(request.user, workspace_id)
+        require_workspace_manager(membership)
+
+        invitations = (
+            WorkspaceInvitation.objects.filter(
+                workspace=membership.workspace,
+                status=WorkspaceInvitation.Status.PENDING,
+                expires_at__gt=timezone.now(),
+            )
+            .select_related("invited_by")
+            .order_by("-created_at")
+        )
+        return Response(
+            WorkspaceInvitationSerializer(invitations, many=True).data,
+            status=status.HTTP_200_OK,
+        )
     
     def post(self, request, workspace_id):
         
@@ -141,6 +298,15 @@ class WorkspaceInvitationCreateView(APIView):
         
         if not email:
             raise ValidationError({"email":"Email address is required."})
+
+        role = str(
+            request.data.get("role", WorkspaceMembership.Role.MEMBER)
+        ).strip().lower()
+        if role not in (
+            WorkspaceMembership.Role.MEMBER,
+            WorkspaceMembership.Role.MANAGER,
+        ):
+            raise ValidationError({"role": "Role must be 'member' or 'manager'."})
         
         # Avoid inviting an existing active member.
         already_member = WorkspaceMembership.objects.filter(
@@ -170,15 +336,20 @@ class WorkspaceInvitationCreateView(APIView):
             invited_by=request.user,
             token_hash=token_hash,
             expires_at=timezone.now() + timedelta(days=7),
-            role=WorkspaceMembership.Role.MEMBER
+            role=role,
+        )
+
+        ActivityLog.objects.create(
+            workspace=membership.workspace,
+            actor=request.user,
+            action="workspace.invitation_sent",
+            target_type="invitation",
+            target_id=str(invitation.id),
+            summary=f"Invited {email} as {role}",
+            metadata={"role": role},
         )
         
-        data = {
-            "id":invitation.id,
-            "email":invitation.email,
-            "status":invitation.status,
-            "expires_at":invitation.expires_at
-        }
+        data = WorkspaceInvitationSerializer(invitation).data
         
         # Temporary development support.
         # In production, send this token through email instead.
@@ -186,6 +357,34 @@ class WorkspaceInvitationCreateView(APIView):
             data["token"] = raw_token
             
         return Response(data,status=status.HTTP_201_CREATED)
+
+
+class WorkspaceInvitationDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, workspace_id, invitation_id):
+        membership = get_workspace_membership(request.user, workspace_id)
+        require_workspace_manager(membership)
+
+        invitation = get_object_or_404(
+            WorkspaceInvitation,
+            id=invitation_id,
+            workspace=membership.workspace,
+            status=WorkspaceInvitation.Status.PENDING,
+        )
+        invitation.status = WorkspaceInvitation.Status.REVOKED
+        invitation.save(update_fields=["status"])
+
+        ActivityLog.objects.create(
+            workspace=membership.workspace,
+            actor=request.user,
+            action="workspace.invitation_revoked",
+            target_type="invitation",
+            target_id=str(invitation.id),
+            summary=f"Revoked invitation for {invitation.email}",
+        )
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
     
 class AcceptWorkspaceInvitationView(APIView):
 
@@ -227,7 +426,7 @@ class AcceptWorkspaceInvitationView(APIView):
             workspace=invitation.workspace,
             user=request.user,
             defaults={
-                "role": WorkspaceMembership.Role.MEMBER,
+                "role": invitation.role,
                 "status": WorkspaceMembership.Status.ACTIVE
             }
         )
@@ -237,7 +436,7 @@ class AcceptWorkspaceInvitationView(APIView):
             if membership.status == WorkspaceMembership.Status.LEFT:
 
                 membership.status = WorkspaceMembership.Status.ACTIVE
-                membership.role = WorkspaceMembership.Role.MEMBER
+                membership.role = invitation.role
                 membership.joined_at = timezone.now()
 
                 membership.save(update_fields=[

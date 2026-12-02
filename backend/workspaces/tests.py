@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -325,3 +326,121 @@ class WorkspaceOverviewAndTasksTests(APITestCase):
         self.assertEqual(data["projects"], [])
         self.assertEqual(data["tasks"], [])
         self.assertEqual(len(data["velocity_trend"]), 5)
+
+    def test_members_list_role_toggle_and_removal_governance(self):
+        self.client.force_authenticate(user=self.manager_user)
+        members_url = reverse(
+            "workspace-members",
+            kwargs={"workspace_id": self.workspace.id},
+        )
+        list_resp = self.client.get(members_url)
+        self.assertEqual(list_resp.status_code, status.HTTP_200_OK)
+        members_data = list_resp.json()
+        self.assertEqual(len(members_data), 3)
+        self.assertEqual(members_data[0]["assigned_projects_count"], 2)
+        self.assertTrue(members_data[0]["online"])
+
+        # Cannot demote the sole manager
+        manager_detail_url = reverse(
+            "workspace-member-detail",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "membership_id": self.manager_membership.id,
+            },
+        )
+        sole_manager_resp = self.client.patch(
+            manager_detail_url,
+            data={"role": "member"},
+            format="json",
+        )
+        self.assertEqual(sole_manager_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Promote member to manager, then demote back
+        member_detail_url = reverse(
+            "workspace-member-detail",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "membership_id": self.member_membership.id,
+            },
+        )
+        promote_resp = self.client.patch(
+            member_detail_url,
+            data={"role": "manager"},
+            format="json",
+        )
+        self.assertEqual(promote_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(promote_resp.json()["role"], "manager")
+
+        demote_resp = self.client.patch(
+            member_detail_url,
+            data={"role": "member"},
+            format="json",
+        )
+        self.assertEqual(demote_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(demote_resp.json()["role"], "member")
+
+        # Cannot remove self
+        self_remove_resp = self.client.delete(manager_detail_url)
+        self.assertEqual(self_remove_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Remove member -> unassigns open task & removes project memberships
+        remove_resp = self.client.delete(member_detail_url)
+        self.assertEqual(remove_resp.status_code, status.HTTP_204_NO_CONTENT)
+        self.member_membership.refresh_from_db()
+        self.member_task.refresh_from_db()
+        self.assertEqual(self.member_membership.status, WorkspaceMembership.Status.LEFT)
+        self.assertIsNone(self.member_task.assigned_to_id)
+        self.assertFalse(
+            ProjectMembership.objects.filter(membership=self.member_membership).exists()
+        )
+
+    @override_settings(DEBUG=True)
+    def test_invitations_create_list_revoke_and_accept_with_role(self):
+        self.client.force_authenticate(user=self.manager_user)
+        invites_url = reverse(
+            "workspace-invitation-create",
+            kwargs={"workspace_id": self.workspace.id},
+        )
+        create_resp = self.client.post(
+            invites_url,
+            data={"email": self.outsider_user.email, "role": "manager"},
+            format="json",
+        )
+        self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+        invite_data = create_resp.json()
+        self.assertEqual(invite_data["role"], "manager")
+        raw_token = invite_data["token"]
+
+        list_resp = self.client.get(invites_url)
+        self.assertEqual(list_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_resp.json()), 1)
+
+        # Outsider accepts invitation and receives manager role
+        self.client.force_authenticate(user=self.outsider_user)
+        accept_url = reverse("workspace-invitation-accept")
+        accept_resp = self.client.post(
+            accept_url,
+            data={"token": raw_token},
+            format="json",
+        )
+        self.assertEqual(accept_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(accept_resp.json()["role"], "manager")
+
+        # Manager creates and revokes another invitation
+        self.client.force_authenticate(user=self.manager_user)
+        second_resp = self.client.post(
+            invites_url,
+            data={"email": "newperson@workpilot.dev", "role": "member"},
+            format="json",
+        )
+        self.assertEqual(second_resp.status_code, status.HTTP_201_CREATED)
+        revoke_url = reverse(
+            "workspace-invitation-detail",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "invitation_id": second_resp.json()["id"],
+            },
+        )
+        revoke_resp = self.client.delete(revoke_url)
+        self.assertEqual(revoke_resp.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(len(self.client.get(invites_url).json()), 0)
