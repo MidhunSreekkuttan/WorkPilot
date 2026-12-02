@@ -9,6 +9,7 @@ from rest_framework.exceptions import ValidationError, PermissionDenied
 
 from .models import Workspace, WorkspaceMembership, WorkspaceInvitation
 from activity.models import ActivityLog
+from backend.emails import send_workspace_invitation_email
 from projects.models import ProjectMembership
 from tasks.models import Task
 
@@ -288,6 +289,7 @@ class WorkspaceInvitationCreateView(APIView):
             status=status.HTTP_200_OK,
         )
     
+    @transaction.atomic
     def post(self, request, workspace_id):
         
         membership = get_workspace_membership(request.user, workspace_id)
@@ -348,11 +350,17 @@ class WorkspaceInvitationCreateView(APIView):
             summary=f"Invited {email} as {role}",
             metadata={"role": role},
         )
+
+        send_workspace_invitation_email(
+            invitation=invitation,
+            raw_token=raw_token,
+            invited_by=request.user,
+        )
         
         data = WorkspaceInvitationSerializer(invitation).data
+        data["email_sent"] = True
         
-        # Temporary development support.
-        # In production, send this token through email instead.
+        # Also include raw token in DEBUG mode for local development convenience.
         if settings.DEBUG:
             data["token"] = raw_token
             

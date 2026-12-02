@@ -296,7 +296,11 @@ const ManageMembers = () => {
             role: data.role,
             token: data.token,
           });
-          toast.success(`Invitation created for ${data.email}.`);
+          toast.success(
+            data.email_sent
+              ? `Invitation emailed to ${data.email}.`
+              : `Invitation created for ${data.email}.`
+          );
         } else {
           setIsInviteModalOpen(false);
           toast.success(`Invitation sent to ${data.email}.`);

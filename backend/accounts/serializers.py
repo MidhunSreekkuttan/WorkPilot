@@ -164,54 +164,54 @@ class GoogleAuthSerializer(serializers.Serializer):
                 raise serializers.ValidationError({"access_token": "Failed to fetch user profile from Google."})
             
             google_user = userinfo_resp.json()
+
+        email = (google_user.get("email") or "").strip().lower()
+        email_verified = google_user.get("email_verified", False)
+        if not email or not email_verified:
+            raise serializers.ValidationError("Google account must have a verified email address.")
+        
+        first_name = (google_user.get("given_name") or "")[:150]
+        last_name = (google_user.get("family_name") or "")[:150]
+        picture = google_user.get("picture") or ""
+        
+        user, created = User.objects.get_or_create(
+            email=email,
+            defaults={
+                "first_name":first_name,
+                "last_name":last_name,
+                "avatar_url":picture,
+                "last_seen_at":timezone.now()
+            }
+        )
+        
+        if created:
+            user.set_unusable_password()
+            user.save(update_fields=["password"])
+        else:
+            if not user.is_active:
+                raise serializers.ValidationError("This account has been disabled.")
             
-            email = (google_user.get("email") or "").strip().lower()
-            email_verified = google_user.get("email_verified", False)
-            if not email or not email_verified:
-                raise serializers.ValidationError("Google account must have a verified email address.")
+            update_fields = ["last_seen_at"]
+            user.last_seen_at = timezone.now()
             
-            first_name = (google_user.get("given_name") or "")[:150]
-            last_name = (google_user.get("family_name") or "")[:150]
-            picture = google_user.get("picture") or ""
-            
-            user, created = User.objects.get_or_create(
-                email=email,
-                defaults={
-                    "first_name":first_name,
-                    "last_name":last_name,
-                    "avatar_url":picture,
-                    "last_seen_at":timezone.now()
-                }
-            )
-            
-            if created:
-                user.set_unusable_password()
-                user.save(update_fields=["password"])
-            else:
-                if not user.is_active:
-                    raise serializers.ValidationError("This account has been disabled.")
+            if picture and not user.avatar_url:
+                user.avatar_url = picture
+                update_fields.append("avatar_url")
                 
-                update_fields = ["last_seen_at"]
-                user.last_seen_at = timezone.now()
+            if first_name and not user.first_name:
+                user.first_name = first_name
+                update_fields.append("first_name")
                 
-                if picture and not user.avatar_url:
-                    user.avatar_url = picture
-                    update_fields.append("avatar_url")
-                    
-                if first_name and not user.first_name:
-                    user.first_name = first_name
-                    update_fields.append("first_name")
-                    
-                if last_name and not user.last_name:
-                    user.last_name = last_name
-                    update_fields.append("last_name")
-                    
-                user.save(update_fields=update_fields)
+            if last_name and not user.last_name:
+                user.last_name = last_name
+                update_fields.append("last_name")
                 
-            attrs["user"] = user
-            attrs["created"] = created
+            user.save(update_fields=update_fields)
             
-            return attrs
+        attrs["user"] = user
+        attrs["created"] = created
+        
+        return attrs
         
 class AuthUserSerializer(serializers.ModelSerializer):
    

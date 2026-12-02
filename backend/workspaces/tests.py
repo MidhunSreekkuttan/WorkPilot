@@ -1,6 +1,9 @@
 from datetime import timedelta
+from smtplib import SMTPException
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -10,7 +13,7 @@ from rest_framework.test import APITestCase
 from activity.models import ActivityLog
 from projects.models import Project, ProjectMembership
 from tasks.models import Task
-from workspaces.models import Workspace, WorkspaceMembership
+from workspaces.models import Workspace, WorkspaceInvitation, WorkspaceMembership
 
 User = get_user_model()
 
@@ -409,7 +412,17 @@ class WorkspaceOverviewAndTasksTests(APITestCase):
         self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
         invite_data = create_resp.json()
         self.assertEqual(invite_data["role"], "manager")
+        self.assertTrue(invite_data["email_sent"])
         raw_token = invite_data["token"]
+
+        self.assertEqual(len(mail.outbox), 1)
+        sent = mail.outbox[0]
+        self.assertEqual(sent.to, [self.outsider_user.email])
+        self.assertIn(self.workspace.name, sent.subject)
+        self.assertIn(raw_token, sent.body)
+        self.assertIn("Manager", sent.body)
+        self.assertEqual(len(sent.alternatives), 1)
+        self.assertIn(raw_token, sent.alternatives[0][0])
 
         list_resp = self.client.get(invites_url)
         self.assertEqual(list_resp.status_code, status.HTTP_200_OK)
@@ -434,6 +447,7 @@ class WorkspaceOverviewAndTasksTests(APITestCase):
             format="json",
         )
         self.assertEqual(second_resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(len(mail.outbox), 2)
         revoke_url = reverse(
             "workspace-invitation-detail",
             kwargs={
@@ -444,3 +458,24 @@ class WorkspaceOverviewAndTasksTests(APITestCase):
         revoke_resp = self.client.delete(revoke_url)
         self.assertEqual(revoke_resp.status_code, status.HTTP_204_NO_CONTENT)
         self.assertEqual(len(self.client.get(invites_url).json()), 0)
+
+    @patch("backend.emails.EmailMultiAlternatives.send", side_effect=SMTPException("SMTP failure"))
+    def test_invitation_rolls_back_when_email_delivery_fails(self, _mock_send):
+        self.client.force_authenticate(user=self.manager_user)
+        invites_url = reverse(
+            "workspace-invitation-create",
+            kwargs={"workspace_id": self.workspace.id},
+        )
+        with self.assertLogs("backend.emails", level="ERROR"):
+            resp = self.client.post(
+                invites_url,
+                data={"email": "failed@workpilot.dev", "role": "member"},
+                format="json",
+            )
+        self.assertEqual(resp.status_code, status.HTTP_502_BAD_GATEWAY)
+        self.assertFalse(
+            WorkspaceInvitation.objects.filter(
+                workspace=self.workspace,
+                email="failed@workpilot.dev",
+            ).exists()
+        )

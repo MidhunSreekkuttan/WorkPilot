@@ -9,6 +9,8 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
+from backend.emails import send_welcome_email
+
 from .serializers import (
     SignupSerializer,
     UserSerializer,
@@ -83,11 +85,13 @@ class SignupView(APIView):
         
         # Create user.
         user = serializer.save()
+        welcome_email_sent = send_welcome_email(user)
         
         return Response(
             {
                 "message": "Account created successfully.",
-                "user": UserSerializer(user).data
+                "user": UserSerializer(user).data,
+                "welcome_email_sent": welcome_email_sent,
             },
             status=status.HTTP_201_CREATED
         )
@@ -120,6 +124,8 @@ class GoogleLoginView(APIView):
         
         user = serializer.validated_data["user"]
         created = serializer.validated_data["created"]
+        if created:
+            send_welcome_email(user)
         
         refresh = RefreshToken.for_user(user)
         
