@@ -1,4 +1,4 @@
-import { Navigate, Outlet, useLocation } from "react-router-dom"
+import { Navigate, Outlet, useLocation, useParams } from "react-router-dom"
 import WorkspaceNavigation from "../workspace/shared/components/WorkspaceNavigation"
 import { useFetchApi } from "../coustom-hooks/UseCallApi";
 import LoadingScreen from "../components/LoadingScreen";
@@ -6,9 +6,7 @@ import { useEffect } from "react";
 import localforage from 'localforage'
 
 const WorkSpaceLayout = () => {
-
-    const role = "manager";
-    const isWorkspaceLoading = false;
+    const { workspaceId } = useParams();
 
     const { pathname } = useLocation()
     const hideNavbar = pathname === "/work-space"
@@ -18,6 +16,15 @@ const WorkSpaceLayout = () => {
         "workspaces/",
         {
             staleTime: Infinity
+        }
+    )
+
+    const { data: detailResponse, isLoading: isDetailLoading } = useFetchApi(
+        ["workspace-detail", workspaceId],
+        `workspaces/${workspaceId}/`,
+        {
+            enabled: Boolean(workspaceId),
+            staleTime: 60 * 1000,
         }
     )
 
@@ -33,10 +40,23 @@ const WorkSpaceLayout = () => {
         return <Navigate to="/onboarding" replace />
     }
 
+    const matchedWorkspace = Array.isArray(data?.data)
+        ? data.data.find((ws) => String(ws.id) === String(workspaceId))
+        : null;
+    const activeWorkspace = detailResponse?.data || matchedWorkspace || null;
+    const role = activeWorkspace?.role || "member";
+    const isWorkspaceLoading = Boolean(workspaceId) && isDetailLoading && !activeWorkspace;
+
     return (
         <div className="flex flex-col">
-            {!hideNavbar && <WorkspaceNavigation role={role} />}
-            <Outlet context={{ role, isWorkspaceLoading }} />
+            {!hideNavbar && (
+                <WorkspaceNavigation
+                    role={role}
+                    workspaceName={activeWorkspace?.name || "Workspace"}
+                    workspaceSubtitle={activeWorkspace?.description || "Workspace Collaboration Hub"}
+                />
+            )}
+            <Outlet context={{ role, isWorkspaceLoading, workspace: activeWorkspace }} />
         </div>
     )
 }
