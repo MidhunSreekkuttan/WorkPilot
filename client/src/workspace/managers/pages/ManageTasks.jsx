@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
-import { useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import {
@@ -53,6 +53,7 @@ import {
 const ManageTasks = () => {
   const { workspaceId } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { userData } = useGlobalUserContext();
   const outletContext = useOutletContext() || {};
@@ -131,6 +132,47 @@ const ManageTasks = () => {
 
   const rawTasks = Array.isArray(tasksResponse?.data) ? tasksResponse.data : [];
   const tasks = rawTasks.map(adaptTaskRecord);
+
+  useEffect(() => {
+    const taskParam = searchParams.get("task");
+    if (!taskParam || !Array.isArray(tasksResponse?.data)) return undefined;
+
+    const matchedRaw = tasksResponse.data.find(
+      (t) => String(t.id) === String(taskParam)
+    );
+    if (!matchedRaw) return undefined;
+
+    const timer = setTimeout(() => {
+      const adapted = adaptTaskRecord(matchedRaw);
+      setSelectedTaskId(adapted.id);
+      handleChange({ target: { name: "editTitle", value: adapted.title, type: "text" } });
+      handleChange({
+        target: { name: "editDescription", value: adapted.description || "", type: "text" },
+      });
+      handleChange({
+        target: {
+          name: "editAssigneeId",
+          value: adapted.assignedTo?.membership_id || "",
+          type: "text",
+        },
+      });
+      handleChange({ target: { name: "editPriority", value: adapted.priority, type: "text" } });
+      handleChange({ target: { name: "editStatus", value: adapted.status, type: "text" } });
+      handleChange({
+        target: {
+          name: "editDueDate",
+          value: toDateTimeLocalValue(adapted.dueDate),
+          type: "text",
+        },
+      });
+
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("task");
+      setSearchParams(nextParams, { replace: true });
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, [searchParams, setSearchParams, tasksResponse?.data, handleChange]);
 
   const selectedTask =
     tasks.find((t) => t.id === String(selectedTaskId)) || null;

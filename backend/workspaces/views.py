@@ -1,5 +1,6 @@
 from io import BytesIO
 
+from django.contrib.auth import get_user_model
 from django.db.models import (Count, OuterRef, Subquery, Q)
 from django.db import transaction
 
@@ -14,6 +15,12 @@ from rest_framework.exceptions import ValidationError, PermissionDenied
 from .models import Workspace, WorkspaceFile, WorkspaceMembership, WorkspaceInvitation
 from activity.models import ActivityLog
 from backend.emails import send_workspace_invitation_email
+from notifications.models import Notification
+from notifications.services import (
+    create_bulk_notifications,
+    create_notification,
+    get_actor_display_name,
+)
 from projects.models import ProjectMembership
 from tasks.models import Task
 
@@ -41,6 +48,8 @@ from django.conf import settings
 from django.utils import timezone
 
 from django.shortcuts import get_object_or_404
+
+User = get_user_model()
 
 # Create your views here.
 
@@ -139,7 +148,36 @@ class WorkspaceDetailView(APIView):
     def delete(self, request, workspace_id):
         membership = get_workspace_membership(request.user, workspace_id)
         require_workspace_manager(membership)
-        membership.workspace.delete()
+        workspace = membership.workspace
+        workspace_id_str = str(workspace.id)
+        workspace_name = workspace.name
+        recipients = [
+            m.user
+            for m in WorkspaceMembership.objects.filter(
+                workspace=workspace,
+                status=WorkspaceMembership.Status.ACTIVE,
+            ).select_related("user")
+        ]
+
+        workspace.delete()
+
+        if recipients:
+            actor_name = get_actor_display_name(request.user)
+            create_bulk_notifications(
+                recipients=recipients,
+                actor=request.user,
+                workspace=None,
+                category=Notification.Category.WORKSPACE,
+                notification_type=Notification.NotificationType.WORKSPACE_DELETED,
+                priority=Notification.Priority.MEDIUM,
+                title="Workspace Deleted",
+                message=f'{actor_name} deleted the "{workspace_name}" workspace.',
+                target_url="/work-space",
+                data={
+                    "workspace_id": workspace_id_str,
+                    "workspace_name": workspace_name,
+                },
+            )
         return Response(status=status.HTTP_204_NO_CONTENT)
     
 def get_workspace_members_queryset(workspace):
@@ -232,6 +270,31 @@ class WorkspaceMemberDetailView(APIView):
                 metadata={"old_role": old_role, "new_role": new_role},
             )
 
+            actor_name = get_actor_display_name(request.user)
+            promoted = new_role == WorkspaceMembership.Role.MANAGER
+            create_notification(
+                recipient=target_membership.user,
+                actor=request.user,
+                workspace=membership.workspace,
+                category=Notification.Category.WORKSPACE,
+                notification_type=Notification.NotificationType.WORKSPACE_ROLE_CHANGED,
+                priority=Notification.Priority.HIGH,
+                title="Workspace Role Promoted" if promoted else "Workspace Role Updated",
+                message=(
+                    f'{actor_name} changed your role in "{membership.workspace.name}" '
+                    f'from {old_role.title()} to {new_role.title()}.'
+                ),
+                target_url=(
+                    f"/work-space/{membership.workspace_id}/members"
+                    if promoted
+                    else f"/work-space/{membership.workspace_id}"
+                ),
+                data={"old_role": old_role, "new_role": new_role},
+                send_email=True,
+                email_cta_label="Open Workspace",
+                email_context_label=membership.workspace.name,
+            )
+
         serializer = WorkspaceMemberSerializer(
             target_membership,
             context={"online_threshold": timezone.now() - timedelta(minutes=5)},
@@ -288,6 +351,28 @@ class WorkspaceMemberDetailView(APIView):
             target_type="member",
             target_id=str(target_membership.id),
             summary=f"Removed {target_membership.user.email} from workspace",
+        )
+
+        actor_name = get_actor_display_name(request.user)
+        create_notification(
+            recipient=target_membership.user,
+            actor=request.user,
+            workspace=membership.workspace,
+            category=Notification.Category.WORKSPACE,
+            notification_type=Notification.NotificationType.WORKSPACE_MEMBER_REMOVED,
+            priority=Notification.Priority.HIGH,
+            title="Removed from Workspace",
+            message=(
+                f'{actor_name} removed you from "{membership.workspace.name}".'
+            ),
+            target_url="/work-space",
+            data={
+                "workspace_id": str(membership.workspace_id),
+                "workspace_name": membership.workspace.name,
+            },
+            send_email=True,
+            email_cta_label="View Workspaces",
+            email_context_label=membership.workspace.name,
         )
 
         return Response(status=status.HTTP_204_NO_CONTENT)
@@ -381,6 +466,32 @@ class WorkspaceInvitationCreateView(APIView):
             raw_token=raw_token,
             invited_by=request.user,
         )
+
+        invited_user = User.objects.filter(
+            email__iexact=email,
+            is_active=True,
+        ).first()
+        if invited_user:
+            actor_name = get_actor_display_name(request.user)
+            create_notification(
+                recipient=invited_user,
+                actor=request.user,
+                workspace=membership.workspace,
+                category=Notification.Category.WORKSPACE,
+                notification_type=Notification.NotificationType.WORKSPACE_INVITE_RECEIVED,
+                priority=Notification.Priority.HIGH,
+                title="Workspace Invitation Received",
+                message=(
+                    f'{actor_name} invited you to join "{membership.workspace.name}" '
+                    f'as a {role.title()}. Check your email for the invite code.'
+                ),
+                target_url="/work-space",
+                data={
+                    "invitation_id": str(invitation.id),
+                    "role": role,
+                },
+                send_email=False,
+            )
         
         data = WorkspaceInvitationSerializer(invitation).data
         data["email_sent"] = True
@@ -632,6 +743,34 @@ class WorkspaceFilesView(APIView):
             summary=f'Uploaded document "{workspace_file.name}"',
             metadata={"size_bytes": workspace_file.size_bytes},
         )
+
+        actor_name = get_actor_display_name(request.user)
+        recipients = [
+            m.user
+            for m in WorkspaceMembership.objects.filter(
+                workspace=membership.workspace,
+                status=WorkspaceMembership.Status.ACTIVE,
+            ).select_related("user")
+        ]
+        if recipients:
+            create_bulk_notifications(
+                recipients=recipients,
+                actor=request.user,
+                workspace=membership.workspace,
+                category=Notification.Category.PROJECT,
+                notification_type=Notification.NotificationType.WORKSPACE_FILE_UPLOADED,
+                priority=Notification.Priority.LOW,
+                title="New File Uploaded",
+                message=(
+                    f'{actor_name} uploaded "{workspace_file.name}" '
+                    f'to {membership.workspace.name}.'
+                ),
+                target_url=f"/work-space/{membership.workspace_id}/files",
+                data={
+                    "file_id": workspace_file.id,
+                    "file_name": workspace_file.name,
+                },
+            )
 
         return Response(
             WorkspaceFileSerializer(workspace_file).data,

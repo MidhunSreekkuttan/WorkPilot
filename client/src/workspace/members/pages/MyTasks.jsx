@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
-import { useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import {
@@ -46,6 +46,7 @@ import {
 const MyTasks = () => {
   const { workspaceId } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { userData } = useGlobalUserContext();
   const outletContext = useOutletContext() || {};
@@ -101,11 +102,28 @@ const MyTasks = () => {
     }
   );
 
+  const taskParam = searchParams.get("task");
+  const effectiveTaskId = activeTaskId ?? (taskParam || null);
+
+  const closeTaskModal = () => {
+    setActiveTaskId(null);
+    if (searchParams.has("task")) {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("task");
+      setSearchParams(nextParams, { replace: true });
+    }
+  };
+
   useEffect(() => {
-    document.body.style.overflow = activeTaskId ? "hidden" : "";
+    document.body.style.overflow = effectiveTaskId ? "hidden" : "";
     const handleEsc = (e) => {
       if (e.key === "Escape") {
         setActiveTaskId(null);
+        if (searchParams.has("task")) {
+          const nextParams = new URLSearchParams(searchParams);
+          nextParams.delete("task");
+          setSearchParams(nextParams, { replace: true });
+        }
       }
     };
     window.addEventListener("keydown", handleEsc);
@@ -113,7 +131,7 @@ const MyTasks = () => {
       document.body.style.overflow = "";
       window.removeEventListener("keydown", handleEsc);
     };
-  }, [activeTaskId]);
+  }, [effectiveTaskId, searchParams, setSearchParams]);
 
   if (isLoading) {
     return <LoadingScreen message="Loading your assigned tasks..." />;
@@ -149,7 +167,7 @@ const MyTasks = () => {
   const rawTasks = Array.isArray(tasksResponse.data) ? tasksResponse.data : [];
   const tasks = rawTasks.map(adaptTaskRecord);
   const activeTask =
-    tasks.find((t) => t.id === String(activeTaskId)) || null;
+    tasks.find((t) => t.id === String(effectiveTaskId)) || null;
 
   const handleStatusChange = (task, nextStatus) => {
     if (!nextStatus || task.status === nextStatus) return;
@@ -711,7 +729,7 @@ const MyTasks = () => {
         {activeTask && (
           <div
             onClick={(e) => {
-              if (e.target === e.currentTarget) setActiveTaskId(null);
+              if (e.target === e.currentTarget) closeTaskModal();
             }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
           >
@@ -739,7 +757,7 @@ const MyTasks = () => {
                 <button
                   type="button"
                   aria-label="Close task modal"
-                  onClick={() => setActiveTaskId(null)}
+                  onClick={closeTaskModal}
                   className="text-text-muted hover:text-text-main p-1.5 rounded-lg cursor-pointer shrink-0"
                 >
                   <FaTimes />
@@ -806,7 +824,7 @@ const MyTasks = () => {
                   />
                   <GhostBtn
                     type="button"
-                    onClick={() => setActiveTaskId(null)}
+                    onClick={closeTaskModal}
                     text="Close"
                     className="px-4 py-2 rounded-lg"
                   />

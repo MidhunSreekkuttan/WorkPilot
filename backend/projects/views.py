@@ -11,6 +11,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from activity.models import ActivityLog
+from notifications.models import Notification
+from notifications.services import (
+    create_bulk_notifications,
+    create_notification,
+    get_actor_display_name,
+)
 from tasks.models import Task
 from workspaces.models import WorkspaceMembership
 from workspaces.overview_serializers import WorkspaceOverviewActivitySerializer
@@ -132,6 +138,28 @@ class ProjectListCreateView(APIView):
             summary=f'Create project "{project.name}"',
             metadata={"status" : project.status},
         )
+
+        initial_member_users = [
+            pm.membership.user
+            for pm in ProjectMembership.objects.filter(
+                project=project,
+                membership__status=WorkspaceMembership.Status.ACTIVE,
+            ).select_related("membership__user")
+        ]
+        if initial_member_users:
+            actor_name = get_actor_display_name(request.user)
+            create_bulk_notifications(
+                recipients=initial_member_users,
+                actor=request.user,
+                workspace=membership.workspace,
+                project=project,
+                category=Notification.Category.PROJECT,
+                notification_type=Notification.NotificationType.PROJECT_MEMBER_ADDED,
+                priority=Notification.Priority.MEDIUM,
+                title="Added to Project",
+                message=f'{actor_name} added you to project "{project.name}".',
+                target_url=f"/work-space/{membership.workspace_id}/projects/{project.id}",
+            )
         
         annotated_project = get_annotated_projects_queryset(
             membership.workspace, membership
@@ -250,6 +278,9 @@ class ProjectDetailView(APIView):
             project_id,
             require_manager=True
         )
+
+        previous_status = project.status
+        previous_status_display = project.get_status_display()
         
         serializer = ProjectUpdateSerializer(
             project,
@@ -268,6 +299,35 @@ class ProjectDetailView(APIView):
             summary=f'Updated project "{project.name}"',
             metadata={"status" : project.status}
         )
+
+        if previous_status != project.status:
+            project_member_users = [
+                pm.membership.user
+                for pm in ProjectMembership.objects.filter(
+                    project=project,
+                    membership__status=WorkspaceMembership.Status.ACTIVE,
+                ).select_related("membership__user")
+            ] + [project.created_by]
+            actor_name = get_actor_display_name(request.user)
+            create_bulk_notifications(
+                recipients=project_member_users,
+                actor=request.user,
+                workspace=membership.workspace,
+                project=project,
+                category=Notification.Category.PROJECT,
+                notification_type=Notification.NotificationType.PROJECT_STATUS_CHANGED,
+                priority=Notification.Priority.MEDIUM,
+                title="Project Status Updated",
+                message=(
+                    f'{actor_name} changed "{project.name}" status from '
+                    f'{previous_status_display} to {project.get_status_display()}.'
+                ),
+                target_url=f"/work-space/{membership.workspace_id}/projects/{project.id}",
+                data={
+                    "old_status": previous_status,
+                    "new_status": project.status,
+                },
+            )
         
         annotated_project = get_annotated_projects_queryset(membership.workspace, membership).get(id=project.id)
         
@@ -351,6 +411,20 @@ class ProjectMembersView(APIView):
             target_type="project",
             target_id=str(project.id),
             summary=f'Added {target_membership.user.email} to "{project.name}"'
+        )
+
+        actor_name = get_actor_display_name(request.user)
+        create_notification(
+            recipient=target_membership.user,
+            actor=request.user,
+            workspace=members.workspace,
+            project=project,
+            category=Notification.Category.PROJECT,
+            notification_type=Notification.NotificationType.PROJECT_MEMBER_ADDED,
+            priority=Notification.Priority.MEDIUM,
+            title="Added to Project",
+            message=f'{actor_name} added you to project "{project.name}".',
+            target_url=f"/work-space/{members.workspace_id}/projects/{project.id}",
         )
         
         return Response(

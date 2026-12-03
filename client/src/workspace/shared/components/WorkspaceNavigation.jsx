@@ -15,6 +15,7 @@ import {
     FaUsers,
 } from "react-icons/fa";
 import { useFetchApi } from "../../../coustom-hooks/UseCallApi";
+import NotificationBell from "../../../components/NotificationBell";
 
 const getInitials = (name) => {
     if (!name) return "?";
@@ -272,6 +273,9 @@ const WorkspaceNavigation = ({
                                 {onlineCount} Active
                             </span>
                         </div>
+
+                        {/* Workspace Notifications */}
+                        <NotificationBell workspaceId={workspaceId} />
 
                         {/* Copy Workspace Key Trigger */}
                         {workspaceKey && (

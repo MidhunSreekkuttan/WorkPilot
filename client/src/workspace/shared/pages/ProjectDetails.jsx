@@ -4,6 +4,7 @@ import {
   useNavigate,
   useOutletContext,
   useParams,
+  useSearchParams,
 } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
@@ -304,9 +305,41 @@ const ActorIdentity = ({ actor, emptyLabel = "Unassigned" }) => {
   );
 };
 
+const adaptProjectAuditTask = (t) => ({
+  id: String(t.id),
+  shortCode:
+    t.short_code ||
+    `WP-${String(t.id).split("-")[0].slice(0, 6).toUpperCase()}`,
+  title: t.title || "",
+  description: t.description || "",
+  status: t.status || "todo",
+  statusDisplay:
+    t.status_display || getTaskStatusStyle(t.status || "todo").label,
+  priority: t.priority || "medium",
+  priorityDisplay:
+    t.priority_display || getTaskPriorityStyle(t.priority || "medium").label,
+  assignedTo: t.assigned_to || null,
+  assignedBy: t.assigned_by || {
+    full_name: t.created_by_name || "Workspace Manager",
+    email: "",
+    avatar_url: "",
+    job_title: "",
+    workspace_role: null,
+  },
+  dueDate: t.due_date,
+  createdAt: t.created_at,
+  updatedAt: t.updated_at,
+  completedAt: t.completed_at,
+  isMine: Boolean(t.is_mine),
+  isOverdue: Boolean(t.is_overdue),
+  attachmentsCount: Number(t.attachments_count) || 0,
+  commentsCount: Number(t.comments_count) || 0,
+});
+
 const ProjectDetails = () => {
   const { workspaceId, projectId } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { userData } = useGlobalUserContext();
   const outletContext = useOutletContext() || {};
@@ -524,6 +557,25 @@ const ProjectDetails = () => {
     removeMemberMutation.isPending,
   ]);
 
+  useEffect(() => {
+    const taskParam = searchParams.get("task");
+    if (!taskParam || !Array.isArray(tasksResponse?.data)) return undefined;
+
+    const matchedRaw = tasksResponse.data.find(
+      (t) => String(t.id) === String(taskParam)
+    );
+    if (!matchedRaw) return undefined;
+
+    const timer = setTimeout(() => {
+      setInspectedTask(adaptProjectAuditTask(matchedRaw));
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("task");
+      setSearchParams(nextParams, { replace: true });
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, [searchParams, setSearchParams, tasksResponse?.data]);
+
   if (isProjectLoading) {
     return <LoadingScreen message="Loading project details & audit trail..." />;
   }
@@ -603,36 +655,7 @@ const ProjectDetails = () => {
     }));
 
   const rawTasks = Array.isArray(tasksResponse?.data) ? tasksResponse.data : [];
-  const tasks = rawTasks.map((t) => ({
-    id: String(t.id),
-    shortCode:
-      t.short_code ||
-      `WP-${String(t.id).split("-")[0].slice(0, 6).toUpperCase()}`,
-    title: t.title || "",
-    description: t.description || "",
-    status: t.status || "todo",
-    statusDisplay:
-      t.status_display || getTaskStatusStyle(t.status || "todo").label,
-    priority: t.priority || "medium",
-    priorityDisplay:
-      t.priority_display || getTaskPriorityStyle(t.priority || "medium").label,
-    assignedTo: t.assigned_to || null,
-    assignedBy: t.assigned_by || {
-      full_name: t.created_by_name || "Workspace Manager",
-      email: "",
-      avatar_url: "",
-      job_title: "",
-      workspace_role: null,
-    },
-    dueDate: t.due_date,
-    createdAt: t.created_at,
-    updatedAt: t.updated_at,
-    completedAt: t.completed_at,
-    isMine: Boolean(t.is_mine),
-    isOverdue: Boolean(t.is_overdue),
-    attachmentsCount: Number(t.attachments_count) || 0,
-    commentsCount: Number(t.comments_count) || 0,
-  }));
+  const tasks = rawTasks.map(adaptProjectAuditTask);
 
   const breakdown = rawProject.task_breakdown || {
     total: Number(rawProject.tasks_total) || tasks.length,

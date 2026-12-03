@@ -245,3 +245,81 @@ def send_workspace_invitation_email(*, invitation, raw_token, invited_by):
         raise_on_error=True,
     )
 
+
+def send_notification_email(
+    *,
+    recipient,
+    title,
+    message,
+    category="task",
+    target_path="/work-space",
+    cta_label="Open in WorkPilot",
+    context_label="",
+):
+    """Send a non-blocking HTML/text email for high-priority WorkPilot notifications."""
+    if not recipient or not getattr(recipient, "email", None):
+        return False
+
+    display_name = recipient.get_full_name() or recipient.email.split("@")[0]
+    frontend_url = getattr(settings, "FRONTEND_URL", "http://localhost:5173").rstrip("/")
+    clean_path = target_path if str(target_path or "").startswith("/") else f"/{target_path}"
+    action_url = f"{frontend_url}{clean_path}" if target_path else f"{frontend_url}/work-space"
+    category_label = str(category or "notification").replace("_", " ").upper()
+
+    subject = f"WorkPilot Alert: {title}"
+    context_line = f"\nContext: {context_label}\n" if context_label else "\n"
+    text_body = (
+        f"Hi {display_name},\n\n"
+        f"[{category_label}] {title}\n"
+        f"{message}\n"
+        f"{context_line}\n"
+        f"{cta_label}: {action_url}\n\n"
+        "You can review your full notification feed inside WorkPilot."
+    )
+
+    context_html = (
+        f'<p style="margin:0 0 12px;font-size:13px;color:#94a3b8;">'
+        f'<strong style="color:#e2e8f0;">Context:</strong> {escape(context_label)}</p>'
+        if context_label
+        else ""
+    )
+
+    body_html = f"""
+      <p style="margin:0 0 14px;color:#f8fafc;font-size:15px;">Hi <strong>{escape(display_name)}</strong>,</p>
+      <div style="margin:14px 0 20px;padding:18px;background-color:#0b1326;border:1px solid #2d3449;border-radius:12px;">
+        <div style="margin-bottom:8px;">
+          <span style="display:inline-block;padding:3px 9px;border-radius:999px;background-color:rgba(255,106,0,0.16);border:1px solid rgba(255,106,0,0.35);color:#ff7a00;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;">
+            {escape(category_label)}
+          </span>
+        </div>
+        <h2 style="margin:0 0 8px;font-size:18px;line-height:1.35;color:#f8fafc;">
+          {escape(title)}
+        </h2>
+        <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#cbd5e1;">
+          {escape(message)}
+        </p>
+        {context_html}
+      </div>
+      <div style="margin:20px 0 6px;">
+        <a href="{escape(action_url)}" style="display:inline-block;padding:11px 22px;border-radius:10px;background:linear-gradient(180deg,#ff7a00 0%,#ff5500 100%);color:#ffffff;font-weight:700;font-size:14px;text-decoration:none;">
+          {escape(cta_label)}
+        </a>
+      </div>
+    """
+
+    html_body = _render_email_shell(
+        heading=title,
+        preheader=message[:140] or title,
+        body_html=body_html,
+        footer_note="You received this email because this WorkPilot event was marked high priority for your account.",
+    )
+
+    return _send_templated_email(
+        subject=subject,
+        text_body=text_body,
+        html_body=html_body,
+        recipient_list=[recipient.email],
+        raise_on_error=False,
+    )
+
+

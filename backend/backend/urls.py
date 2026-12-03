@@ -14,6 +14,9 @@ urlpatterns = [
     
     # Workspaces
     path("api/workspaces/", include("workspaces.urls")),
+
+    # Notifications
+    path("api/notifications/", include("notifications.urls")),
     
     # Invitation preview & acceptance
     path("api/workspace-invitations/preview/", PreviewWorkspaceInvitationView.as_view(), name="workspace-invitation-preview"),
