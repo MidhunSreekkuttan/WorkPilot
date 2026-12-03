@@ -2,7 +2,6 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import dotenv from "dotenv";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -55,7 +54,7 @@ function loadPythonCompatibleEnv(filePath) {
 }
 
 // Load node .env first, then fall back cleanly to django/.env without overriding.
-dotenv.config({ path: path.resolve(__dirname, "../.env") });
+loadPythonCompatibleEnv(path.resolve(__dirname, "../.env"));
 loadPythonCompatibleEnv(path.resolve(__dirname, "../../django/.env"));
 
 const rawOrigins =
