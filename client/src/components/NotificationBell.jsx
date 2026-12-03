@@ -11,6 +11,7 @@ import {
   FaSpinner,
   FaTasks,
   FaTrashAlt,
+  FaUserFriends,
 } from "react-icons/fa";
 import { formatRelativeTime } from "../configs/taskHelpers";
 import { useNotifications } from "../coustom-hooks/useNotifications";
@@ -36,6 +37,13 @@ const CATEGORY_META = {
     badgeClass:
       "bg-brand-cyan/15 text-brand-cyan border border-brand-cyan/30",
     iconWrapClass: "bg-brand-cyan/15 text-brand-cyan",
+  },
+  social: {
+    label: "Social",
+    icon: FaUserFriends,
+    badgeClass:
+      "bg-indigo-500/15 text-indigo-400 border border-indigo-500/30",
+    iconWrapClass: "bg-indigo-500/15 text-indigo-400",
   },
 };
 
@@ -258,6 +266,7 @@ const NotificationBell = ({ workspaceId = null, buttonClassName = "" }) => {
                 <option value="task">Tasks</option>
                 <option value="workspace">Workspaces</option>
                 <option value="project">Projects</option>
+                <option value="social">Social</option>
               </select>
             </div>
           </div>

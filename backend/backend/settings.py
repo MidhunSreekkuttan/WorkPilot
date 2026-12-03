@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     # custom apps
     'accounts',
     'activity',
+    'friends',
     'notifications',
     'projects',
     'tasks',

@@ -82,6 +82,7 @@ class NotificationPreferenceSerializer(serializers.ModelSerializer):
             "deadline_reminders",
             "workspace_notifications",
             "project_notifications",
+            "social_notifications",
             "low_priority_notifications",
             "updated_at",
         ]

@@ -119,6 +119,9 @@ def _get_delivery_flags(pref, *, category, notification_type, priority):
     project_enabled = (
         pref.project_notifications if pref else defaults["project_notifications"]
     )
+    social_enabled = (
+        pref.social_notifications if pref else defaults["social_notifications"]
+    )
 
     if priority == Notification.Priority.LOW and not low_priority_enabled:
         return False, False
@@ -137,6 +140,9 @@ def _get_delivery_flags(pref, *, category, notification_type, priority):
             return False, False
     elif category == Notification.Category.PROJECT:
         if not project_enabled:
+            return False, False
+    elif category == Notification.Category.SOCIAL:
+        if not social_enabled:
             return False, False
 
     return bool(in_app_enabled), bool(email_enabled)

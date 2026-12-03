@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import {
     FaCheckDouble,
@@ -180,9 +181,78 @@ const initialMessages = {
     ],
 };
 
+const ChatAvatar = ({ src, name, sizeClass = "w-11 h-11" }) => {
+    const [failedSrc, setFailedSrc] = useState("");
+    const initials = String(name || "U")
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((p) => p[0]?.toUpperCase() || "")
+        .join("");
+
+    if (src && failedSrc !== src) {
+        return (
+            <img
+                src={src}
+                alt={name}
+                onError={() => setFailedSrc(src)}
+                className={`${sizeClass} rounded-full object-cover ring-2 ring-surface-container-highest`}
+            />
+        );
+    }
+
+    return (
+        <div
+            className={`${sizeClass} rounded-full ring-2 ring-surface-container-highest bg-brand-orange/15 text-brand-orange border border-brand-orange/30 font-mono font-bold text-xs flex items-center justify-center`}
+        >
+            {initials || "U"}
+        </div>
+    );
+};
+
 const Chats = () => {
-    const [contacts, setContacts] = useState(initialContacts);
-    const [selectedContactId, setSelectedContactId] = useState(null);
+    const location = useLocation();
+    const preselectUser = location.state?.preselectUser || null;
+    const preselectId = preselectUser ? String(preselectUser.id) : null;
+
+    const [contacts, setContacts] = useState(() => {
+        if (!preselectUser) return initialContacts;
+        const exists = initialContacts.some(
+            (c) =>
+                String(c.id) === String(preselectUser.id) ||
+                c.name.toLowerCase() === (preselectUser.full_name || "").toLowerCase()
+        );
+        if (exists) return initialContacts;
+
+        const handle = preselectUser.username
+            ? `@${preselectUser.username}`
+            : preselectUser.email || "Connection";
+        return [
+            {
+                id: String(preselectUser.id),
+                name: preselectUser.full_name || preselectUser.username || preselectUser.email || "Friend",
+                role: preselectUser.job_title || handle,
+                avatar: preselectUser.avatar_url || "",
+                workspace:
+                    preselectUser.shared_workspaces?.[0]?.name || "Direct Friend",
+                workspaceVariant: "squad",
+                taskRef: handle,
+                online: Boolean(preselectUser.online),
+                unread: 0,
+                lastSeen: preselectUser.online ? "Active now" : "Offline",
+            },
+            ...initialContacts,
+        ];
+    });
+    const [selectedContactId, setSelectedContactId] = useState(() => {
+        if (!preselectUser) return null;
+        const matched = initialContacts.find(
+            (c) =>
+                String(c.id) === preselectId ||
+                c.name.toLowerCase() === (preselectUser.full_name || "").toLowerCase()
+        );
+        return matched ? matched.id : preselectId;
+    });
     const [messagesByContact, setMessagesByContact] = useState(initialMessages);
     const [contactFilter, setContactFilter] = useState("all"); // "all" | "online" | "unread"
     const [searchQuery, setSearchQuery] = useState("");
@@ -294,11 +364,10 @@ const Chats = () => {
                                          border-outline-variant/40 flex items-center justify-between gap-4 shrink-0">
                                         <div className="flex items-center gap-3.5 min-w-0">
                                             <div className="relative shrink-0">
-                                                <img
+                                                <ChatAvatar
                                                     src={selectedContact.avatar}
-                                                    alt={selectedContact.name}
-                                                    className="w-11 h-11 rounded-full object-cover ring-2 
-                                                        ring-surface-container-highest"
+                                                    name={selectedContact.name}
+                                                    sizeClass="w-11 h-11"
                                                 />
                                                 <span
                                                     className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 
@@ -663,11 +732,10 @@ const Chats = () => {
                                             >
                                                 {/* Avatar + Online Indicator */}
                                                 <div className="relative shrink-0 mt-0.5">
-                                                    <img
+                                                    <ChatAvatar
                                                         src={contact.avatar}
-                                                        alt={contact.name}
-                                                        className="w-11 h-11 rounded-full object-cover ring-2 
-                                                            ring-surface-container-highest"
+                                                        name={contact.name}
+                                                        sizeClass="w-11 h-11"
                                                     />
                                                     <span
                                                         className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2
