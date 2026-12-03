@@ -50,7 +50,9 @@ class User(AbstractUser):
     
     job_title = models.CharField(max_length=200, blank=True)
     
-    avatar_url = models.URLField(blank=True)
+    avatar_url = models.CharField(max_length=500, blank=True)
+    avatar_data = models.BinaryField(null=True, blank=True, editable=False)
+    avatar_content_type = models.CharField(max_length=100, blank=True, default="")
     
     last_seen_at = models.DateTimeField(null=True, blank=True)
     

@@ -8,7 +8,7 @@ from backend.emails import send_notification_email
 from projects.models import ProjectMembership
 from workspaces.models import WorkspaceMembership
 
-from .models import Notification
+from .models import Notification, NotificationPreference
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -87,6 +87,61 @@ def _dispatch_high_priority_email(
         return False
 
 
+def _load_preferences_map(users):
+    user_ids = [u.pk for u in users if u is not None]
+    if not user_ids:
+        return {}
+    return {
+        pref.user_id: pref
+        for pref in NotificationPreference.objects.filter(user_id__in=user_ids)
+    }
+
+
+def _get_delivery_flags(pref, *, category, notification_type, priority):
+    """Return (should_send_in_app, should_send_email) honoring user preferences."""
+    defaults = NotificationPreference.default_values()
+    in_app_enabled = pref.in_app_enabled if pref else defaults["in_app_enabled"]
+    email_enabled = pref.email_enabled if pref else defaults["email_enabled"]
+    low_priority_enabled = (
+        pref.low_priority_notifications
+        if pref
+        else defaults["low_priority_notifications"]
+    )
+    task_enabled = pref.task_notifications if pref else defaults["task_notifications"]
+    deadline_enabled = (
+        pref.deadline_reminders if pref else defaults["deadline_reminders"]
+    )
+    workspace_enabled = (
+        pref.workspace_notifications
+        if pref
+        else defaults["workspace_notifications"]
+    )
+    project_enabled = (
+        pref.project_notifications if pref else defaults["project_notifications"]
+    )
+
+    if priority == Notification.Priority.LOW and not low_priority_enabled:
+        return False, False
+
+    if notification_type in (
+        Notification.NotificationType.TASK_DEADLINE_SOON,
+        Notification.NotificationType.TASK_OVERDUE,
+    ):
+        if not deadline_enabled:
+            return False, False
+    elif category == Notification.Category.TASK:
+        if not task_enabled:
+            return False, False
+    elif category == Notification.Category.WORKSPACE:
+        if not workspace_enabled:
+            return False, False
+    elif category == Notification.Category.PROJECT:
+        if not project_enabled:
+            return False, False
+
+    return bool(in_app_enabled), bool(email_enabled)
+
+
 def create_notification(
     *,
     recipient,
@@ -126,6 +181,16 @@ def create_notification(
         resolved_project = getattr(task, "project", None)
 
     resolved_type = notification_type or Notification.NotificationType.TASK_STATUS_UPDATED
+    pref = _load_preferences_map([recipient]).get(recipient.pk)
+    should_in_app, should_email = _get_delivery_flags(
+        pref,
+        category=category,
+        notification_type=resolved_type,
+        priority=priority,
+    )
+    if not should_in_app and not (send_email and should_email and priority == Notification.Priority.HIGH):
+        return None
+
     metadata = _build_metadata(
         data=data,
         workspace=resolved_workspace,
@@ -133,31 +198,33 @@ def create_notification(
         task=task,
     )
 
-    notification = Notification.objects.create(
-        recipient=recipient,
-        actor=actor,
-        workspace=resolved_workspace,
-        project=resolved_project,
-        task=task,
-        category=category,
-        notification_type=resolved_type,
-        kind=resolved_type[:50],
-        priority=priority,
-        title=title[:200],
-        message=message,
-        body=message,
-        target_url=target_url[:500],
-        data=metadata,
-    )
+    notification = None
+    if should_in_app:
+        notification = Notification.objects.create(
+            recipient=recipient,
+            actor=actor,
+            workspace=resolved_workspace,
+            project=resolved_project,
+            task=task,
+            category=category,
+            notification_type=resolved_type,
+            kind=resolved_type[:50],
+            priority=priority,
+            title=title[:200],
+            message=message,
+            body=message,
+            target_url=target_url[:500],
+            data=metadata,
+        )
 
-    if send_email:
+    if send_email and should_email:
         _dispatch_high_priority_email(
             recipient=recipient,
             priority=priority,
-            title=notification.title,
-            message=notification.message,
-            category=notification.category,
-            target_url=notification.target_url,
+            title=title[:200],
+            message=message,
+            category=category,
+            target_url=target_url[:500],
             cta_label=email_cta_label,
             context_label=email_context_label,
         )
@@ -219,6 +286,7 @@ def create_bulk_notifications(
         resolved_project = getattr(task, "project", None)
 
     resolved_type = notification_type or Notification.NotificationType.TASK_STATUS_UPDATED
+    pref_map = _load_preferences_map(unique_recipients)
     metadata = _build_metadata(
         data=data,
         workspace=resolved_workspace,
@@ -227,45 +295,55 @@ def create_bulk_notifications(
     )
 
     records = []
+    email_targets = []
     for recipient in unique_recipients:
+        should_in_app, should_email = _get_delivery_flags(
+            pref_map.get(recipient.pk),
+            category=category,
+            notification_type=resolved_type,
+            priority=priority,
+        )
         resolved_url = (
             target_url_resolver(recipient)
             if callable(target_url_resolver)
             else target_url
         ) or ""
-        records.append(
-            Notification(
-                recipient=recipient,
-                actor=actor,
-                workspace=resolved_workspace,
-                project=resolved_project,
-                task=task,
-                category=category,
-                notification_type=resolved_type,
-                kind=resolved_type[:50],
-                priority=priority,
-                title=title[:200],
-                message=message,
-                body=message,
-                target_url=resolved_url[:500],
-                data=dict(metadata),
+
+        if should_in_app:
+            records.append(
+                Notification(
+                    recipient=recipient,
+                    actor=actor,
+                    workspace=resolved_workspace,
+                    project=resolved_project,
+                    task=task,
+                    category=category,
+                    notification_type=resolved_type,
+                    kind=resolved_type[:50],
+                    priority=priority,
+                    title=title[:200],
+                    message=message,
+                    body=message,
+                    target_url=resolved_url[:500],
+                    data=dict(metadata),
+                )
             )
+        if send_email and should_email and priority == Notification.Priority.HIGH:
+            email_targets.append((recipient, resolved_url[:500]))
+
+    created = Notification.objects.bulk_create(records) if records else []
+
+    for recipient, resolved_url in email_targets:
+        _dispatch_high_priority_email(
+            recipient=recipient,
+            priority=priority,
+            title=title[:200],
+            message=message,
+            category=category,
+            target_url=resolved_url,
+            cta_label=email_cta_label,
+            context_label=email_context_label,
         )
-
-    created = Notification.objects.bulk_create(records)
-
-    if send_email and priority == Notification.Priority.HIGH:
-        for notification in created:
-            _dispatch_high_priority_email(
-                recipient=notification.recipient,
-                priority=priority,
-                title=notification.title,
-                message=notification.message,
-                category=notification.category,
-                target_url=notification.target_url,
-                cta_label=email_cta_label,
-                context_label=email_context_label,
-            )
 
     return created
 

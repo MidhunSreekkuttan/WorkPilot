@@ -59,3 +59,16 @@ export const deleteNotification = async (notificationId) => {
   return notificationId;
 };
 
+export const fetchNotificationPreferences = async () => {
+  const { data } = await AxiosInstance.get("/notifications/preferences/");
+  return data;
+};
+
+export const updateNotificationPreferences = async (payload) => {
+  const { data } = await AxiosInstance.patch(
+    "/notifications/preferences/",
+    payload
+  );
+  return data;
+};
+

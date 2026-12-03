@@ -119,3 +119,39 @@ class Notification(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class NotificationPreference(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notification_preferences",
+    )
+
+    # Delivery channels
+    in_app_enabled = models.BooleanField(default=True)
+    email_enabled = models.BooleanField(default=True)
+
+    # Categories & activity (Tasks, Workspaces, Projects & Files)
+    task_notifications = models.BooleanField(default=True)
+    deadline_reminders = models.BooleanField(default=True)
+    workspace_notifications = models.BooleanField(default=True)
+    project_notifications = models.BooleanField(default=True)
+    low_priority_notifications = models.BooleanField(default=True)
+
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @classmethod
+    def default_values(cls):
+        return {
+            "in_app_enabled": True,
+            "email_enabled": True,
+            "task_notifications": True,
+            "deadline_reminders": True,
+            "workspace_notifications": True,
+            "project_notifications": True,
+            "low_priority_notifications": True,
+        }
+
+    def __str__(self):
+        return f"Preferences for {self.user}"

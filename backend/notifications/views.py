@@ -11,8 +11,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Notification
-from .serializers import NotificationSerializer
+from .models import Notification, NotificationPreference
+from .serializers import NotificationPreferenceSerializer, NotificationSerializer
 
 
 class NotificationPagination(PageNumberPagination):
@@ -161,4 +161,32 @@ class NotificationDetailView(APIView):
 
         notification.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class NotificationPreferenceView(APIView):
+    """Retrieve or update the authenticated user's notification preferences."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        preference, _ = NotificationPreference.objects.get_or_create(
+            user=request.user
+        )
+        return Response(
+            NotificationPreferenceSerializer(preference).data,
+            status=status.HTTP_200_OK,
+        )
+
+    def patch(self, request):
+        preference, _ = NotificationPreference.objects.get_or_create(
+            user=request.user
+        )
+        serializer = NotificationPreferenceSerializer(
+            preference,
+            data=request.data,
+            partial=True,
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_200_OK)
 

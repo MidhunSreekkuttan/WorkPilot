@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import Notification
+from .models import Notification, NotificationPreference
 
 
 class NotificationSerializer(serializers.ModelSerializer):
@@ -70,4 +70,20 @@ class NotificationSerializer(serializers.ModelSerializer):
         if obj.task_id:
             return str(obj.task_id)
         return (obj.data or {}).get("task_id")
+
+
+class NotificationPreferenceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = NotificationPreference
+        fields = [
+            "in_app_enabled",
+            "email_enabled",
+            "task_notifications",
+            "deadline_reminders",
+            "workspace_notifications",
+            "project_notifications",
+            "low_priority_notifications",
+            "updated_at",
+        ]
+        read_only_fields = ["updated_at"]
 

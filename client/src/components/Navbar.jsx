@@ -1,9 +1,20 @@
+import { useNavigate } from "react-router-dom";
 import { FaSearch, FaMoon, FaSun } from "react-icons/fa";
+import { useGlobalUserContext } from "../context/GlobalUserContext";
 import { useTheme } from "../context/ThemeContext";
 import NotificationBell from "./NotificationBell";
 
 const Navbar = () => {
+  const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
+  const { userData } = useGlobalUserContext();
+
+  const initials = (userData?.full_name || userData?.email || "U")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || "")
+    .join("");
 
   return (
     <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-canvas/80 border-b border-outline-variant/40">
@@ -41,13 +52,25 @@ const Navbar = () => {
 
           <div className="h-7 w-px bg-outline-variant/40 mx-1 hidden sm:block" />
 
-          {/* Profile Dropdown Trigger */}
-          <button className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer pl-1">
-            <img
-              className="w-8 h-8 rounded-full ring-2 ring-surface-container object-cover"
-              src="https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&auto=format&fit=crop&q=80"
-              alt="Profile"
-            />
+          {/* Profile Settings Shortcut */}
+          <button
+            type="button"
+            onClick={() => navigate("/settings")}
+            title={userData?.full_name ? `${userData.full_name} — Settings` : "Account Settings"}
+            aria-label="Account Settings"
+            className="flex items-center gap-2 hover:opacity-85 transition-opacity cursor-pointer pl-1"
+          >
+            {userData?.avatar_url ? (
+              <img
+                className="w-8 h-8 rounded-full ring-2 ring-surface-container object-cover"
+                src={userData.avatar_url}
+                alt={userData.full_name || "Profile"}
+              />
+            ) : (
+              <div className="w-8 h-8 rounded-full ring-2 ring-surface-container bg-brand-orange/15 text-brand-orange border border-brand-orange/30 text-xs font-mono font-bold flex items-center justify-center">
+                {initials || "U"}
+              </div>
+            )}
           </button>
         </div>
 

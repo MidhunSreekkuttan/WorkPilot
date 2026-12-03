@@ -214,18 +214,197 @@ class GoogleAuthSerializer(serializers.Serializer):
         return attrs
         
 class AuthUserSerializer(serializers.ModelSerializer):
-   
     full_name = serializers.SerializerMethodField()
-   
+    has_usable_password = serializers.SerializerMethodField()
+
     class Meta:
         model = User
         fields = [
             "id",
             "avatar_url",
             "full_name",
-            "email"
+            "first_name",
+            "last_name",
+            "email",
+            "job_title",
+            "date_joined",
+            "has_usable_password",
         ]
         read_only_fields = fields
-        
+
     def get_full_name(self, obj):
         return obj.get_full_name() or obj.email.split("@")[0]
+
+    def get_has_usable_password(self, obj):
+        return obj.has_usable_password()
+
+
+class ProfileUpdateSerializer(serializers.ModelSerializer):
+    avatar_url = serializers.CharField(
+        max_length=500,
+        required=False,
+        allow_blank=True,
+    )
+
+    class Meta:
+        model = User
+        fields = [
+            "first_name",
+            "last_name",
+            "email",
+            "job_title",
+            "avatar_url",
+        ]
+
+    def validate_first_name(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("First name is required.")
+        return cleaned
+
+    def validate_last_name(self, value):
+        return value.strip()
+
+    def validate_job_title(self, value):
+        return value.strip()
+
+    def validate_email(self, value):
+        email = value.strip().lower()
+        if not email:
+            raise serializers.ValidationError("Email address is required.")
+        qs = User.objects.filter(email__iexact=email)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("An account with this email already exists.")
+        return email
+
+    def validate_avatar_url(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            return ""
+        if not (
+            cleaned.startswith("https://")
+            or cleaned.startswith("http://")
+            or cleaned.startswith("/")
+        ):
+            raise serializers.ValidationError(
+                "Avatar URL must start with https://, http://, or /."
+            )
+        return cleaned
+
+    def update(self, instance, validated_data):
+        if "avatar_url" in validated_data and validated_data["avatar_url"] != instance.avatar_url:
+            instance.avatar_data = None
+            instance.avatar_content_type = ""
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+        instance.save()
+        return instance
+
+
+class AvatarUploadSerializer(serializers.Serializer):
+    avatar = serializers.FileField()
+
+    MAX_AVATAR_BYTES = 5 * 1024 * 1024
+    ALLOWED_CONTENT_TYPES = {
+        "image/png",
+        "image/jpeg",
+        "image/jpg",
+        "image/webp",
+        "image/gif",
+    }
+
+    def validate_avatar(self, value):
+        if value.size > self.MAX_AVATAR_BYTES:
+            raise serializers.ValidationError("Avatar image cannot exceed 5 MB.")
+        content_type = (getattr(value, "content_type", "") or "").lower()
+        if content_type not in self.ALLOWED_CONTENT_TYPES:
+            raise serializers.ValidationError(
+                "Unsupported image format. Please upload a PNG, JPG, WEBP, or GIF file."
+            )
+        return value
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    current_password = serializers.CharField(
+        write_only=True,
+        required=False,
+        allow_blank=True,
+        trim_whitespace=False,
+    )
+    new_password = serializers.CharField(
+        write_only=True,
+        trim_whitespace=False,
+        max_length=128,
+    )
+    confirm_password = serializers.CharField(
+        write_only=True,
+        trim_whitespace=False,
+        max_length=128,
+    )
+
+    def validate(self, attrs):
+        user = self.context["request"].user
+        current_password = attrs.get("current_password", "")
+        new_password = attrs.get("new_password", "")
+        confirm_password = attrs.get("confirm_password", "")
+
+        if user.has_usable_password():
+            if not current_password:
+                raise serializers.ValidationError(
+                    {"current_password": ["Current password is required."]}
+                )
+            if not user.check_password(current_password):
+                raise serializers.ValidationError(
+                    {"current_password": ["Current password is incorrect."]}
+                )
+            if current_password == new_password:
+                raise serializers.ValidationError(
+                    {
+                        "new_password": [
+                            "New password must be different from your current password."
+                        ]
+                    }
+                )
+
+        try:
+            validate_password(new_password, user=user)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError({"new_password": list(error.messages)})
+
+        if new_password != confirm_password:
+            raise serializers.ValidationError(
+                {"confirm_password": ["New passwords do not match."]}
+            )
+
+        return attrs
+
+
+class DeactivateAccountSerializer(serializers.Serializer):
+    confirmation = serializers.CharField(trim_whitespace=True)
+    password = serializers.CharField(
+        write_only=True,
+        required=False,
+        allow_blank=True,
+        trim_whitespace=False,
+    )
+
+    def validate_confirmation(self, value):
+        if value.strip().upper() != "DEACTIVATE":
+            raise serializers.ValidationError('Please type "DEACTIVATE" to confirm.')
+        return value
+
+    def validate(self, attrs):
+        user = self.context["request"].user
+        if user.has_usable_password():
+            password = attrs.get("password", "")
+            if not password:
+                raise serializers.ValidationError(
+                    {"password": ["Password is required to deactivate your account."]}
+                )
+            if not user.check_password(password):
+                raise serializers.ValidationError(
+                    {"password": ["Incorrect password."]}
+                )
+        return attrs

@@ -3,10 +3,13 @@ from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
+
+from workspaces.models import Workspace, WorkspaceMembership
 
 User = get_user_model()
 
@@ -96,3 +99,205 @@ class AccountWelcomeEmailTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertFalse(response.json()["welcome_email_sent"])
         self.assertTrue(User.objects.filter(email="sam@workpilot.dev").exists())
+
+
+class AccountSettingsAPITests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="alex@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="Alex",
+            last_name="Chen",
+            job_title="Frontend Engineer",
+        )
+        self.other_user = User.objects.create_user(
+            email="maya@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="Maya",
+            last_name="Lin",
+        )
+        self.profile_url = reverse("user-profile")
+        self.avatar_upload_url = reverse("user-avatar-upload")
+        self.password_change_url = reverse("change-password")
+        self.deactivate_url = reverse("deactivate-account")
+
+    def test_profile_get_patch_and_validation(self):
+        self.client.force_authenticate(user=self.user)
+        get_resp = self.client.get(self.profile_url)
+        self.assertEqual(get_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(get_resp.json()["email"], "alex@workpilot.dev")
+        self.assertEqual(get_resp.json()["job_title"], "Frontend Engineer")
+        self.assertTrue(get_resp.json()["has_usable_password"])
+
+        # Duplicate email validation
+        dup_resp = self.client.patch(
+            self.profile_url,
+            data={"email": "MAYA@workpilot.dev"},
+            format="json",
+        )
+        self.assertEqual(dup_resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("email", dup_resp.json())
+
+        # Valid update
+        patch_resp = self.client.patch(
+            self.profile_url,
+            data={
+                "first_name": "Alexander",
+                "last_name": "Chen-Lin",
+                "job_title": "Staff Engineer",
+                "email": "alex.chen@workpilot.dev",
+            },
+            format="json",
+        )
+        self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
+        payload = patch_resp.json()
+        self.assertEqual(payload["full_name"], "Alexander Chen-Lin")
+        self.assertEqual(payload["email"], "alex.chen@workpilot.dev")
+        self.assertEqual(payload["job_title"], "Staff Engineer")
+
+    def test_avatar_upload_download_and_remove_stored_in_db(self):
+        self.client.force_authenticate(user=self.user)
+
+        bad_file = SimpleUploadedFile(
+            "notes.txt", b"not-an-image", content_type="text/plain"
+        )
+        bad_resp = self.client.post(
+            self.avatar_upload_url, data={"avatar": bad_file}, format="multipart"
+        )
+        self.assertEqual(bad_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+        png_file = SimpleUploadedFile(
+            "avatar.png", b"\x89PNG\r\n\x1a\nfake", content_type="image/png"
+        )
+        upload_resp = self.client.post(
+            self.avatar_upload_url, data={"avatar": png_file}, format="multipart"
+        )
+        self.assertEqual(upload_resp.status_code, status.HTTP_200_OK)
+        avatar_url = upload_resp.json()["avatar_url"]
+        self.assertTrue(avatar_url.startswith(f"/api/auth/avatar/{self.user.id}/"))
+
+        self.user.refresh_from_db()
+        self.assertEqual(bytes(self.user.avatar_data), b"\x89PNG\r\n\x1a\nfake")
+
+        download_resp = self.client.get(
+            reverse("user-avatar", kwargs={"user_id": self.user.id})
+        )
+        self.assertEqual(download_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            b"".join(download_resp.streaming_content), b"\x89PNG\r\n\x1a\nfake"
+        )
+        download_resp.close()
+
+        del_resp = self.client.delete(self.avatar_upload_url)
+        self.assertEqual(del_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(del_resp.json()["avatar_url"], "")
+        self.user.refresh_from_db()
+        self.assertIsNone(self.user.avatar_data)
+
+    def test_change_password_and_oauth_password_setup(self):
+        self.client.force_authenticate(user=self.user)
+
+        wrong_resp = self.client.post(
+            self.password_change_url,
+            data={
+                "current_password": "WrongPassword1!",
+                "new_password": "NewStrongPassword123!",
+                "confirm_password": "NewStrongPassword123!",
+            },
+            format="json",
+        )
+        self.assertEqual(wrong_resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("current_password", wrong_resp.json())
+
+        mismatch_resp = self.client.post(
+            self.password_change_url,
+            data={
+                "current_password": "StrongPassword123!",
+                "new_password": "NewStrongPassword123!",
+                "confirm_password": "DifferentPassword123!",
+            },
+            format="json",
+        )
+        self.assertEqual(mismatch_resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("confirm_password", mismatch_resp.json())
+
+        ok_resp = self.client.post(
+            self.password_change_url,
+            data={
+                "current_password": "StrongPassword123!",
+                "new_password": "NewStrongPassword123!",
+                "confirm_password": "NewStrongPassword123!",
+            },
+            format="json",
+        )
+        self.assertEqual(ok_resp.status_code, status.HTTP_200_OK)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("NewStrongPassword123!"))
+
+        # Google OAuth user with unusable password can set an initial password cleanly
+        oauth_user = User.objects.create_user(
+            email="oauth@workpilot.dev",
+            first_name="OAuth",
+            last_name="User",
+        )
+        oauth_user.set_unusable_password()
+        oauth_user.save(update_fields=["password"])
+        self.client.force_authenticate(user=oauth_user)
+
+        setup_resp = self.client.post(
+            self.password_change_url,
+            data={
+                "new_password": "CreatedPassword123!",
+                "confirm_password": "CreatedPassword123!",
+            },
+            format="json",
+        )
+        self.assertEqual(setup_resp.status_code, status.HTTP_200_OK)
+        oauth_user.refresh_from_db()
+        self.assertTrue(oauth_user.has_usable_password())
+
+    def test_deactivate_account_governance_and_success(self):
+        workspace = Workspace.objects.create(
+            name="Shared Team",
+            slug="shared-team--112233",
+            created_by=self.user,
+        )
+        WorkspaceMembership.objects.create(
+            workspace=workspace,
+            user=self.user,
+            role=WorkspaceMembership.Role.MANAGER,
+        )
+        other_membership = WorkspaceMembership.objects.create(
+            workspace=workspace,
+            user=self.other_user,
+            role=WorkspaceMembership.Role.MEMBER,
+        )
+
+        self.client.force_authenticate(user=self.user)
+        # Blocked while sole active manager of shared workspace
+        blocked_resp = self.client.post(
+            self.deactivate_url,
+            data={
+                "confirmation": "DEACTIVATE",
+                "password": "StrongPassword123!",
+            },
+            format="json",
+        )
+        self.assertEqual(blocked_resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Shared Team", blocked_resp.json()["detail"])
+
+        # Promote co-manager -> now deactivation succeeds cleanly
+        other_membership.role = WorkspaceMembership.Role.MANAGER
+        other_membership.save(update_fields=["role"])
+
+        ok_resp = self.client.post(
+            self.deactivate_url,
+            data={
+                "confirmation": "DEACTIVATE",
+                "password": "StrongPassword123!",
+            },
+            format="json",
+        )
+        self.assertEqual(ok_resp.status_code, status.HTTP_200_OK)
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.is_active)

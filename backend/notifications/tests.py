@@ -11,7 +11,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from notifications.models import Notification
+from notifications.models import Notification, NotificationPreference
 from notifications.services import create_bulk_notifications, create_notification
 from projects.models import Project, ProjectMembership
 from tasks.models import Task
@@ -633,3 +633,96 @@ class NotificationSystemTests(APITestCase):
             2,
         )
         self.assertEqual(len(mail.outbox), 2)
+
+    def test_notification_preferences_api_and_delivery_gating(self):
+        prefs_url = reverse("notification-preferences")
+        self.client.force_authenticate(user=self.member)
+
+        # GET creates/returns defaults
+        get_resp = self.client.get(prefs_url)
+        self.assertEqual(get_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(get_resp.json()["in_app_enabled"])
+        self.assertTrue(get_resp.json()["email_enabled"])
+        self.assertTrue(get_resp.json()["low_priority_notifications"])
+
+        # PATCH disables low_priority_notifications, email_enabled, and deadline_reminders
+        patch_resp = self.client.patch(
+            prefs_url,
+            data={
+                "low_priority_notifications": False,
+                "email_enabled": False,
+                "deadline_reminders": False,
+            },
+            format="json",
+        )
+        self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
+        self.assertFalse(patch_resp.json()["low_priority_notifications"])
+        self.assertFalse(patch_resp.json()["email_enabled"])
+        self.assertFalse(patch_resp.json()["deadline_reminders"])
+
+        # Low-priority file notification is suppressed
+        suppressed_low = create_notification(
+            recipient=self.member,
+            actor=self.manager,
+            workspace=self.workspace,
+            category=Notification.Category.PROJECT,
+            notification_type=Notification.NotificationType.WORKSPACE_FILE_UPLOADED,
+            priority=Notification.Priority.LOW,
+            title="New File",
+            message="Low priority suppressed",
+        )
+        self.assertIsNone(suppressed_low)
+
+        # Deadline reminder is suppressed
+        suppressed_deadline = create_notification(
+            recipient=self.member,
+            actor=None,
+            workspace=self.workspace,
+            category=Notification.Category.TASK,
+            notification_type=Notification.NotificationType.TASK_OVERDUE,
+            priority=Notification.Priority.HIGH,
+            title="Overdue",
+            message="Suppressed deadline",
+            send_email=True,
+        )
+        self.assertIsNone(suppressed_deadline)
+
+        # High-priority workspace role change creates in-app notification, suppresses email
+        mail.outbox.clear()
+        role_notif = create_notification(
+            recipient=self.member,
+            actor=self.manager,
+            workspace=self.workspace,
+            category=Notification.Category.WORKSPACE,
+            notification_type=Notification.NotificationType.WORKSPACE_ROLE_CHANGED,
+            priority=Notification.Priority.HIGH,
+            title="Role Changed",
+            message="In-app still enabled",
+            send_email=True,
+        )
+        self.assertIsNotNone(role_notif)
+        self.assertEqual(len(mail.outbox), 0)
+
+        # Re-enable email & disable in-app: email fires without storing DB row
+        self.client.patch(
+            prefs_url,
+            data={"in_app_enabled": False, "email_enabled": True},
+            format="json",
+        )
+        email_only = create_notification(
+            recipient=self.member,
+            actor=self.manager,
+            workspace=self.workspace,
+            category=Notification.Category.WORKSPACE,
+            notification_type=Notification.NotificationType.WORKSPACE_ROLE_CHANGED,
+            priority=Notification.Priority.HIGH,
+            title="Email Only Role Alert",
+            message="Delivered via email",
+            send_email=True,
+        )
+        self.assertIsNone(email_only)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(
+            NotificationPreference.objects.get(user=self.member).email_enabled,
+            True,
+        )
