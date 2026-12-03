@@ -24,9 +24,9 @@ import {
   FaTimes,
   FaUsers,
 } from "react-icons/fa";
-import LoadingScreen from "../../../components/LoadingScreen";
 import AxiosInstance from "../../../configs/AxiosInstance";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
+import WorkspaceSkeleton from "../components/WorkspaceLoaders";
 import { useGlobalUserContext } from "../../../context/GlobalUserContext";
 import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
 import useForm from "../../../coustom-hooks/UseForm";
@@ -268,7 +268,12 @@ const WorkspaceProjects = () => {
   };
 
   if (isLoading) {
-    return <LoadingScreen message="Loading workspace projects..." />;
+    return (
+      <WorkspaceSkeleton
+        variant="projects"
+        message="Loading workspace projects..."
+      />
+    );
   }
 
   if (isError || !projectsResponse?.data) {

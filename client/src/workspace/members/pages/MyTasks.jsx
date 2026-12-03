@@ -20,8 +20,8 @@ import {
   FaSearch,
   FaTimes,
 } from "react-icons/fa";
-import LoadingScreen from "../../../components/LoadingScreen";
 import AxiosInstance from "../../../configs/AxiosInstance";
+import WorkspaceSkeleton from "../../shared/components/WorkspaceLoaders";
 import {
   TASK_PRIORITY_OPTIONS,
   TASK_STATUS_COLUMNS,
@@ -134,7 +134,12 @@ const MyTasks = () => {
   }, [effectiveTaskId, searchParams, setSearchParams]);
 
   if (isLoading) {
-    return <LoadingScreen message="Loading your assigned tasks..." />;
+    return (
+      <WorkspaceSkeleton
+        variant="tasks"
+        message="Loading your assigned tasks..."
+      />
+    );
   }
 
   if (isError || !tasksResponse?.data) {

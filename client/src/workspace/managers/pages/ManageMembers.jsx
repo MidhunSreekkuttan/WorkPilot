@@ -17,9 +17,9 @@ import {
   FaUserPlus,
   FaUsers,
 } from "react-icons/fa";
-import LoadingScreen from "../../../components/LoadingScreen";
 import AxiosInstance from "../../../configs/AxiosInstance";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
+import WorkspaceSkeleton from "../../shared/components/WorkspaceLoaders";
 import { useGlobalUserContext } from "../../../context/GlobalUserContext";
 import { useSocket } from "../../../context/SocketContext";
 import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
@@ -382,7 +382,12 @@ const ManageMembers = () => {
   };
 
   if (isLoading) {
-    return <LoadingScreen message="Loading workspace members..." />;
+    return (
+      <WorkspaceSkeleton
+        variant="members"
+        message="Loading workspace members..."
+      />
+    );
   }
 
   if (isError || !membersResponse?.data) {

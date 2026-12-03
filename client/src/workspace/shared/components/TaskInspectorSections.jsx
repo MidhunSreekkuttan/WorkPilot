@@ -22,6 +22,7 @@ import {
 } from "../../../configs/taskHelpers";
 import { extractApiError } from "../../../configs/workspaceHelpers";
 import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
+import { InspectorListSkeleton } from "./WorkspaceLoaders";
 
 export const UserAvatar = ({
   src,
@@ -308,7 +309,7 @@ export const TaskDiscussionAndFiles = ({
         </div>
 
         {isAttachmentsLoading ? (
-          <p className="text-xs text-text-muted">Loading attachments...</p>
+          <InspectorListSkeleton count={2} label="Loading attachments..." />
         ) : attachments.length === 0 ? (
           <p className="text-xs text-text-muted bg-surface-container-lowest p-3 rounded-xl border border-outline-variant/30">
             No files attached yet (max 25 MB per file).
@@ -400,7 +401,7 @@ export const TaskDiscussionAndFiles = ({
         </form>
 
         {isCommentsLoading ? (
-          <p className="text-xs text-text-muted">Loading comments...</p>
+          <InspectorListSkeleton count={2} label="Loading comments..." />
         ) : comments.length === 0 ? (
           <p className="text-xs text-text-muted bg-surface-container-lowest p-3 rounded-xl border border-outline-variant/30">
             No comments yet.

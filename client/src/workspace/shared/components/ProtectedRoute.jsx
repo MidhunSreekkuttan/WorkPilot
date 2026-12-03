@@ -1,12 +1,12 @@
 import { Navigate, Outlet, useOutletContext } from "react-router-dom"
-import LoadingScreen from "../../../components/LoadingScreen"
+import WorkspaceSkeleton from "./WorkspaceLoaders"
 
 // Role protection
 const ProtectedRoute = ({ allowedRoles }) => {
     const { role, isWorkspaceLoading } = useOutletContext()
 
     if (isWorkspaceLoading) {
-        return <LoadingScreen />
+        return <WorkspaceSkeleton variant="workspace" message="Loading workspace..." />
     }
 
     if (!allowedRoles.includes(role)) {

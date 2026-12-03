@@ -1,7 +1,7 @@
 import { Navigate, Outlet, useLocation, useParams } from "react-router-dom"
 import WorkspaceNavigation from "../workspace/shared/components/WorkspaceNavigation"
+import WorkspaceSkeleton from "../workspace/shared/components/WorkspaceLoaders";
 import { useFetchApi } from "../coustom-hooks/UseCallApi";
-import LoadingScreen from "../components/LoadingScreen";
 import { useEffect } from "react";
 import localforage from 'localforage'
 
@@ -34,7 +34,14 @@ const WorkSpaceLayout = () => {
         }
     }, [data])
 
-    if (isLoading || (isFetching && !data?.data?.length)) return <LoadingScreen message="Fetching Workspaces" />
+    if (isLoading || (isFetching && !data?.data?.length)) {
+        return (
+            <WorkspaceSkeleton
+                variant={hideNavbar ? "overview" : "workspace"}
+                message="Fetching Workspaces"
+            />
+        )
+    }
 
     if (data?.data?.length === 0) {
         return <Navigate to="/onboarding" replace />

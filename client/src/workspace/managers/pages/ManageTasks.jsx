@@ -24,8 +24,8 @@ import {
   FaTimes,
   FaTrashAlt,
 } from "react-icons/fa";
-import LoadingScreen from "../../../components/LoadingScreen";
 import AxiosInstance from "../../../configs/AxiosInstance";
+import WorkspaceSkeleton from "../../shared/components/WorkspaceLoaders";
 import {
   TASK_PRIORITY_OPTIONS,
   TASK_STATUS_COLUMNS,
@@ -429,7 +429,12 @@ const ManageTasks = () => {
   };
 
   if (isTasksLoading || isProjectsLoading) {
-    return <LoadingScreen message="Loading workspace tasks..." />;
+    return (
+      <WorkspaceSkeleton
+        variant="tasks"
+        message="Loading workspace tasks..."
+      />
+    );
   }
 
   if (isTasksError || !tasksResponse?.data) {

@@ -18,8 +18,8 @@ import {
   FaTimes,
   FaTrashAlt,
 } from "react-icons/fa";
-import LoadingScreen from "../../../components/LoadingScreen";
 import AxiosInstance from "../../../configs/AxiosInstance";
+import WorkspaceSkeleton from "../components/WorkspaceLoaders";
 import {
   formatDateTime,
   formatFileSize,
@@ -165,7 +165,12 @@ const WorkspaceFiles = () => {
   ]);
 
   if (isLoading) {
-    return <LoadingScreen message="Loading workspace files..." />;
+    return (
+      <WorkspaceSkeleton
+        variant="files"
+        message="Loading workspace files..."
+      />
+    );
   }
 
   if (isError || !filesResponse?.data) {

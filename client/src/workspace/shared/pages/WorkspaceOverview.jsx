@@ -34,7 +34,7 @@ import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
 import { useSocket } from "../../../context/SocketContext";
 import AxiosInstance from "../../../configs/AxiosInstance";
 import { toast } from "react-toastify";
-import LoadingScreen from "../../../components/LoadingScreen";
+import WorkspaceSkeleton from "../components/WorkspaceLoaders";
 
 const formatRelativeTime = (dateValue) => {
   if (!dateValue) return "No activity yet"
@@ -413,7 +413,14 @@ const WorkspaceOverview = () => {
   ];
 
   // Loading state.
-  if (isLoading) return <LoadingScreen message="Loading your workspaces..." />
+  if (isLoading) {
+    return (
+      <WorkspaceSkeleton
+        variant="overview"
+        message="Loading your workspaces..."
+      />
+    );
+  }
 
   // API error state.
   if (isError || !dashboardResponse) {

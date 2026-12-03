@@ -37,9 +37,12 @@ import {
   FaUserPlus,
   FaUsers,
 } from "react-icons/fa";
-import LoadingScreen from "../../../components/LoadingScreen";
 import AxiosInstance from "../../../configs/AxiosInstance";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
+import WorkspaceSkeleton, {
+  InspectorListSkeleton,
+  TaskStreamSkeleton,
+} from "../components/WorkspaceLoaders";
 import { extractApiError } from "../../../configs/workspaceHelpers";
 import { useGlobalUserContext } from "../../../context/GlobalUserContext";
 import { useSocket } from "../../../context/SocketContext";
@@ -579,7 +582,12 @@ const ProjectDetails = () => {
   }, [searchParams, setSearchParams, tasksResponse?.data]);
 
   if (isProjectLoading) {
-    return <LoadingScreen message="Loading project details & audit trail..." />;
+    return (
+      <WorkspaceSkeleton
+        variant="project-detail"
+        message="Loading project details & audit trail..."
+      />
+    );
   }
 
   if (isProjectError || !projectResponse?.data) {
@@ -1123,10 +1131,7 @@ const ProjectDetails = () => {
 
               {/* Tasks Body */}
               {isTasksLoading ? (
-                <div className="bg-panel dark:bg-surface-container rounded-2xl p-10 border border-outline-variant/40 flex items-center justify-center gap-3 text-text-muted">
-                  <FaSpinner className="animate-spin text-brand-orange" />
-                  <span className="text-body-sm">Loading project tasks...</span>
-                </div>
+                <TaskStreamSkeleton count={5} />
               ) : tasksForbidden ? (
                 <div className="bg-panel dark:bg-surface-container rounded-2xl p-8 border border-outline-variant/40 text-center flex flex-col items-center gap-3">
                   <div className="w-11 h-11 rounded-xl bg-brand-cyan/15 border border-brand-cyan/30 text-brand-cyan flex items-center justify-center">
@@ -1815,9 +1820,7 @@ const ProjectDetails = () => {
                     </h4>
                   </div>
                   {isAttachmentsLoading ? (
-                    <p className="text-xs text-text-muted">
-                      Loading attachments...
-                    </p>
+                    <InspectorListSkeleton count={2} label="Loading attachments..." />
                   ) : inspectedAttachments.length === 0 ? (
                     <p className="text-xs text-text-muted bg-surface-container-lowest p-3 rounded-xl border border-outline-variant/30">
                       No attachments uploaded to this task.
@@ -1857,9 +1860,7 @@ const ProjectDetails = () => {
                     </h4>
                   </div>
                   {isCommentsLoading ? (
-                    <p className="text-xs text-text-muted">
-                      Loading comments...
-                    </p>
+                    <InspectorListSkeleton count={2} label="Loading comments..." />
                   ) : inspectedComments.length === 0 ? (
                     <p className="text-xs text-text-muted bg-surface-container-lowest p-3 rounded-xl border border-outline-variant/30">
                       No comments recorded on this task yet.

@@ -31,9 +31,9 @@ import {
     FaUserCheck,
     FaUsers,
 } from "react-icons/fa";
-import LoadingScreen from "../../../components/LoadingScreen";
 import AxiosInstance from "../../../configs/AxiosInstance";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
+import WorkspaceSkeleton from "../components/WorkspaceLoaders";
 import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
 import { useSocket } from "../../../context/SocketContext";
 import useForm from "../../../coustom-hooks/UseForm";
@@ -558,7 +558,12 @@ const Workspace = () => {
     };
 
     if (isLoading) {
-        return <LoadingScreen message="Loading workspace overview..." />;
+        return (
+            <WorkspaceSkeleton
+                variant="workspace"
+                message="Loading workspace overview..."
+            />
+        );
     }
 
     if (isError || !overviewResponse?.data) {
