@@ -1,7 +1,4 @@
-from datetime import timedelta
-
 from django.db.models import Q
-from django.utils import timezone
 from rest_framework import serializers
 
 from workspaces.models import WorkspaceMembership
@@ -11,20 +8,17 @@ from .models import FriendRequest, Friendship
 
 def build_user_relationship_context(current_user, target_users):
     """
-    Precompute mutual friends, shared workspaces, online status, and pending
-    request state for a list of target users in bounded queries (no N+1).
+    Precompute mutual friends, shared workspaces, and pending request state
+    for a list of target users in bounded queries (no N+1).
     """
     unique_targets = {}
     for user in target_users:
         if user is not None:
             unique_targets[user.id] = user
     target_ids = list(unique_targets.keys())
-    now = timezone.now()
-    online_threshold = now - timedelta(minutes=5)
 
     if not target_ids:
         return {
-            "online_threshold": online_threshold,
             "current_user_id": current_user.id,
             "current_friend_ids": set(),
             "friends_by_target": {},
@@ -109,7 +103,6 @@ def build_user_relationship_context(current_user, target_users):
             incoming_requests[sender_id] = str(req_id)
 
     return {
-        "online_threshold": online_threshold,
         "current_user_id": current_user.id,
         "current_friend_ids": current_friend_ids,
         "friends_by_target": friends_by_target,
@@ -129,8 +122,6 @@ class FriendUserProfileSerializer(serializers.Serializer):
     full_name = serializers.SerializerMethodField()
     job_title = serializers.CharField(read_only=True)
     avatar_url = serializers.CharField(read_only=True)
-    online = serializers.SerializerMethodField()
-    last_seen_at = serializers.DateTimeField(read_only=True)
     mutual_friends_count = serializers.SerializerMethodField()
     shared_workspaces_count = serializers.SerializerMethodField()
     shared_workspaces = serializers.SerializerMethodField()
@@ -143,10 +134,6 @@ class FriendUserProfileSerializer(serializers.Serializer):
 
     def get_full_name(self, obj):
         return obj.get_full_name() or self.get_username(obj)
-
-    def get_online(self, obj):
-        threshold = self.context.get("online_threshold")
-        return bool(obj.last_seen_at and threshold and obj.last_seen_at >= threshold)
 
     def get_mutual_friends_count(self, obj):
         current_user_id = self.context.get("current_user_id")

@@ -15,6 +15,7 @@ import {
     FaUsers,
 } from "react-icons/fa";
 import { useFetchApi } from "../../../coustom-hooks/UseCallApi";
+import { useSocket } from "../../../context/SocketContext";
 import NotificationBell from "../../../components/NotificationBell";
 
 const getInitials = (name) => {
@@ -141,16 +142,18 @@ const WorkspaceNavigation = ({
     };
 
     const navigations = workspaceNavigations(workspaceId, counts)[normalizedRole] || [];
+    const { isUserOnline } = useSocket();
 
-    const prioritizedMembers = [...squadRoster].sort(
-        (a, b) => Number(Boolean(b.online)) - Number(Boolean(a.online))
+    const membersWithPresence = squadRoster.map((member) => ({
+        ...member,
+        online: isUserOnline(member.user_id),
+    }));
+    const prioritizedMembers = [...membersWithPresence].sort(
+        (a, b) => Number(b.online) - Number(a.online)
     );
     const visibleMembers = prioritizedMembers.slice(0, 3);
-    const totalMembers = Number(workspace.member_count) || squadRoster.length;
-    const onlineCount =
-        workspace.online_count !== undefined
-            ? Number(workspace.online_count) || 0
-            : squadRoster.filter((m) => m.online).length;
+    const totalMembers = Number(workspace.member_count) || membersWithPresence.length;
+    const onlineCount = membersWithPresence.filter((m) => m.online).length;
     const extraMembers = Math.max(0, totalMembers - visibleMembers.length);
 
     const shortIdLabel = workspaceId

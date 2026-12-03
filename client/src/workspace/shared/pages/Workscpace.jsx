@@ -35,6 +35,7 @@ import LoadingScreen from "../../../components/LoadingScreen";
 import AxiosInstance from "../../../configs/AxiosInstance";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
 import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
+import { useSocket } from "../../../context/SocketContext";
 import useForm from "../../../coustom-hooks/UseForm";
 
 const MONTH_FORMATTER = new Intl.DateTimeFormat("en-US", {
@@ -182,6 +183,7 @@ const Workspace = () => {
     const { workspaceId } = useParams();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
+    const { isUserOnline } = useSocket();
     const outletContext = useOutletContext() || {};
     const rawOutletRole = outletContext.role || "member";
     const normalizedOutletRole = Array.isArray(rawOutletRole)
@@ -329,7 +331,7 @@ const Workspace = () => {
         roleLabel:
             m.job_title ||
             (m.workspace_role === "manager" ? "Workspace Manager" : "Workspace Member"),
-        online: Boolean(m.online),
+        online: isUserOnline(m.user_id),
         avatarUrl: m.avatar_url || "",
         activeTasksCount: Number(m.active_tasks_count) || 0,
         currentTaskCode: m.current_task_code || null,
@@ -642,7 +644,7 @@ const Workspace = () => {
     const activitiesTodayCount = Number(kpis.activities_today_count) || 0;
     const onTimeHealthPct =
         kpis.on_time_health_pct !== undefined ? Number(kpis.on_time_health_pct) : 100;
-    const onlineCount = Number(workspace.online_count) || 0;
+    const onlineCount = squadRoster.filter((m) => m.online).length;
     const memberCount = Number(workspace.member_count) || squadRoster.length;
 
     const attentionCount = blockedTasksCount + overdueTasksCount;

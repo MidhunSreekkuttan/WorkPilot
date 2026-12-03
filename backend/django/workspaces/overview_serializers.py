@@ -155,7 +155,6 @@ class WorkspaceOverviewSquadMemberSerializer(serializers.ModelSerializer):
     job_title = serializers.CharField(source="user.job_title", read_only=True)
     workspace_role = serializers.CharField(source="role", read_only=True)
     avatar_url = serializers.CharField(source="user.avatar_url", read_only=True)
-    online = serializers.SerializerMethodField()
     active_tasks_count = serializers.IntegerField(read_only=True, default=0)
     current_task_code = serializers.SerializerMethodField()
     current_task_title = serializers.SerializerMethodField()
@@ -170,7 +169,6 @@ class WorkspaceOverviewSquadMemberSerializer(serializers.ModelSerializer):
             "job_title",
             "workspace_role",
             "avatar_url",
-            "online",
             "active_tasks_count",
             "current_task_code",
             "current_task_title",
@@ -178,11 +176,6 @@ class WorkspaceOverviewSquadMemberSerializer(serializers.ModelSerializer):
 
     def get_name(self, obj):
         return _display_user_name(obj.user)
-
-    def get_online(self, obj):
-        online_threshold = self.context.get("online_threshold")
-        last_seen = obj.user.last_seen_at
-        return bool(last_seen and online_threshold and last_seen >= online_threshold)
 
     def get_current_task_code(self, obj):
         task_map = self.context.get("member_current_task", {})

@@ -22,7 +22,6 @@ class FriendsAndConnectionsAPITests(APITestCase):
             first_name="Alice",
             last_name="Morgan",
             job_title="Staff Engineer",
-            last_seen_at=self.now,
         )
         self.bob = User.objects.create_user(
             email="bob@workpilot.dev",
@@ -30,7 +29,6 @@ class FriendsAndConnectionsAPITests(APITestCase):
             first_name="Bob",
             last_name="Rivera",
             job_title="Backend Engineer",
-            last_seen_at=self.now - timedelta(minutes=2),
         )
         self.carol = User.objects.create_user(
             email="carol@workpilot.dev",
@@ -38,7 +36,6 @@ class FriendsAndConnectionsAPITests(APITestCase):
             first_name="Carol",
             last_name="Vance",
             job_title="Product Designer",
-            last_seen_at=self.now - timedelta(hours=3),
         )
         self.dave = User.objects.create_user(
             email="dave@workpilot.dev",

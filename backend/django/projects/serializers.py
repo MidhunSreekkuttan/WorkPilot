@@ -16,8 +16,6 @@ class ProjectMemberSerializer(serializers.ModelSerializer):
     avatar_url = serializers.CharField(source="membership.user.avatar_url", read_only=True)
     job_title = serializers.CharField(source="membership.user.job_title", read_only=True)
     workspace_role = serializers.CharField(source="membership.role", read_only=True)
-    last_seen_at = serializers.DateTimeField(source="membership.user.last_seen_at", read_only=True)
-    online = serializers.SerializerMethodField()
     active_tasks_count = serializers.SerializerMethodField()
     completed_tasks_count = serializers.SerializerMethodField()
     
@@ -34,8 +32,6 @@ class ProjectMemberSerializer(serializers.ModelSerializer):
             "avatar_url",
             "job_title",
             "workspace_role",
-            "last_seen_at",
-            "online",
             "active_tasks_count",
             "completed_tasks_count",
             "added_by",
@@ -46,11 +42,6 @@ class ProjectMemberSerializer(serializers.ModelSerializer):
     def get_full_name(self, obj):
         user = obj.membership.user
         return user.get_full_name() or user.email.split("@")[0]
-
-    def get_online(self, obj):
-        online_threshold = self.context.get("online_threshold")
-        last_seen = obj.membership.user.last_seen_at
-        return bool(last_seen and online_threshold and last_seen >= online_threshold)
 
     def get_active_tasks_count(self, obj):
         counts = self.context.get("member_task_counts", {}).get(obj.membership_id)

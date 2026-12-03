@@ -34,7 +34,6 @@ class WorkspaceOverviewAndTasksTests(APITestCase):
             last_name="Kim",
             job_title="Engineering Manager",
             avatar_url="https://example.com/sarah.png",
-            last_seen_at=self.now,
         )
         self.member_user = User.objects.create_user(
             email="member@workpilot.dev",
@@ -42,7 +41,6 @@ class WorkspaceOverviewAndTasksTests(APITestCase):
             first_name="Alex",
             last_name="Chen",
             job_title="Frontend Engineer",
-            last_seen_at=self.now - timedelta(minutes=2),
         )
         self.other_member_user = User.objects.create_user(
             email="other@workpilot.dev",
@@ -50,7 +48,6 @@ class WorkspaceOverviewAndTasksTests(APITestCase):
             first_name="David",
             last_name="Lee",
             job_title="Backend Engineer",
-            last_seen_at=self.now - timedelta(hours=2),
         )
         self.outsider_user = User.objects.create_user(
             email="outsider@workpilot.dev",
@@ -181,7 +178,7 @@ class WorkspaceOverviewAndTasksTests(APITestCase):
         self.assertEqual(data["workspace"]["role"], "manager")
         self.assertEqual(data["workspace"]["name"], "Core Squad")
         self.assertEqual(data["workspace"]["member_count"], 3)
-        self.assertEqual(data["workspace"]["online_count"], 2)
+        self.assertNotIn("online_count", data["workspace"])
 
         kpis = data["kpis"]
         self.assertEqual(kpis["total_tasks_count"], 3)
@@ -347,7 +344,7 @@ class WorkspaceOverviewAndTasksTests(APITestCase):
         members_data = list_resp.json()
         self.assertEqual(len(members_data), 3)
         self.assertEqual(members_data[0]["assigned_projects_count"], 2)
-        self.assertTrue(members_data[0]["online"])
+        self.assertNotIn("online", members_data[0])
 
         # Cannot demote the sole manager
         manager_detail_url = reverse(

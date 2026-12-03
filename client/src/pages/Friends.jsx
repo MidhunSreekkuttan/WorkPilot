@@ -34,6 +34,7 @@ import { formatRelativeTime, getInitials } from "../configs/taskHelpers";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../configs/UseBtn";
 import { extractApiError } from "../configs/workspaceHelpers";
 import { useGlobalUserContext } from "../context/GlobalUserContext";
+import { useSocket } from "../context/SocketContext";
 import { useFetchApi, useMutateApi } from "../coustom-hooks/UseCallApi";
 
 const normalizeTabParam = (rawTab) => {
@@ -98,6 +99,7 @@ const Friends = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { isAuthenticated } = useGlobalUserContext();
+  const { isUserOnline } = useSocket();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const activeTab = normalizeTabParam(searchParams.get("tab"));
@@ -669,7 +671,7 @@ const Friends = () => {
                             <FriendAvatar
                               src={friend.avatar_url}
                               name={friend.full_name}
-                              online={friend.online}
+                              online={isUserOnline(friend.id)}
                             />
                             <div className="min-w-0">
                               <h2 className="text-title-md font-bold text-text-main truncate leading-snug">
@@ -776,7 +778,7 @@ const Friends = () => {
                                   <FriendAvatar
                                     src={sender.avatar_url}
                                     name={sender.full_name}
-                                    online={sender.online}
+                                    online={isUserOnline(sender.id)}
                                   />
                                   <div className="min-w-0 space-y-1">
                                     <div className="flex items-center gap-2 flex-wrap">
@@ -857,7 +859,7 @@ const Friends = () => {
                                   <FriendAvatar
                                     src={receiver.avatar_url}
                                     name={receiver.full_name}
-                                    online={receiver.online}
+                                    online={isUserOnline(receiver.id)}
                                   />
                                   <div className="min-w-0 space-y-1">
                                     <div className="flex items-center gap-2 flex-wrap">
@@ -971,7 +973,7 @@ const Friends = () => {
                             <FriendAvatar
                               src={person.avatar_url}
                               name={person.full_name}
-                              online={person.online}
+                              online={isUserOnline(person.id)}
                             />
                             <div className="min-w-0">
                               <h3 className="text-title-md font-bold text-text-main truncate">

@@ -5,6 +5,7 @@ import { IoMdNotificationsOutline } from "react-icons/io";
 import {
   FaBell,
   FaCheckDouble,
+  FaComments,
   FaFolderOpen,
   FaLayerGroup,
   FaRegFileAlt,
@@ -53,6 +54,13 @@ const getNotificationVisual = (item) => {
       ...CATEGORY_META.project,
       label: "Files",
       icon: FaRegFileAlt,
+    };
+  }
+  if (item.notification_type === "chat_message_received") {
+    return {
+      ...CATEGORY_META.social,
+      label: "Chat",
+      icon: FaComments,
     };
   }
   return CATEGORY_META[item.category] || CATEGORY_META.task;

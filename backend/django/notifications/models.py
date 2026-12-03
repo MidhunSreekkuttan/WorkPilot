@@ -39,6 +39,7 @@ class Notification(models.Model):
 
         FRIEND_REQUEST_RECEIVED = "friend_request_received", "Friend Request Received"
         FRIEND_REQUEST_ACCEPTED = "friend_request_accepted", "Friend Request Accepted"
+        CHAT_MESSAGE_RECEIVED = "chat_message_received", "Chat Message Received"
 
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL,

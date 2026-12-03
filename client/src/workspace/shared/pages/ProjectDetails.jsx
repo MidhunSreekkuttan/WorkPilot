@@ -42,6 +42,7 @@ import AxiosInstance from "../../../configs/AxiosInstance";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
 import { extractApiError } from "../../../configs/workspaceHelpers";
 import { useGlobalUserContext } from "../../../context/GlobalUserContext";
+import { useSocket } from "../../../context/SocketContext";
 import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
 import useForm from "../../../coustom-hooks/UseForm";
 
@@ -342,6 +343,7 @@ const ProjectDetails = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { userData } = useGlobalUserContext();
+  const { isUserOnline } = useSocket();
   const outletContext = useOutletContext() || {};
   const rawRole = outletContext.role || "member";
   const normalizedRole = Array.isArray(rawRole) ? rawRole[0] : rawRole;
@@ -623,7 +625,7 @@ const ProjectDetails = () => {
       avatarUrl: m.avatar_url || "",
       jobTitle: m.job_title || "",
       workspaceRole: m.workspace_role || "member",
-      online: Boolean(m.online),
+      online: isUserOnline(m.user_id),
       activeTasksCount: Number(m.active_tasks_count) || 0,
       completedTasksCount: Number(m.completed_tasks_count) || 0,
       joinedAt: m.joined_at,

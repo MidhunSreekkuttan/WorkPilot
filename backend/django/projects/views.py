@@ -1,5 +1,3 @@
-from datetime import timedelta
-
 from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 from django.shortcuts import get_object_or_404
@@ -105,7 +103,6 @@ class ProjectListCreateView(APIView):
             project_list,
             many=True,
             context={
-                "online_threshold": timezone.now() - timedelta(minutes=5),
                 "memberships_by_user_id": get_workspace_memberships_by_user_id(
                     membership.workspace
                 ),
@@ -170,7 +167,6 @@ class ProjectListCreateView(APIView):
             ProjectSerializer(
                 annotated_project,
                 context={
-                    "online_threshold": timezone.now() - timedelta(minutes=5),
                     "memberships_by_user_id": get_workspace_memberships_by_user_id(
                         membership.workspace
                     ),
@@ -257,7 +253,6 @@ class ProjectDetailView(APIView):
         data = ProjectSerializer(
             project,
             context={
-                "online_threshold": now - timedelta(minutes=5),
                 "memberships_by_user_id": memberships_by_user_id,
                 "member_task_counts": member_task_counts,
                 "today": timezone.localdate(now),
@@ -374,7 +369,6 @@ class ProjectMembersView(APIView):
         serializer = ProjectMemberSerializer(
             members,
             many=True,
-            context={"online_threshold": timezone.now() - timedelta(minutes=5)},
         )
         return Response(serializer.data, status=status.HTTP_200_OK)
     
@@ -428,10 +422,7 @@ class ProjectMembersView(APIView):
         )
         
         return Response(
-            ProjectMemberSerializer(
-                project_member,
-                context={"online_threshold": timezone.now() - timedelta(minutes=5)},
-            ).data,
+            ProjectMemberSerializer(project_member).data,
             status=status.HTTP_201_CREATED
         )
         

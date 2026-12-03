@@ -9,6 +9,7 @@ from .views import (
     LoginView,
     Logout,
     SignupView,
+    SocketTokenView,
     UserAvatarDownloadView,
     UserAvatarUploadView,
     UserProfileView,
@@ -29,6 +30,7 @@ urlpatterns = [
 
     # Auth user & profile management
     path("authUser/", AuthUser.as_view(), name="auth-user"),
+    path("socket-token/", SocketTokenView.as_view(), name="socket-token"),
     path("profile/", UserProfileView.as_view(), name="user-profile"),
     path("profile/avatar/", UserAvatarUploadView.as_view(), name="user-avatar-upload"),
     path("avatar/<uuid:user_id>/", UserAvatarDownloadView.as_view(), name="user-avatar"),

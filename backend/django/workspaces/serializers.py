@@ -150,8 +150,6 @@ class WorkspaceMemberSerializer(serializers.ModelSerializer):
     full_name = serializers.SerializerMethodField()
     avatar_url = serializers.CharField(source="user.avatar_url", read_only=True)
     job_title = serializers.CharField(source="user.job_title", read_only=True)
-    last_seen_at = serializers.DateTimeField(source="user.last_seen_at", read_only=True)
-    online = serializers.SerializerMethodField()
     assigned_projects_count = serializers.IntegerField(read_only=True, default=0)
     
     class Meta:
@@ -167,19 +165,12 @@ class WorkspaceMemberSerializer(serializers.ModelSerializer):
             "avatar_url",
             "job_title",
             "role",
-            "last_seen_at",
-            "online",
             "assigned_projects_count",
             "joined_at",
         ]
 
     def get_full_name(self, obj):
         return obj.user.get_full_name() or obj.user.email.split("@")[0]
-
-    def get_online(self, obj):
-        online_threshold = self.context.get("online_threshold")
-        last_seen = obj.user.last_seen_at
-        return bool(last_seen and online_threshold and last_seen >= online_threshold)
 
 
 class WorkspaceInvitationSerializer(serializers.ModelSerializer):

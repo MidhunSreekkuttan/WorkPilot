@@ -20,6 +20,9 @@ urlpatterns = [
 
     # Friends & Connections
     path("api/friends/", include("friends.urls")),
+
+    # Real-time Chats & Direct Messaging
+    path("api/chats/", include("chats.urls")),
     
     # Invitation preview & acceptance
     path("api/workspace-invitations/preview/", PreviewWorkspaceInvitationView.as_view(), name="workspace-invitation-preview"),

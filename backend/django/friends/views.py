@@ -58,13 +58,9 @@ class FriendListView(APIView):
         context = build_user_relationship_context(request.user, friends)
         serializer = FriendUserProfileSerializer(friends, many=True, context=context)
 
-        # Prioritize online teammates while maintaining deterministic ordering.
         results = sorted(
             serializer.data,
-            key=lambda item: (
-                0 if item["online"] else 1,
-                (item["full_name"] or "").lower(),
-            ),
+            key=lambda item: (item["full_name"] or "").lower(),
         )
         return Response(results, status=status.HTTP_200_OK)
 
@@ -161,7 +157,6 @@ class FriendDiscoverView(APIView):
             key=lambda item: (
                 -int(item["shared_workspaces_count"]),
                 -int(item["mutual_friends_count"]),
-                0 if item["online"] else 1,
                 (item["full_name"] or "").lower(),
             )
         )

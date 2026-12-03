@@ -54,8 +54,6 @@ class User(AbstractUser):
     avatar_data = models.BinaryField(null=True, blank=True, editable=False)
     avatar_content_type = models.CharField(max_length=100, blank=True, default="")
     
-    last_seen_at = models.DateTimeField(null=True, blank=True)
-    
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = []
     

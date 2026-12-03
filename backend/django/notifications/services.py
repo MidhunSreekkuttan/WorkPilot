@@ -1,8 +1,10 @@
+from datetime import timedelta
 import logging
 import re
 
 from django.contrib.auth import get_user_model
 from django.db.models import Q
+from django.utils import timezone
 
 from backend.emails import send_notification_email
 from projects.models import ProjectMembership
@@ -422,4 +424,76 @@ def extract_mentioned_users(content, *, workspace, project):
             mentioned_users.append(user)
 
     return mentioned_users
+
+
+def notify_offline_chat_message(*, conversation, message_obj, sender, recipient):
+    """
+    Create or fold an in-app social notification when a recipient is offline
+    and receives a direct chat message.
+    """
+    if not recipient or not getattr(recipient, "is_active", True):
+        return None
+    if sender is not None and recipient.pk == sender.pk:
+        return None
+
+    pref = _load_preferences_map([recipient]).get(recipient.pk)
+    should_in_app, _ = _get_delivery_flags(
+        pref,
+        category=Notification.Category.SOCIAL,
+        notification_type=Notification.NotificationType.CHAT_MESSAGE_RECEIVED,
+        priority=Notification.Priority.MEDIUM,
+    )
+    if not should_in_app:
+        return None
+
+    actor_name = get_actor_display_name(sender)
+    raw_content = " ".join((message_obj.content or "").split())
+    preview = raw_content[:80] + ("..." if len(raw_content) > 80 else "")
+    target_url = f"/chats?user={sender.id}&conversation={conversation.id}"
+    recent_cutoff = timezone.now() - timedelta(minutes=15)
+
+    unread_existing = Notification.objects.filter(
+        recipient=recipient,
+        actor=sender,
+        notification_type=Notification.NotificationType.CHAT_MESSAGE_RECEIVED,
+        is_read=False,
+        read_at__isnull=True,
+        created_at__gte=recent_cutoff,
+    ).order_by("-created_at")
+
+    for existing in unread_existing:
+        if (existing.data or {}).get("conversation_id") == str(conversation.id):
+            streak = int((existing.data or {}).get("unread_streak") or 1) + 1
+            body_text = f'"{preview}"' if preview else "Sent you a message."
+            existing.title = f"{streak} new messages from {actor_name}"
+            existing.message = body_text
+            existing.body = body_text
+            existing.target_url = target_url
+            existing.data = {
+                **(existing.data or {}),
+                "conversation_id": str(conversation.id),
+                "last_message_id": str(message_obj.id),
+                "unread_streak": streak,
+            }
+            existing.save(
+                update_fields=["title", "message", "body", "target_url", "data"]
+            )
+            return existing
+
+    return create_notification(
+        recipient=recipient,
+        actor=sender,
+        category=Notification.Category.SOCIAL,
+        notification_type=Notification.NotificationType.CHAT_MESSAGE_RECEIVED,
+        priority=Notification.Priority.MEDIUM,
+        title=f"New message from {actor_name}",
+        message=f'"{preview}"' if preview else "Sent you a message.",
+        target_url=target_url,
+        data={
+            "conversation_id": str(conversation.id),
+            "last_message_id": str(message_obj.id),
+            "unread_streak": 1,
+        },
+    )
+
 

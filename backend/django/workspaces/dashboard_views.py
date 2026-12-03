@@ -1,5 +1,3 @@
-from datetime import timedelta
-
 from django.db.models import (
     Count,
     OuterRef,
@@ -10,7 +8,6 @@ from django.db.models import (
     Value,
 )
 from django.db.models.functions import Coalesce
-from django.utils import timezone
 
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -28,9 +25,6 @@ class WorkspaceDashboardView(APIView):
     
     def get(self, request):
         user = request.user
-        
-        # Consider a user online if last_seen_at is within 5 minutes.
-        online_threshold = timezone.now() - timedelta(minutes=5)
         
         # Get the current user's membership role.
         current_membership = (
@@ -106,20 +100,6 @@ class WorkspaceDashboardView(APIView):
             .values("total")[:1]
         )
         
-        # Count recently online members.
-        online_count_query = (
-            WorkspaceMembership.objects
-            .filter(
-                workspace_id=OuterRef("pk"),
-                status=WorkspaceMembership.Status.ACTIVE,
-                user__last_seen_at__gte=online_threshold,
-            )
-            .order_by()
-            .values("workspace_id")
-            .annotate(total=Count("pk"))
-            .values("total")[:1]
-        )
-        
         # Get the latest activity recorded in this workspace.
         last_activity_query = (
             ActivityLog.objects
@@ -128,12 +108,12 @@ class WorkspaceDashboardView(APIView):
             .values("created_at")[:1]
         )
         
-        # Fetch only the four newest active members for avatar previews.
-        member_preview_queryset = (
+        # Fetch active members ordered newest-first for avatar previews and live presence counts.
+        active_members_queryset = (
             WorkspaceMembership.objects
             .filter(status=WorkspaceMembership.Status.ACTIVE)
             .select_related("user")
-            .order_by("-joined_at")[:4]
+            .order_by("-joined_at")
         )
         
         workspaces = (
@@ -199,22 +179,13 @@ class WorkspaceDashboardView(APIView):
                     output_field=IntegerField()
                 ),
 
-                online_count=Coalesce(
-                    Subquery(
-                        online_count_query,
-                        output_field=IntegerField()
-                    ),
-                    Value(0),
-                    output_field=IntegerField()
-                ),
-
                 last_active=Subquery(last_activity_query),
             )
             .prefetch_related(
                 Prefetch(
                     "memberships",
-                    queryset=member_preview_queryset,
-                    to_attr="dashboard_members",
+                    queryset=active_members_queryset,
+                    to_attr="active_dashboard_members",
                 )
             )
             .distinct()

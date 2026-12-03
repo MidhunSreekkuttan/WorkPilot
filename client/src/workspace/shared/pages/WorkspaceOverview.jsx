@@ -31,6 +31,7 @@ import {
 } from "../../../configs/workspaceHelpers";
 import { useQueryClient } from "@tanstack/react-query";
 import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
+import { useSocket } from "../../../context/SocketContext";
 import AxiosInstance from "../../../configs/AxiosInstance";
 import { toast } from "react-toastify";
 import LoadingScreen from "../../../components/LoadingScreen";
@@ -151,6 +152,7 @@ const WorkspaceQuickActions = ({
 
 const WorkspaceOverview = () => {
   const navigate = useNavigate();
+  const { isUserOnline } = useSocket();
 
   const [activeModal, setActiveModal] = useState(null); // null | "create" | "join"
   const [workspaceToDelete, setWorkspaceToDelete] = useState(null);
@@ -259,6 +261,17 @@ const WorkspaceOverview = () => {
   const workspaces = apiWorkspaces.map((workspace) => {
     const workspaceId = String(workspace.id)
     const { avatarColor, iconStyle, barColor } = getWorkspaceAccent(workspace.avatar_color)
+    const members = Array.isArray(workspace.members)
+      ? workspace.members.map((member, index) => ({
+          id: member?.id || `${workspaceId}-member-${index}`,
+          fullName: member?.full_name || "Member",
+          avatarUrl: member?.avatar_url || "",
+        }))
+      : [];
+    const memberUserIds = Array.isArray(workspace.member_user_ids)
+      ? workspace.member_user_ids.map(String)
+      : members.map((m) => String(m.id));
+    const onlineCount = memberUserIds.filter((uid) => isUserOnline(uid)).length;
 
     return {
       id: workspaceId,
@@ -278,19 +291,13 @@ const WorkspaceOverview = () => {
 
       projectsCount: Number(workspace.projects_count) || 0,
       activeTasksCount: Number(workspace.active_tasks_count) || 0,
-      onlineCount: Number(workspace.online_count) || 0,
+      onlineCount,
 
       lastActive: formatRelativeTime(workspace.last_active),
 
       extraMembers: Math.max(0, Number(workspace.extra_members) || 0),
 
-      members: Array.isArray(workspace.members)
-        ? workspace.members.map((member, index) => ({
-            id: member?.id || `${workspaceId}-member-${index}`,
-            fullName: member?.full_name || "Member",
-            avatarUrl: member?.avatar_url || "",
-          }))
-        : [],
+      members,
     }
   })
 

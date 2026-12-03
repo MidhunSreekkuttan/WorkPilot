@@ -35,11 +35,11 @@ class WorkspaceDashboardSerializer(serializers.ModelSerializer):
     total_tasks_count = serializers.IntegerField(read_only=True)
     completed_tasks_count = serializers.IntegerField(read_only=True)
     active_tasks_count = serializers.IntegerField(read_only=True)
-    online_count = serializers.IntegerField(read_only=True)
     
     # Calculated fields
     progress = serializers.SerializerMethodField()
     members = serializers.SerializerMethodField()
+    member_user_ids = serializers.SerializerMethodField()
     extra_members = serializers.SerializerMethodField()
     
     is_pinned = serializers.BooleanField(read_only=True)
@@ -65,10 +65,10 @@ class WorkspaceDashboardSerializer(serializers.ModelSerializer):
             "active_tasks_count",
 
             "progress",
-            "online_count",
             "last_active",
 
             "members",
+            "member_user_ids",
             "extra_members",
         ]
         
@@ -82,12 +82,16 @@ class WorkspaceDashboardSerializer(serializers.ModelSerializer):
         return round((completed / total) * 100)
     
     def get_members(self, obj):
-        # These memberships are loaded using Prefetch in the view.
-        memberships = getattr(obj, "dashboard_members", [])
+        # Loaded via Prefetch in WorkspaceDashboardView.
+        memberships = getattr(obj, "active_dashboard_members", [])[:4]
         
         return WorkspaceDashboardMemberSerializer(memberships, many=True).data
+
+    def get_member_user_ids(self, obj):
+        memberships = getattr(obj, "active_dashboard_members", [])
+        return [str(m.user_id) for m in memberships]
     
     def get_extra_members(self, obj):
-        displayed_members = len(getattr(obj, "dashboard_members", []))
+        displayed_members = len(getattr(obj, "active_dashboard_members", [])[:4])
         
         return max(obj.member_count - displayed_members, 0)

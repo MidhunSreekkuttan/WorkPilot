@@ -4,10 +4,11 @@ import { ToastContainer } from 'react-toastify'
 import GlobalRoutes from "./routes/GlobalRoutes"
 import PageNotFound from "./components/PageNotFound"
 import WorkSpaceRoutes from "./routes/WorkSpaceRoutes"
+import SocketContextProvider from "./context/SocketContext"
 
 const App = () => {
   return (
-    <>
+    <SocketContextProvider>
 
       <ToastContainer />
 
@@ -20,7 +21,7 @@ const App = () => {
         <Route path="*" element={<PageNotFound />} />
       </Routes>
 
-    </>
+    </SocketContextProvider>
   )
 }
 
