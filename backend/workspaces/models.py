@@ -84,6 +84,8 @@ class WorkspaceMembership(models.Model):
         related_name="workspace_memberships"
     )
     
+    is_pinned = models.BooleanField(default=False)
+    
     role = models.CharField(
         max_length=20,
         choices=Role.choices,
@@ -177,7 +179,9 @@ class WorkspaceFile(models.Model):
     
     name = models.CharField(max_length=255)
     
-    file = models.FileField(upload_to="workspace-files/%Y/%m/")
+    file_data = models.BinaryField(default=b"", editable=False)
+    
+    content_type = models.CharField(max_length=100, blank=True)
     
     size_bytes = models.PositiveIntegerField(default=0)
     

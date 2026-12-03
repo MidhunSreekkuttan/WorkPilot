@@ -9,6 +9,8 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
+from backend.emails import send_welcome_email
+
 from .serializers import (
     SignupSerializer,
     UserSerializer,
@@ -19,13 +21,17 @@ from .serializers import (
 
 # cookie helper
 def set_auth_cookies(response, access_token, refresh_token):
+    
+    access_lifetime = settings.SIMPLE_JWT["ACCESS_TOKEN_LIFETIME"]
+    refresh_lifetime = settings.SIMPLE_JWT["REFRESH_TOKEN_LIFETIME"]
+    
     response.set_cookie(
         key='access_token',
         value=access_token,
         httponly=True,
         secure=settings.DEBUG is False,
         samesite='Lax',
-        max_age=3600
+        max_age=int(access_lifetime.total_seconds())
     )
     response.set_cookie(
         key='refresh_token',
@@ -33,13 +39,13 @@ def set_auth_cookies(response, access_token, refresh_token):
         httponly=True,
         secure=settings.DEBUG is False,
         samesite='Lax',
-        max_age=86400 * 7
+        max_age=int(refresh_lifetime.total_seconds())
     )
     
     return response
 
 class CookieTokenRefreshView(TokenRefreshView):
-    def post(self, request, *args, **kwargs):
+    def post(self, request):
         refresh_token = request.COOKIES.get("refresh_token")
         if not refresh_token:
             return Response(
@@ -79,11 +85,13 @@ class SignupView(APIView):
         
         # Create user.
         user = serializer.save()
+        welcome_email_sent = send_welcome_email(user)
         
         return Response(
             {
                 "message": "Account created successfully.",
-                "user": UserSerializer(user).data
+                "user": UserSerializer(user).data,
+                "welcome_email_sent": welcome_email_sent,
             },
             status=status.HTTP_201_CREATED
         )
@@ -116,6 +124,8 @@ class GoogleLoginView(APIView):
         
         user = serializer.validated_data["user"]
         created = serializer.validated_data["created"]
+        if created:
+            send_welcome_email(user)
         
         refresh = RefreshToken.for_user(user)
         

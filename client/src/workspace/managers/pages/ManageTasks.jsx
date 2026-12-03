@@ -1,335 +1,510 @@
 import { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
-import { useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "react-toastify";
 import {
   FaBolt,
   FaCalendarAlt,
   FaCheck,
   FaCheckCircle,
   FaClock,
-  FaCodeBranch,
   FaColumns,
   FaExclamationTriangle,
+  FaEye,
   FaFilter,
   FaFolderOpen,
   FaListUl,
+  FaPaperclip,
   FaPlus,
+  FaRegCommentDots,
   FaSearch,
+  FaSpinner,
   FaTasks,
   FaTimes,
   FaTrashAlt,
-  FaUserCheck,
 } from "react-icons/fa";
+import LoadingScreen from "../../../components/LoadingScreen";
+import AxiosInstance from "../../../configs/AxiosInstance";
+import {
+  TASK_PRIORITY_OPTIONS,
+  TASK_STATUS_COLUMNS,
+  adaptTaskRecord,
+  formatDateOnly,
+  formatDateTime,
+  getNextCycleStatus,
+  getTaskPriorityStyle,
+  getTaskStatusStyle,
+  invalidateAllTaskQueries,
+  toDateTimeLocalValue,
+  toUtcIsoOrNull,
+} from "../../../configs/taskHelpers";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
+import { extractApiError } from "../../../configs/workspaceHelpers";
+import { useGlobalUserContext } from "../../../context/GlobalUserContext";
+import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
 import useForm from "../../../coustom-hooks/UseForm";
-
-const workspaceMembers = [
-  {
-    id: "sarah-kim",
-    name: "Sarah Kim",
-    role: "Lead UI/UX",
-    avatar:
-      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80",
-  },
-  {
-    id: "david-lee",
-    name: "David Lee",
-    role: "Staff Backend",
-    avatar:
-      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80",
-  },
-  {
-    id: "alex-chen",
-    name: "Alex Chen",
-    role: "Frontend Engineer",
-    avatar:
-      "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&auto=format&fit=crop&q=80",
-  },
-  {
-    id: "marcus-chen",
-    name: "Marcus Chen",
-    role: "QA Architect",
-    avatar:
-      "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=100&auto=format&fit=crop&q=80",
-  },
-  {
-    id: "michael-brown",
-    name: "Michael Brown",
-    role: "Full-Stack Dev",
-    avatar:
-      "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=100&auto=format&fit=crop&q=80",
-  },
-];
-
-const workspaceProjects = [
-  { id: "fintech-mobile", name: "Fintech Mobile Banking", code: "PRJ-01" },
-  { id: "api-gateway-v4", name: "Core API v4 Gateway", code: "PRJ-02" },
-  { id: "kinetic-design-system", name: "Kinetic Horizon UI Kit", code: "PRJ-03" },
-  { id: "saml-sso-engine", name: "Multi-Tenant SAML SSO", code: "PRJ-04" },
-];
-
-const initialTasks = [
-  {
-    id: "WP-482",
-    title: "Refactor Transaction History virtualized list",
-    description:
-      "Optimize DOM node recycling for 10k+ ledger rows and eliminate scroll frame drops.",
-    projectId: "fintech-mobile",
-    projectName: "Fintech Mobile Banking",
-    assignee: "Sarah Kim",
-    avatar:
-      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80",
-    priority: "High",
-    status: "In Progress",
-    dueDate: "Today, 6:00 PM",
-    prRef: "PR #148",
-    branch: "feat/virtual-ledger",
-    subtasksDone: 3,
-    subtasksTotal: 4,
-  },
-  {
-    id: "WP-311",
-    title: "Stabilize Plaid webhook retry queue on staging",
-    description:
-      "Configure exponential backoff and dead-letter queue alerts for failed webhook handshakes.",
-    projectId: "api-gateway-v4",
-    projectName: "Core API v4 Gateway",
-    assignee: "David Lee",
-    avatar:
-      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80",
-    priority: "High",
-    status: "In Review",
-    dueDate: "Tomorrow",
-    prRef: "PR #144",
-    branch: "fix/webhook-retry",
-    subtasksDone: 5,
-    subtasksTotal: 5,
-  },
-  {
-    id: "WP-509",
-    title: "Audit dark-mode contrast tokens on Kanban cards",
-    description:
-      "Verify WCAG AA compliance across surface-container elevation levels.",
-    projectId: "kinetic-design-system",
-    projectName: "Kinetic Horizon UI Kit",
-    assignee: "Alex Chen",
-    avatar:
-      "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&auto=format&fit=crop&q=80",
-    priority: "Medium",
-    status: "In Progress",
-    dueDate: "Thu, Dec 10",
-    prRef: "PR #151",
-    branch: "chore/a11y-tokens",
-    subtasksDone: 2,
-    subtasksTotal: 4,
-  },
-  {
-    id: "WP-518",
-    title: "Wire role-based route guards for workspace views",
-    description:
-      "Enforce manager and member route boundaries across workspace navigation outlets.",
-    projectId: "saml-sso-engine",
-    projectName: "Multi-Tenant SAML SSO",
-    assignee: "Alex Chen",
-    avatar:
-      "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&auto=format&fit=crop&q=80",
-    priority: "High",
-    status: "In Review",
-    dueDate: "Fri, Dec 11",
-    prRef: "PR #153",
-    branch: "feat/rbac-guards",
-    subtasksDone: 4,
-    subtasksTotal: 4,
-  },
-  {
-    id: "WP-460",
-    title: "Implement biometric FaceID fallback session pin",
-    description:
-      "Add hardware key enclave fallback when biometric sensor returns lockout code.",
-    projectId: "fintech-mobile",
-    projectName: "Fintech Mobile Banking",
-    assignee: "Marcus Chen",
-    avatar:
-      "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=100&auto=format&fit=crop&q=80",
-    priority: "Low",
-    status: "Completed",
-    dueDate: "Completed",
-    prRef: "PR #139",
-    branch: "feat/faceid-fallback",
-    subtasksDone: 3,
-    subtasksTotal: 3,
-  },
-  {
-    id: "WP-495",
-    title: "Migrate Redis rate-limiter cluster to TLS 1.3",
-    description:
-      "Update connection pool certificates and benchmark p99 latency under load.",
-    projectId: "api-gateway-v4",
-    projectName: "Core API v4 Gateway",
-    assignee: "Michael Brown",
-    avatar:
-      "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=100&auto=format&fit=crop&q=80",
-    priority: "Medium",
-    status: "Completed",
-    dueDate: "Completed",
-    prRef: "PR #141",
-    branch: "sec/redis-tls13",
-    subtasksDone: 6,
-    subtasksTotal: 6,
-  },
-];
-
-const statusColumns = ["In Progress", "In Review", "Completed"];
+import {
+  ActorIdentity,
+  TaskDiscussionAndFiles,
+  UserAvatar,
+} from "../../shared/components/TaskInspectorSections";
 
 const ManageTasks = () => {
   const { workspaceId } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const queryClient = useQueryClient();
+  const { userData } = useGlobalUserContext();
   const outletContext = useOutletContext() || {};
   const rawRole = outletContext.role || "manager";
   const normalizedRole = Array.isArray(rawRole) ? rawRole[0] : rawRole;
+  const workspaceName =
+    outletContext.workspace?.name || `Workspace #${workspaceId}`;
 
-  const [tasks, setTasks] = useState(initialTasks);
   const [viewMode, setViewMode] = useState("kanban"); // "kanban" | "table"
   const [statusFilter, setStatusFilter] = useState("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [projectFilter, setProjectFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [selectedTask, setSelectedTask] = useState(null);
+  const [selectedTaskId, setSelectedTaskId] = useState(null);
+  const [taskToDelete, setTaskToDelete] = useState(null);
+  const [pendingTaskIds, setPendingTaskIds] = useState(() => new Set());
 
   const { values, handleChange } = useForm({
     title: "",
     description: "",
-    projectId: workspaceProjects[0].id,
-    assigneeName: workspaceMembers[0].name,
-    priority: "High",
-    status: "In Progress",
-    dueDate: "Fri, Dec 12",
-    branch: "feat/new-task-node",
+    projectId: "",
+    assigneeId: "",
+    priority: "high",
+    status: "todo",
+    dueDate: "",
+    editTitle: "",
+    editDescription: "",
+    editAssigneeId: "",
+    editPriority: "medium",
+    editStatus: "todo",
+    editDueDate: "",
   });
 
+  const {
+    data: tasksResponse,
+    isLoading: isTasksLoading,
+    isError: isTasksError,
+    error: tasksError,
+    refetch: refetchTasks,
+  } = useFetchApi(
+    ["workspace-tasks", workspaceId],
+    `/workspaces/${workspaceId}/tasks/`,
+    {
+      enabled: Boolean(workspaceId),
+      staleTime: 30 * 1000,
+    }
+  );
+
+  const { data: projectsResponse, isLoading: isProjectsLoading } = useFetchApi(
+    ["workspace-projects", workspaceId],
+    `/workspaces/${workspaceId}/projects/`,
+    {
+      enabled: Boolean(workspaceId),
+      staleTime: 30 * 1000,
+    }
+  );
+
+  const apiProjects = Array.isArray(projectsResponse?.data)
+    ? projectsResponse.data
+    : [];
+  const workspaceProjects = apiProjects.map((p) => ({
+    id: String(p.id),
+    code:
+      p.code || `PRJ-${String(p.id).split("-")[0].slice(0, 4).toUpperCase()}`,
+    name: p.name || "Untitled Project",
+    members: Array.isArray(p.members)
+      ? p.members.map((m) => ({
+          membershipId: String(m.membership_id || m.id),
+          fullName: m.full_name || "Member",
+          jobTitle: m.job_title || "",
+          workspaceRole: m.workspace_role || "member",
+        }))
+      : [],
+  }));
+
+  const rawTasks = Array.isArray(tasksResponse?.data) ? tasksResponse.data : [];
+  const tasks = rawTasks.map(adaptTaskRecord);
+
   useEffect(() => {
+    const taskParam = searchParams.get("task");
+    if (!taskParam || !Array.isArray(tasksResponse?.data)) return undefined;
+
+    const matchedRaw = tasksResponse.data.find(
+      (t) => String(t.id) === String(taskParam)
+    );
+    if (!matchedRaw) return undefined;
+
+    const timer = setTimeout(() => {
+      const adapted = adaptTaskRecord(matchedRaw);
+      setSelectedTaskId(adapted.id);
+      handleChange({ target: { name: "editTitle", value: adapted.title, type: "text" } });
+      handleChange({
+        target: { name: "editDescription", value: adapted.description || "", type: "text" },
+      });
+      handleChange({
+        target: {
+          name: "editAssigneeId",
+          value: adapted.assignedTo?.membership_id || "",
+          type: "text",
+        },
+      });
+      handleChange({ target: { name: "editPriority", value: adapted.priority, type: "text" } });
+      handleChange({ target: { name: "editStatus", value: adapted.status, type: "text" } });
+      handleChange({
+        target: {
+          name: "editDueDate",
+          value: toDateTimeLocalValue(adapted.dueDate),
+          type: "text",
+        },
+      });
+
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("task");
+      setSearchParams(nextParams, { replace: true });
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, [searchParams, setSearchParams, tasksResponse?.data, handleChange]);
+
+  const selectedTask =
+    tasks.find((t) => t.id === String(selectedTaskId)) || null;
+
+  const createTaskMutation = useMutateApi(
+    ({ projectId, payload }) =>
+      AxiosInstance.post(
+        `/workspaces/${workspaceId}/projects/${projectId}/tasks/`,
+        payload
+      ),
+    {
+      onSuccess: (_response, variables) => {
+        toast.success("Task created and assigned.");
+        handleChange({ target: { name: "title", value: "", type: "text" } });
+        handleChange({
+          target: { name: "description", value: "", type: "text" },
+        });
+        handleChange({ target: { name: "dueDate", value: "", type: "text" } });
+        handleChange({ target: { name: "status", value: "todo", type: "text" } });
+        handleChange({
+          target: { name: "priority", value: "high", type: "text" },
+        });
+        setIsCreateModalOpen(false);
+        invalidateAllTaskQueries(queryClient, workspaceId, variables.projectId);
+      },
+      onError: (err) => {
+        toast.error(extractApiError(err, "Unable to create task."));
+      },
+    }
+  );
+
+  const updateTaskMutation = useMutateApi(
+    ({ projectId, taskId, payload }) =>
+      AxiosInstance.patch(
+        `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/`,
+        payload
+      ),
+    {
+      onSuccess: (response, variables) => {
+        invalidateAllTaskQueries(queryClient, workspaceId, variables.projectId);
+        if (variables.showSuccessToast) {
+          toast.success(
+            variables.successMessage ||
+              `Task ${response?.data?.short_code || ""} updated.`
+          );
+        }
+      },
+      onError: (err) => {
+        toast.error(extractApiError(err, "Unable to update task."));
+      },
+      onSettled: (_data, _error, variables) => {
+        setPendingTaskIds((prev) => {
+          const next = new Set(prev);
+          next.delete(String(variables.taskId));
+          return next;
+        });
+      },
+    }
+  );
+
+  const deleteTaskMutation = useMutateApi(
+    ({ projectId, taskId }) =>
+      AxiosInstance.delete(
+        `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/`
+      ),
+    {
+      onSuccess: (_response, variables) => {
+        toast.success("Task deleted.");
+        if (selectedTaskId === String(variables.taskId)) {
+          setSelectedTaskId(null);
+        }
+        setTaskToDelete(null);
+        invalidateAllTaskQueries(queryClient, workspaceId, variables.projectId);
+      },
+      onError: (err) => {
+        toast.error(extractApiError(err, "Unable to delete task."));
+      },
+    }
+  );
+
+  useEffect(() => {
+    const anyModalOpen = Boolean(
+      isCreateModalOpen || selectedTaskId || taskToDelete
+    );
+    document.body.style.overflow = anyModalOpen ? "hidden" : "";
+
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
-        setIsCreateModalOpen(false);
-        setSelectedTask(null);
+        setSelectedTaskId(null);
+        if (!createTaskMutation.isPending) setIsCreateModalOpen(false);
+        if (!deleteTaskMutation.isPending) setTaskToDelete(null);
       }
     };
+
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
-
-  // Cycle task status forward
-  const handleCycleStatus = (taskId) => {
-    const nextOrder = {
-      "In Progress": "In Review",
-      "In Review": "Completed",
-      Completed: "In Progress",
+    return () => {
+      document.body.style.overflow = "";
+      window.removeEventListener("keydown", handleKeyDown);
     };
+  }, [
+    isCreateModalOpen,
+    selectedTaskId,
+    taskToDelete,
+    createTaskMutation.isPending,
+    deleteTaskMutation.isPending,
+  ]);
 
-    setTasks((prev) =>
-      prev.map((t) => {
-        if (t.id !== taskId) return t;
-        const nextStatus = nextOrder[t.status] || "In Progress";
-        return {
-          ...t,
-          status: nextStatus,
-          subtasksDone:
-            nextStatus === "Completed" ? t.subtasksTotal : t.subtasksDone,
-        };
-      })
-    );
+  const handleOpenCreateModal = () => {
+    if (workspaceProjects.length === 0) {
+      toast.info("Create a project first before assigning tasks.");
+      return;
+    }
+    const defaultProj =
+      workspaceProjects.find((p) => p.id === values.projectId) ||
+      workspaceProjects[0];
+    handleChange({
+      target: { name: "projectId", value: defaultProj.id, type: "text" },
+    });
+    handleChange({
+      target: {
+        name: "assigneeId",
+        value: defaultProj.members[0]?.membershipId || "",
+        type: "text",
+      },
+    });
+    setIsCreateModalOpen(true);
   };
 
-  // Delete task
-  const handleDeleteTask = (taskId) => {
-    setTasks((prev) => prev.filter((t) => t.id !== taskId));
-    if (selectedTask?.id === taskId) {
-      setSelectedTask(null);
+  const handleCreateProjectChange = (e) => {
+    const nextProjectId = e.target.value;
+    handleChange(e);
+    const nextProject = workspaceProjects.find((p) => p.id === nextProjectId);
+    const currentValid = nextProject?.members.some(
+      (m) => m.membershipId === values.assigneeId
+    );
+    if (!currentValid) {
+      handleChange({
+        target: {
+          name: "assigneeId",
+          value: nextProject?.members[0]?.membershipId || "",
+          type: "text",
+        },
+      });
     }
   };
 
-  // Create & Assign new task
-  const handleCreateTask = (e) => {
-    e.preventDefault();
-    const trimmedTitle = values.title.trim();
-    if (!trimmedTitle) return;
-
-    const member =
-      workspaceMembers.find((m) => m.name === values.assigneeName) ||
-      workspaceMembers[0];
-    const project =
-      workspaceProjects.find((p) => p.id === values.projectId) ||
-      workspaceProjects[0];
-
-    const newTask = {
-      id: `WP-${Math.floor(520 + Math.random() * 400)}`,
-      title: trimmedTitle,
-      description:
-        values.description.trim() ||
-        "Sprint deliverable provisioned via Workspace Task Command.",
-      projectId: project.id,
-      projectName: project.name,
-      assignee: member.name,
-      avatar: member.avatar,
-      priority: values.priority,
-      status: values.status,
-      dueDate: values.dueDate.trim() || "This Sprint",
-      prRef: `PR #${Math.floor(155 + Math.random() * 40)}`,
-      branch: values.branch.trim() || "feat/sprint-task",
-      subtasksDone: values.status === "Completed" ? 4 : 1,
-      subtasksTotal: 4,
-    };
-
-    setTasks((prev) => [newTask, ...prev]);
-    handleChange({ target: { name: "title", value: "", type: "text" } });
-    handleChange({ target: { name: "description", value: "", type: "text" } });
-    setIsCreateModalOpen(false);
+  const handleOpenTaskModal = (task) => {
+    setSelectedTaskId(task.id);
+    handleChange({
+      target: { name: "editTitle", value: task.title, type: "text" },
+    });
+    handleChange({
+      target: {
+        name: "editDescription",
+        value: task.description || "",
+        type: "text",
+      },
+    });
+    handleChange({
+      target: {
+        name: "editAssigneeId",
+        value: task.assignedTo?.membership_id || "",
+        type: "text",
+      },
+    });
+    handleChange({
+      target: { name: "editPriority", value: task.priority, type: "text" },
+    });
+    handleChange({
+      target: { name: "editStatus", value: task.status, type: "text" },
+    });
+    handleChange({
+      target: {
+        name: "editDueDate",
+        value: toDateTimeLocalValue(task.dueDate),
+        type: "text",
+      },
+    });
   };
 
-  // Filter tasks
+  const handleStatusChange = (task, nextStatus) => {
+    if (!nextStatus || task.status === nextStatus) return;
+    if (pendingTaskIds.has(task.id)) return;
+
+    setPendingTaskIds((prev) => {
+      const next = new Set(prev);
+      next.add(task.id);
+      return next;
+    });
+
+    updateTaskMutation.mutate({
+      projectId: task.projectId,
+      taskId: task.id,
+      payload: { status: nextStatus },
+      showSuccessToast: true,
+      successMessage: `Updated #${task.shortCode} status.`,
+    });
+  };
+
+  const handleCreateTask = (e) => {
+    e.preventDefault();
+    if (createTaskMutation.isPending) return;
+
+    const trimmedTitle = values.title.trim();
+    const targetProjectId = values.projectId || workspaceProjects[0]?.id;
+    if (!trimmedTitle || !targetProjectId) {
+      toast.error("Task title and project are required.");
+      return;
+    }
+
+    createTaskMutation.mutate({
+      projectId: targetProjectId,
+      payload: {
+        title: trimmedTitle,
+        description: values.description.trim(),
+        assigned_to_id: values.assigneeId || null,
+        priority: values.priority,
+        status: values.status,
+        due_date: toUtcIsoOrNull(values.dueDate),
+      },
+    });
+  };
+
+  const handleSaveTaskEdits = (e) => {
+    e.preventDefault();
+    if (!selectedTask || updateTaskMutation.isPending) return;
+
+    const trimmedTitle = values.editTitle.trim();
+    if (!trimmedTitle) {
+      toast.error("Task title cannot be empty.");
+      return;
+    }
+
+    setPendingTaskIds((prev) => {
+      const next = new Set(prev);
+      next.add(selectedTask.id);
+      return next;
+    });
+
+    updateTaskMutation.mutate({
+      projectId: selectedTask.projectId,
+      taskId: selectedTask.id,
+      payload: {
+        title: trimmedTitle,
+        description: values.editDescription.trim(),
+        assigned_to_id: values.editAssigneeId || null,
+        priority: values.editPriority,
+        status: values.editStatus,
+        due_date: toUtcIsoOrNull(values.editDueDate),
+      },
+      showSuccessToast: true,
+      successMessage: "Task details saved.",
+    });
+  };
+
+  if (isTasksLoading || isProjectsLoading) {
+    return <LoadingScreen message="Loading workspace tasks..." />;
+  }
+
+  if (isTasksError || !tasksResponse?.data) {
+    return (
+      <div className="min-h-[calc(100vh-7.5rem)] flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <p className="text-body-md text-text-muted max-w-md">
+          {extractApiError(
+            tasksError,
+            "We could not load workspace tasks. Please try again."
+          )}
+        </p>
+        <div className="flex items-center gap-3">
+          <SecondaryBtn
+            type="button"
+            onClick={() => navigate(`/work-space/${workspaceId}`)}
+            text="Back to Overview"
+            className="px-4 py-2.5 rounded-xl"
+          />
+          <PrimaryBtn
+            type="button"
+            onClick={() => refetchTasks()}
+            text="Try Again"
+            className="px-5 py-2.5 rounded-xl"
+          />
+        </div>
+      </div>
+    );
+  }
+
+  const q = searchQuery.trim().toLowerCase();
   const filteredTasks = tasks.filter((task) => {
     if (statusFilter !== "all" && task.status !== statusFilter) return false;
-    if (priorityFilter !== "all" && task.priority !== priorityFilter) return false;
-    if (projectFilter !== "all" && task.projectId !== projectFilter) return false;
+    if (priorityFilter !== "all" && task.priority !== priorityFilter)
+      return false;
+    if (projectFilter !== "all" && task.projectId !== projectFilter)
+      return false;
 
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
+    if (!q) return true;
     return (
       task.title.toLowerCase().includes(q) ||
-      task.id.toLowerCase().includes(q) ||
-      task.assignee.toLowerCase().includes(q) ||
-      task.projectName.toLowerCase().includes(q)
+      task.shortCode.toLowerCase().includes(q) ||
+      task.description.toLowerCase().includes(q) ||
+      (task.assignedTo?.full_name || "").toLowerCase().includes(q) ||
+      (task.assignedBy?.full_name || "").toLowerCase().includes(q) ||
+      task.projectName.toLowerCase().includes(q) ||
+      task.projectCode.toLowerCase().includes(q)
     );
   });
 
   // Telemetry metrics
   const totalCount = tasks.length;
-  const inProgressCount = tasks.filter((t) => t.status === "In Progress").length;
-  const inReviewCount = tasks.filter((t) => t.status === "In Review").length;
-  const completedCount = tasks.filter((t) => t.status === "Completed").length;
-  const completionRate = Math.round(
-    (completedCount / (totalCount || 1)) * 100
-  );
+  const todoCount = tasks.filter((t) => t.status === "todo").length;
+  const inProgressCount = tasks.filter((t) => t.status === "in_progress").length;
+  const inReviewCount = tasks.filter((t) => t.status === "in_review").length;
+  const blockedCount = tasks.filter((t) => t.status === "blocked").length;
+  const completedCount = tasks.filter((t) => t.status === "completed").length;
+  const overdueCount = tasks.filter((t) => t.isOverdue).length;
+  const completionRate =
+    totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
-  const getStatusBadge = (status) => {
-    if (status === "Completed") return "badge-completed";
-    if (status === "In Review") return "badge-review";
-    return "badge-in-progress";
-  };
+  const activeCreateProject =
+    workspaceProjects.find((p) => p.id === values.projectId) ||
+    workspaceProjects[0] ||
+    null;
+  const createModalMembers = activeCreateProject?.members || [];
 
-  const getPriorityStyle = (priority) => {
-    if (priority === "High")
-      return "bg-error/15 text-error border border-error/30";
-    if (priority === "Medium")
-      return "bg-brand-orange/15 text-brand-orange border border-brand-orange/30";
-    return "bg-brand-cyan/15 text-brand-cyan border border-brand-cyan/30";
-  };
+  const inspectedTaskProject = selectedTask
+    ? workspaceProjects.find((p) => p.id === selectedTask.projectId)
+    : null;
+  const editModalMembers = inspectedTaskProject?.members || [];
 
   return (
     <>
       <Helmet>
-        <title>WorkPilot | Manage Tasks (Workspace #{workspaceId})</title>
+        <title>WorkPilot | Manage Tasks • {workspaceName}</title>
       </Helmet>
 
       <div className="min-h-[calc(100vh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
@@ -346,7 +521,7 @@ const ManageTasks = () => {
                     SPRINT ORCHESTRATION
                   </span>
                   <span className="text-xs font-mono text-text-muted">
-                    ROLE: {normalizedRole.toUpperCase()}
+                    {workspaceName} • ROLE: {normalizedRole.toUpperCase()}
                   </span>
                 </div>
 
@@ -354,8 +529,8 @@ const ManageTasks = () => {
                   Workspace Task Command
                 </h1>
                 <p className="text-body-md text-text-muted">
-                  Assign deliverables, monitor PR review queues, and balance
-                  engineering workload across active projects.
+                  Create deliverables, balance squad assignments, update task
+                  statuses, and review team comments and attachments.
                 </p>
               </div>
 
@@ -365,10 +540,11 @@ const ManageTasks = () => {
                   <button
                     type="button"
                     onClick={() => setViewMode("kanban")}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-label-md transition-all cursor-pointer ${viewMode === "kanban"
-                      ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
-                      : "text-text-muted hover:text-text-main"
-                      }`}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-label-md transition-all cursor-pointer ${
+                      viewMode === "kanban"
+                        ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
+                        : "text-text-muted hover:text-text-main"
+                    }`}
                   >
                     <FaColumns className="text-xs" />
                     <span>Kanban</span>
@@ -376,10 +552,11 @@ const ManageTasks = () => {
                   <button
                     type="button"
                     onClick={() => setViewMode("table")}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-label-md transition-all cursor-pointer ${viewMode === "table"
-                      ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
-                      : "text-text-muted hover:text-text-main"
-                      }`}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-label-md transition-all cursor-pointer ${
+                      viewMode === "table"
+                        ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
+                        : "text-text-muted hover:text-text-main"
+                    }`}
                   >
                     <FaListUl className="text-xs" />
                     <span>Table</span>
@@ -388,7 +565,7 @@ const ManageTasks = () => {
 
                 <PrimaryBtn
                   type="button"
-                  onClick={() => setIsCreateModalOpen(true)}
+                  onClick={handleOpenCreateModal}
                   text="Create & Assign Task"
                   icon={<FaPlus className="text-xs" />}
                   position="left"
@@ -407,6 +584,9 @@ const ManageTasks = () => {
                   <div className="text-2xl font-extrabold font-display text-text-main mt-1">
                     {totalCount}
                   </div>
+                  <span className="text-[11px] font-mono text-text-muted">
+                    {todoCount} to do • {overdueCount} overdue
+                  </span>
                 </div>
                 <div className="w-10 h-10 rounded-xl bg-primary/15 border border-primary/30 text-primary flex items-center justify-center">
                   <FaTasks className="text-base" />
@@ -421,6 +601,9 @@ const ManageTasks = () => {
                   <div className="text-2xl font-extrabold font-display text-brand-orange mt-1">
                     {inProgressCount}
                   </div>
+                  <span className="text-[11px] font-mono text-text-muted">
+                    Active execution
+                  </span>
                 </div>
                 <div className="w-10 h-10 rounded-xl bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center">
                   <FaClock className="text-base" />
@@ -430,14 +613,20 @@ const ManageTasks = () => {
               <div className="bg-surface-container-low rounded-xl p-4 border border-outline-variant/30 flex items-center justify-between">
                 <div>
                   <span className="text-label-caps text-text-muted">
-                    IN PR REVIEW
+                    IN REVIEW / BLOCKED
                   </span>
                   <div className="text-2xl font-extrabold font-display text-brand-cyan mt-1">
-                    {inReviewCount}
+                    {inReviewCount}{" "}
+                    <span className="text-sm font-mono text-error font-semibold">
+                      / {blockedCount} blk
+                    </span>
                   </div>
+                  <span className="text-[11px] font-mono text-text-muted">
+                    Verification queue
+                  </span>
                 </div>
                 <div className="w-10 h-10 rounded-xl bg-brand-cyan/15 border border-brand-cyan/30 text-brand-cyan flex items-center justify-center">
-                  <FaCodeBranch className="text-base" />
+                  <FaEye className="text-base" />
                 </div>
               </div>
 
@@ -449,6 +638,10 @@ const ManageTasks = () => {
                   <div className="text-2xl font-extrabold font-display text-brand-emerald mt-1">
                     {completedCount} Done
                   </div>
+                  <span className="text-[11px] font-mono text-text-muted">
+                    Across {workspaceProjects.length}{" "}
+                    {workspaceProjects.length === 1 ? "project" : "projects"}
+                  </span>
                 </div>
                 <div className="w-10 h-10 rounded-xl bg-brand-emerald/15 border border-brand-emerald/30 text-brand-emerald flex items-center justify-center">
                   <FaCheckCircle className="text-base" />
@@ -461,27 +654,25 @@ const ManageTasks = () => {
               2. FILTER & SEARCH CONTROL BAR
              ========================================== */}
           <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3.5">
-            {/* Search Input */}
             <div className="relative flex-1 flex items-center">
               <FaSearch className="absolute left-3.5 text-text-muted text-xs pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by task ID (#WP-482), title, assignee, or project..."
+                placeholder="Search by WP ID, title, assignee, creator, or project..."
                 className="input-kinetic pl-9 bg-surface-container-lowest h-10"
               />
             </div>
 
-            {/* Filter Pills & Selects */}
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="inline-flex items-center gap-1.5 text-label-md text-text-muted mr-1">
                 <FaFilter className="text-xs text-brand-orange" />
                 <span>Filters:</span>
               </div>
 
-              {/* Project Filter */}
               <select
+                aria-label="Filter by project"
                 value={projectFilter}
                 onChange={(e) => setProjectFilter(e.target.value)}
                 className="h-10 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant/50 text-body-sm text-text-main focus:outline-none focus:border-brand-orange cursor-pointer"
@@ -494,182 +685,202 @@ const ManageTasks = () => {
                 ))}
               </select>
 
-              {/* Status Filter */}
               <select
+                aria-label="Filter by status"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
                 className="h-10 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant/50 text-body-sm text-text-main focus:outline-none focus:border-brand-orange cursor-pointer"
               >
                 <option value="all">All Statuses</option>
-                {statusColumns.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
+                {TASK_STATUS_COLUMNS.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.label}
                   </option>
                 ))}
               </select>
 
-              {/* Priority Filter */}
               <select
+                aria-label="Filter by priority"
                 value={priorityFilter}
                 onChange={(e) => setPriorityFilter(e.target.value)}
                 className="h-10 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant/50 text-body-sm text-text-main focus:outline-none focus:border-brand-orange cursor-pointer"
               >
                 <option value="all">All Priorities</option>
-                <option value="High">High Priority</option>
-                <option value="Medium">Medium Priority</option>
-                <option value="Low">Low Priority</option>
+                {TASK_PRIORITY_OPTIONS.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label} Priority
+                  </option>
+                ))}
               </select>
 
               {(statusFilter !== "all" ||
                 priorityFilter !== "all" ||
                 projectFilter !== "all" ||
                 searchQuery.trim() !== "") && (
-                  <GhostBtn
-                    type="button"
-                    onClick={() => {
-                      setStatusFilter("all");
-                      setPriorityFilter("all");
-                      setProjectFilter("all");
-                      setSearchQuery("");
-                    }}
-                    text="Reset"
-                    className="text-xs px-3 py-2 rounded-lg"
-                  />
-                )}
+                <GhostBtn
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter("all");
+                    setPriorityFilter("all");
+                    setProjectFilter("all");
+                    setSearchQuery("");
+                  }}
+                  text="Reset"
+                  className="text-xs px-3 py-2 rounded-lg"
+                />
+              )}
             </div>
           </section>
 
           {/* ==========================================
               3. MAIN TASKS VIEW (KANBAN OR TABLE)
              ========================================== */}
-          {viewMode === "kanban" ? (
-            <section className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-              {statusColumns.map((columnStatus) => {
-                const columnTasks = filteredTasks.filter(
-                  (t) => t.status === columnStatus
+          {workspaceProjects.length === 0 ? (
+            <section className="bg-panel dark:bg-surface-container rounded-2xl p-12 border border-outline-variant/40 text-center flex flex-col items-center gap-3">
+              <FaFolderOpen className="text-3xl text-text-placeholder" />
+              <h2 className="text-title-md font-bold text-text-main">
+                No projects exist in this workspace yet
+              </h2>
+              <p className="text-body-sm text-text-muted max-w-md">
+                Create a project board first so tasks can be assigned to a
+                project and contributors.
+              </p>
+              <PrimaryBtn
+                type="button"
+                onClick={() =>
+                  navigate(`/work-space/${workspaceId}/projects`)
+                }
+                text="Go to Workspace Projects"
+                className="px-4 py-2.5 rounded-xl text-xs mt-1"
+              />
+            </section>
+          ) : viewMode === "kanban" ? (
+            <section className="flex gap-4 overflow-x-auto pb-2 items-start">
+              {TASK_STATUS_COLUMNS.map((col) => {
+                const colTasks = filteredTasks.filter(
+                  (t) => t.status === col.id
                 );
+                const colStyle = getTaskStatusStyle(col.id);
 
                 return (
                   <div
-                    key={columnStatus}
-                    className="bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4 min-h-[420px]"
+                    key={col.id}
+                    className="min-w-[275px] flex-1 bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col gap-3.5 min-h-[420px]"
                   >
-                    {/* Column Header */}
                     <div className="flex items-center justify-between pb-3 border-b border-outline-variant/30">
                       <div className="flex items-center gap-2">
                         <span
-                          className={`w-2.5 h-2.5 rounded-full ${columnStatus === "Completed"
-                            ? "bg-brand-emerald"
-                            : columnStatus === "In Review"
-                              ? "bg-brand-cyan"
-                              : "bg-brand-orange"
-                            }`}
+                          className={`w-2.5 h-2.5 rounded-full ${colStyle.dotClass}`}
                         />
                         <h2 className="text-title-md font-bold text-text-main">
-                          {columnStatus}
+                          {col.label}
                         </h2>
                       </div>
                       <span className="px-2.5 py-0.5 rounded-full bg-card dark:bg-surface-container-highest text-xs font-mono font-bold text-text-muted">
-                        {columnTasks.length}
+                        {colTasks.length}
                       </span>
                     </div>
 
-                    {/* Cards Stack */}
                     <div className="flex flex-col gap-3.5">
-                      {columnTasks.length > 0 ? (
-                        columnTasks.map((task) => {
-                          const pct = Math.round(
-                            (task.subtasksDone / (task.subtasksTotal || 1)) *
-                            100
-                          );
+                      {colTasks.length > 0 ? (
+                        colTasks.map((task) => {
+                          const priStyle = getTaskPriorityStyle(task.priority);
+                          const isBusy = pendingTaskIds.has(task.id);
+                          const dueLabel = formatDateOnly(task.dueDate);
 
                           return (
                             <div
                               key={task.id}
-                              onClick={() => setSelectedTask(task)}
-                              className="card-kinetic card-kinetic-interactive bg-card/60 dark:bg-surface-container-low flex flex-col gap-3.5 cursor-pointer"
+                              onClick={() => handleOpenTaskModal(task)}
+                              className="card-kinetic card-kinetic-interactive bg-card/60 dark:bg-surface-container-low p-4 flex flex-col gap-3 cursor-pointer"
                             >
-                              {/* Top Row: Priority, ID & PR Pill */}
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-2">
-                                  <span
-                                    className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${getPriorityStyle(
-                                      task.priority
-                                    )}`}
-                                  >
-                                    {task.priority}
-                                  </span>
-                                  <span className="text-xs font-mono font-semibold text-text-muted">
-                                    #{task.id}
-                                  </span>
-                                </div>
-
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface-container-lowest border border-outline-variant/40 text-[11px] font-mono text-brand-cyan">
-                                  <FaCodeBranch className="text-[9px]" />
-                                  {task.prRef}
+                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <span
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${priStyle.badgeClass}`}
+                                >
+                                  {priStyle.isElevated && (
+                                    <FaExclamationTriangle className="text-[9px]" />
+                                  )}
+                                  {priStyle.label}
+                                </span>
+                                <span className="text-xs font-mono font-semibold text-text-muted">
+                                  #{task.shortCode}
                                 </span>
                               </div>
 
-                              {/* Task Title & Description */}
                               <div>
-                                <h3 className="text-title-md font-bold text-text-main leading-snug">
+                                <h3 className="text-body-md font-bold text-text-main leading-snug">
                                   {task.title}
                                 </h3>
-                                <p className="text-body-sm text-text-muted line-clamp-2 mt-1">
-                                  {task.description}
-                                </p>
+                                {task.description && (
+                                  <p className="text-body-sm text-text-muted line-clamp-2 mt-1">
+                                    {task.description}
+                                  </p>
+                                )}
                               </div>
 
-                              {/* Project Tag & Subtask Progress */}
-                              <div className="bg-panel/80 dark:bg-surface-container p-2.5 rounded-lg border border-outline-variant/30 flex flex-col gap-1.5">
-                                <div className="flex items-center justify-between text-xs">
-                                  <span className="inline-flex items-center gap-1.5 text-text-muted font-medium truncate">
-                                    <FaFolderOpen className="text-brand-orange text-[11px] shrink-0" />
-                                    <span className="truncate">
-                                      {task.projectName}
-                                    </span>
+                              <div className="bg-panel/80 dark:bg-surface-container px-2.5 py-2 rounded-lg border border-outline-variant/30 flex items-center justify-between gap-2 text-xs">
+                                <span className="inline-flex items-center gap-1.5 text-text-muted font-medium truncate">
+                                  <FaFolderOpen className="text-brand-orange text-[11px] shrink-0" />
+                                  <span className="font-mono text-brand-cyan shrink-0">
+                                    {task.projectCode}
                                   </span>
-                                  <span className="font-mono font-bold text-text-main">
-                                    {task.subtasksDone}/{task.subtasksTotal}
+                                  <span className="truncate">
+                                    {task.projectName}
                                   </span>
-                                </div>
-                                <div className="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
-                                  <div
-                                    style={{ width: `${pct}%` }}
-                                    className="h-full rounded-full bg-gradient-to-r from-brand-orange to-brand-emerald transition-all duration-300"
-                                  />
+                                </span>
+                                <div className="flex items-center gap-2 font-mono text-[11px] text-text-muted shrink-0">
+                                  <span className="inline-flex items-center gap-1">
+                                    <FaRegCommentDots className="text-[10px]" />
+                                    {task.commentsCount}
+                                  </span>
+                                  <span className="inline-flex items-center gap-1">
+                                    <FaPaperclip className="text-[10px]" />
+                                    {task.attachmentsCount}
+                                  </span>
                                 </div>
                               </div>
 
-                              {/* Card Footer: Assignee, Due Date & Quick Status Cycle */}
                               <div className="pt-2 border-t border-outline-variant/25 flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-2 min-w-0">
-                                  <img
-                                    src={task.avatar}
-                                    alt={task.assignee}
-                                    className="w-6 h-6 rounded-full object-cover ring-1 ring-outline-variant/40 shrink-0"
+                                  <UserAvatar
+                                    src={task.assignedTo?.avatar_url}
+                                    name={
+                                      task.assignedTo?.full_name || "Unassigned"
+                                    }
+                                    sizeClass="w-6 h-6"
                                   />
-                                  <span className="text-body-sm text-text-main font-medium truncate">
-                                    {task.assignee}
+                                  <span className="text-xs text-text-main font-medium truncate">
+                                    {task.assignedTo?.full_name || "Unassigned"}
                                   </span>
                                 </div>
 
-                                <div className="flex items-center gap-2 shrink-0">
-                                  <span className="text-[11px] font-mono text-text-muted flex items-center gap-1">
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <span
+                                    className={`text-[11px] font-mono flex items-center gap-1 ${
+                                      task.isOverdue
+                                        ? "text-error font-semibold"
+                                        : "text-text-muted"
+                                    }`}
+                                  >
                                     <FaCalendarAlt className="text-[10px] text-brand-orange" />
-                                    {task.dueDate}
+                                    {dueLabel || "No due"}
                                   </span>
 
                                   <button
                                     type="button"
+                                    disabled={isBusy}
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      handleCycleStatus(task.id);
+                                      handleStatusChange(
+                                        task,
+                                        getNextCycleStatus(task.status)
+                                      );
                                     }}
                                     title="Advance task status"
-                                    className="px-2 py-1 rounded bg-brand-orange/15 hover:bg-brand-orange text-brand-orange hover:text-white text-[10px] font-mono font-bold transition-colors cursor-pointer"
+                                    className="px-2 py-1 rounded bg-brand-orange/15 hover:bg-brand-orange text-brand-orange hover:text-white text-[10px] font-mono font-bold transition-colors cursor-pointer disabled:opacity-50"
                                   >
-                                    Advance →
+                                    {isBusy ? "..." : "Advance →"}
                                   </button>
                                 </div>
                               </div>
@@ -678,7 +889,7 @@ const ManageTasks = () => {
                         })
                       ) : (
                         <div className="py-12 px-4 text-center rounded-xl border border-dashed border-outline-variant/40 text-text-muted text-body-sm">
-                          No tasks in {columnStatus} matching current filters.
+                          No tasks in {col.label}.
                         </div>
                       )}
                     </div>
@@ -687,119 +898,147 @@ const ManageTasks = () => {
               })}
             </section>
           ) : (
-            /* ==========================================
-               TABLE VIEW
-               ========================================== */
+            /* TABLE VIEW */
             <section className="bg-panel dark:bg-surface-container rounded-2xl border border-outline-variant/40 shadow-level-2 overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-outline-variant/40 bg-surface-container-low text-label-caps text-text-muted">
-                      <th className="py-3.5 px-4">Task ID &amp; Deliverable</th>
-                      <th className="py-3.5 px-4">Project</th>
-                      <th className="py-3.5 px-4">Assignee</th>
-                      <th className="py-3.5 px-4">Priority</th>
-                      <th className="py-3.5 px-4">Status</th>
-                      <th className="py-3.5 px-4">Due / Telemetry</th>
-                      <th className="py-3.5 px-4 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-outline-variant/25 text-body-sm">
-                    {filteredTasks.map((task) => (
-                      <tr
-                        key={task.id}
-                        onClick={() => setSelectedTask(task)}
-                        className="table-row-kinetic cursor-pointer"
-                      >
-                        <td className="py-3.5 px-4">
-                          <div className="flex items-center gap-2.5">
-                            <span className="font-mono font-bold text-brand-orange text-xs">
-                              #{task.id}
-                            </span>
-                            <div>
-                              <p className="font-semibold text-text-main">
-                                {task.title}
-                              </p>
-                              <span className="text-[11px] font-mono text-text-muted">
-                                {task.branch} • {task.prRef}
-                              </span>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              navigate(
-                                `/work-space/${workspaceId}/projects/${task.projectId}`
-                              );
-                            }}
-                            className="text-brand-cyan hover:underline font-medium cursor-pointer"
-                          >
-                            {task.projectName}
-                          </button>
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <div className="flex items-center gap-2">
-                            <img
-                              src={task.avatar}
-                              alt={task.assignee}
-                              className="w-6 h-6 rounded-full object-cover"
-                            />
-                            <span className="text-text-main font-medium">
-                              {task.assignee}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <span
-                            className={`px-2.5 py-0.5 rounded text-xs font-mono font-semibold ${getPriorityStyle(
-                              task.priority
-                            )}`}
-                          >
-                            {task.priority}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <span
-                            className={`px-2.5 py-1 rounded-full text-xs font-mono font-semibold ${getStatusBadge(
-                              task.status
-                            )}`}
-                          >
-                            {task.status}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4 font-mono text-xs text-text-muted">
-                          {task.dueDate}
-                        </td>
-                        <td className="py-3.5 px-4 text-right">
-                          <div
-                            className="inline-flex items-center gap-2"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => handleCycleStatus(task.id)}
-                              className="px-2.5 py-1 rounded bg-card hover:bg-brand-orange hover:text-white text-text-main text-xs font-mono transition-colors cursor-pointer"
-                            >
-                              Cycle Status
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteTask(task.id)}
-                              aria-label="Delete task"
-                              className="p-1.5 rounded text-text-muted hover:text-error hover:bg-error/10 transition-colors cursor-pointer"
-                            >
-                              <FaTrashAlt className="text-xs" />
-                            </button>
-                          </div>
-                        </td>
+              {filteredTasks.length === 0 ? (
+                <div className="p-10 text-center text-body-md text-text-muted">
+                  No tasks match your current filters.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-outline-variant/40 bg-surface-container-low text-label-caps text-text-muted">
+                        <th className="py-3.5 px-4">Task &amp; Creator</th>
+                        <th className="py-3.5 px-4">Project</th>
+                        <th className="py-3.5 px-4">Assignee</th>
+                        <th className="py-3.5 px-4">Priority</th>
+                        <th className="py-3.5 px-4">Status</th>
+                        <th className="py-3.5 px-4">Due Date</th>
+                        <th className="py-3.5 px-4 text-right">Actions</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-outline-variant/25 text-body-sm">
+                      {filteredTasks.map((task) => {
+                        const priStyle = getTaskPriorityStyle(task.priority);
+                        const isBusy = pendingTaskIds.has(task.id);
+                        const dueLabel = formatDateOnly(task.dueDate);
+
+                        return (
+                          <tr
+                            key={task.id}
+                            onClick={() => handleOpenTaskModal(task)}
+                            className="table-row-kinetic cursor-pointer"
+                          >
+                            <td className="py-3.5 px-4">
+                              <div className="flex items-start gap-2.5">
+                                <span className="font-mono font-bold text-brand-orange text-xs mt-0.5 shrink-0">
+                                  #{task.shortCode}
+                                </span>
+                                <div>
+                                  <p className="font-semibold text-text-main">
+                                    {task.title}
+                                  </p>
+                                  <span className="text-[11px] font-mono text-text-muted">
+                                    Assigned by{" "}
+                                    {task.assignedBy?.full_name || "Manager"} •{" "}
+                                    {task.commentsCount} comments •{" "}
+                                    {task.attachmentsCount} files
+                                  </span>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  navigate(
+                                    `/work-space/${workspaceId}/projects/${task.projectId}`
+                                  );
+                                }}
+                                className="text-brand-cyan hover:underline font-medium cursor-pointer text-left"
+                              >
+                                <span className="font-mono text-xs">
+                                  {task.projectCode}
+                                </span>{" "}
+                                • {task.projectName}
+                              </button>
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <ActorIdentity
+                                actor={task.assignedTo}
+                                emptyLabel="Unassigned"
+                              />
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <span
+                                className={`px-2.5 py-0.5 rounded text-xs font-mono font-semibold ${priStyle.badgeClass}`}
+                              >
+                                {priStyle.label}
+                              </span>
+                            </td>
+                            <td
+                              className="py-3.5 px-4"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <select
+                                aria-label={`Status for ${task.title}`}
+                                value={task.status}
+                                disabled={isBusy}
+                                onChange={(e) =>
+                                  handleStatusChange(task, e.target.value)
+                                }
+                                className="h-8 px-2.5 rounded-lg bg-surface-container-lowest border border-outline-variant/50 text-xs font-mono text-text-main focus:outline-none focus:border-brand-orange cursor-pointer disabled:opacity-60"
+                              >
+                                {TASK_STATUS_COLUMNS.map((st) => (
+                                  <option key={st.id} value={st.id}>
+                                    {st.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="py-3.5 px-4 font-mono text-xs">
+                              <span
+                                className={
+                                  task.isOverdue
+                                    ? "text-error font-semibold"
+                                    : "text-text-muted"
+                                }
+                              >
+                                {dueLabel || "No due date"}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4 text-right">
+                              <div
+                                className="inline-flex items-center gap-2"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenTaskModal(task)}
+                                  className="px-2.5 py-1 rounded bg-card hover:bg-card-hover text-text-main text-xs font-mono transition-colors cursor-pointer"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setTaskToDelete(task)}
+                                  aria-label={`Delete ${task.title}`}
+                                  title="Delete task"
+                                  className="p-1.5 rounded text-text-muted hover:text-error hover:bg-error/10 transition-colors cursor-pointer"
+                                >
+                                  <FaTrashAlt className="text-xs" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </section>
           )}
         </main>
@@ -810,29 +1049,35 @@ const ManageTasks = () => {
         {isCreateModalOpen && (
           <div
             onClick={(e) => {
-              if (e.target === e.currentTarget) setIsCreateModalOpen(false);
+              if (
+                e.target === e.currentTarget &&
+                !createTaskMutation.isPending
+              ) {
+                setIsCreateModalOpen(false);
+              }
             }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
           >
-            <div className="relative w-full max-w-[40vw] bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl overflow-hidden">
+            <div className="relative w-full max-w-xl bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl overflow-hidden">
               <div className="px-6 pt-6 pb-4 flex items-center justify-between border-b border-outline-variant/30">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center">
                     <FaPlus className="text-base" />
                   </div>
                   <div>
-                    <h3 className="text-headline-sm text-on-surface font-bold">
-                      Provision Sprint Task
+                    <h3 className="text-headline-sm text-text-main font-bold">
+                      Create &amp; Assign Task
                     </h3>
-                    <p className="text-body-sm text-on-surface-variant">
-                      Assign deliverable and bind Git telemetry branch.
+                    <p className="text-body-sm text-text-muted">
+                      Dispatch a deliverable to a workspace project squad.
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
+                  disabled={createTaskMutation.isPending}
                   onClick={() => setIsCreateModalOpen(false)}
-                  className="text-on-surface-variant hover:text-on-surface p-1.5 rounded-lg cursor-pointer"
+                  className="text-text-muted hover:text-text-main p-1.5 rounded-lg cursor-pointer"
                 >
                   <FaTimes />
                 </button>
@@ -843,66 +1088,76 @@ const ManageTasks = () => {
                 className="p-6 flex flex-col gap-4"
               >
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-label-md text-on-surface">
+                  <label className="text-label-md text-text-main">
                     Task Title <span className="text-brand-orange">*</span>
                   </label>
                   <input
                     type="text"
                     name="title"
                     required
+                    maxLength={200}
+                    disabled={createTaskMutation.isPending}
                     value={values.title}
                     onChange={handleChange}
-                    placeholder="e.g. Implement OAuth2 token rotation middleware"
+                    placeholder="e.g. Implement webhook signature validation"
                     className="input-kinetic bg-surface-container-lowest"
                   />
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-label-md text-on-surface">
-                    Technical Specification
+                  <label className="text-label-md text-text-main">
+                    Description
                   </label>
                   <textarea
                     rows={2}
                     name="description"
+                    disabled={createTaskMutation.isPending}
                     value={values.description}
                     onChange={handleChange}
-                    placeholder="Acceptance criteria, PR notes, or telemetry links..."
-                    className="w-full p-3 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-on-surface text-body-md focus:outline-none focus:border-brand-orange resize-none"
+                    placeholder="Acceptance criteria, technical scope, or links..."
+                    className="w-full p-3 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-text-main text-body-md focus:outline-none focus:border-brand-orange resize-none"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-label-md text-on-surface">
+                    <label className="text-label-md text-text-main">
                       Target Project
                     </label>
                     <select
                       name="projectId"
+                      disabled={createTaskMutation.isPending}
                       value={values.projectId}
-                      onChange={handleChange}
+                      onChange={handleCreateProjectChange}
                       className="input-kinetic bg-surface-container-lowest"
                     >
                       {workspaceProjects.map((proj) => (
                         <option key={proj.id} value={proj.id}>
-                          {proj.name}
+                          {proj.code} • {proj.name}
                         </option>
                       ))}
                     </select>
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-label-md text-on-surface">
-                      Assign Engineer
+                    <label className="text-label-md text-text-main">
+                      Assign Contributor
                     </label>
                     <select
-                      name="assigneeName"
-                      value={values.assigneeName}
+                      name="assigneeId"
+                      disabled={createTaskMutation.isPending}
+                      value={values.assigneeId}
                       onChange={handleChange}
                       className="input-kinetic bg-surface-container-lowest"
                     >
-                      {workspaceMembers.map((member) => (
-                        <option key={member.id} value={member.name}>
-                          {member.name} ({member.role})
+                      <option value="">Unassigned</option>
+                      {createModalMembers.map((member) => (
+                        <option
+                          key={member.membershipId}
+                          value={member.membershipId}
+                        >
+                          {member.fullName} (
+                          {member.jobTitle || member.workspaceRole})
                         </option>
                       ))}
                     </select>
@@ -911,46 +1166,51 @@ const ManageTasks = () => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-label-md text-on-surface">
+                    <label className="text-label-md text-text-main">
                       Priority
                     </label>
                     <select
                       name="priority"
+                      disabled={createTaskMutation.isPending}
                       value={values.priority}
                       onChange={handleChange}
                       className="input-kinetic bg-surface-container-lowest"
                     >
-                      <option value="High">High</option>
-                      <option value="Medium">Medium</option>
-                      <option value="Low">Low</option>
-                    </select>
-                  </div>
-
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-label-md text-on-surface">
-                      Initial Status
-                    </label>
-                    <select
-                      name="status"
-                      value={values.status}
-                      onChange={handleChange}
-                      className="input-kinetic bg-surface-container-lowest"
-                    >
-                      {statusColumns.map((st) => (
-                        <option key={st} value={st}>
-                          {st}
+                      {TASK_PRIORITY_OPTIONS.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.label}
                         </option>
                       ))}
                     </select>
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-label-md text-on-surface">
-                      Target Due
+                    <label className="text-label-md text-text-main">
+                      Initial Status
+                    </label>
+                    <select
+                      name="status"
+                      disabled={createTaskMutation.isPending}
+                      value={values.status}
+                      onChange={handleChange}
+                      className="input-kinetic bg-surface-container-lowest"
+                    >
+                      {TASK_STATUS_COLUMNS.map((st) => (
+                        <option key={st.id} value={st.id}>
+                          {st.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-label-md text-text-main">
+                      Due Date &amp; Time
                     </label>
                     <input
-                      type="text"
+                      type="datetime-local"
                       name="dueDate"
+                      disabled={createTaskMutation.isPending}
                       value={values.dueDate}
                       onChange={handleChange}
                       className="input-kinetic bg-surface-container-lowest"
@@ -961,16 +1221,28 @@ const ManageTasks = () => {
                 <div className="pt-4 mt-2 border-t border-outline-variant/30 flex items-center justify-end gap-2.5">
                   <SecondaryBtn
                     type="button"
+                    disabled={createTaskMutation.isPending}
                     onClick={() => setIsCreateModalOpen(false)}
                     text="Cancel"
                     className="px-4 py-2.5 rounded-lg"
                   />
                   <PrimaryBtn
                     type="submit"
-                    text="Deploy Task Node"
-                    icon={<FaCheck className="text-xs" />}
+                    disabled={createTaskMutation.isPending}
+                    text={
+                      createTaskMutation.isPending
+                        ? "Creating..."
+                        : "Create Task"
+                    }
+                    icon={
+                      createTaskMutation.isPending ? (
+                        <FaSpinner className="text-xs animate-spin" />
+                      ) : (
+                        <FaCheck className="text-xs" />
+                      )
+                    }
                     position="left"
-                    className="px-5 py-2.5 rounded-lg"
+                    className="px-5 py-2.5 rounded-lg disabled:opacity-60"
                   />
                 </div>
               </form>
@@ -979,107 +1251,298 @@ const ManageTasks = () => {
         )}
 
         {/* ==========================================
-            5. TASK TELEMETRY DRAWER / INSPECTOR MODAL
+            5. TASK INSPECTOR, EDIT & COLLABORATION MODAL
            ========================================== */}
         {selectedTask && (
           <div
             onClick={(e) => {
-              if (e.target === e.currentTarget) setSelectedTask(null);
+              if (e.target === e.currentTarget) setSelectedTaskId(null);
             }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
           >
-            <div className="relative w-full max-w-[40vw] bg-surface-container border border-outline-variant/40 rounded-2xl p-6 shadow-2xl flex flex-col gap-4">
-              <div className="flex items-start justify-between gap-3">
+            <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl">
+              <div className="px-6 pt-5 pb-4 flex items-start justify-between gap-3 border-b border-outline-variant/30 sticky top-0 bg-panel dark:bg-surface-container z-10">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="px-2.5 py-0.5 rounded bg-brand-orange/15 text-brand-orange font-mono text-xs font-bold">
-                    #{selectedTask.id}
+                    #{selectedTask.shortCode}
                   </span>
                   <span
-                    className={`px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold ${getStatusBadge(
-                      selectedTask.status
-                    )}`}
+                    className={`px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold ${
+                      getTaskStatusStyle(selectedTask.status).badgeClass
+                    }`}
                   >
-                    {selectedTask.status}
+                    {selectedTask.statusDisplay}
                   </span>
-                  <span
-                    className={`px-2 py-0.5 rounded text-xs font-mono font-semibold ${getPriorityStyle(
-                      selectedTask.priority
-                    )}`}
-                  >
-                    {selectedTask.priority} Priority
+                  <span className="px-2.5 py-0.5 rounded bg-surface-container-lowest border border-outline-variant/40 text-xs font-mono text-brand-cyan">
+                    {selectedTask.projectCode} • {selectedTask.projectName}
                   </span>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => setSelectedTask(null)}
-                  className="text-on-surface-variant hover:text-on-surface p-1 rounded-lg cursor-pointer"
+                  aria-label="Close task inspector"
+                  onClick={() => setSelectedTaskId(null)}
+                  className="text-text-muted hover:text-text-main p-1.5 rounded-lg cursor-pointer"
                 >
                   <FaTimes />
                 </button>
               </div>
 
-              <div>
-                <h2 className="text-headline-sm text-on-surface font-bold">
-                  {selectedTask.title}
-                </h2>
-                <p className="text-body-md text-on-surface-variant mt-1.5">
-                  {selectedTask.description}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 bg-surface-container-lowest p-4 rounded-xl border border-outline-variant/30 text-body-sm">
-                <div>
-                  <span className="text-label-caps text-text-muted block">
-                    ASSIGNED ENGINEER
-                  </span>
-                  <div className="flex items-center gap-2 mt-1">
-                    <img
-                      src={selectedTask.avatar}
-                      alt={selectedTask.assignee}
-                      className="w-6 h-6 rounded-full object-cover"
-                    />
-                    <span className="font-semibold text-on-surface">
-                      {selectedTask.assignee}
+              <div className="p-6 flex flex-col gap-6">
+                {/* Audit Meta Strip */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-surface-container-lowest p-4 rounded-xl border border-outline-variant/30">
+                  <div>
+                    <span className="text-[10px] font-mono uppercase text-text-muted block mb-1.5">
+                      Created / Assigned By
                     </span>
+                    <ActorIdentity
+                      actor={selectedTask.assignedBy}
+                      emptyLabel="System"
+                    />
+                  </div>
+                  <div className="text-xs font-mono text-text-muted flex flex-col justify-center gap-1">
+                    <span>
+                      Created:{" "}
+                      <strong className="text-text-main">
+                        {formatDateTime(selectedTask.createdAt) || "—"}
+                      </strong>
+                    </span>
+                    <span>
+                      Updated:{" "}
+                      <strong className="text-text-main">
+                        {formatDateTime(selectedTask.updatedAt) || "—"}
+                      </strong>
+                    </span>
+                    {selectedTask.completedAt && (
+                      <span className="text-brand-emerald font-semibold">
+                        Completed: {formatDateTime(selectedTask.completedAt)}
+                      </span>
+                    )}
                   </div>
                 </div>
 
+                {/* Manager Edit Form */}
+                <form
+                  onSubmit={handleSaveTaskEdits}
+                  className="flex flex-col gap-4 pb-5 border-b border-outline-variant/30"
+                >
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-label-md text-text-main">
+                      Title <span className="text-brand-orange">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      name="editTitle"
+                      required
+                      maxLength={200}
+                      value={values.editTitle}
+                      onChange={handleChange}
+                      className="input-kinetic bg-surface-container-lowest"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-label-md text-text-main">
+                      Description
+                    </label>
+                    <textarea
+                      rows={2}
+                      name="editDescription"
+                      value={values.editDescription}
+                      onChange={handleChange}
+                      className="w-full p-3 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-text-main text-body-md focus:outline-none focus:border-brand-orange resize-none"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-label-md text-text-main">
+                        Assignee
+                      </label>
+                      <select
+                        name="editAssigneeId"
+                        value={values.editAssigneeId}
+                        onChange={handleChange}
+                        className="input-kinetic bg-surface-container-lowest"
+                      >
+                        <option value="">Unassigned</option>
+                        {editModalMembers.map((m) => (
+                          <option key={m.membershipId} value={m.membershipId}>
+                            {m.fullName} ({m.jobTitle || m.workspaceRole})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-label-md text-text-main">
+                        Due Date &amp; Time
+                      </label>
+                      <input
+                        type="datetime-local"
+                        name="editDueDate"
+                        value={values.editDueDate}
+                        onChange={handleChange}
+                        className="input-kinetic bg-surface-container-lowest"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-label-md text-text-main">
+                        Status
+                      </label>
+                      <select
+                        name="editStatus"
+                        value={values.editStatus}
+                        onChange={handleChange}
+                        className="input-kinetic bg-surface-container-lowest"
+                      >
+                        {TASK_STATUS_COLUMNS.map((st) => (
+                          <option key={st.id} value={st.id}>
+                            {st.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-label-md text-text-main">
+                        Priority
+                      </label>
+                      <select
+                        name="editPriority"
+                        value={values.editPriority}
+                        onChange={handleChange}
+                        className="input-kinetic bg-surface-container-lowest"
+                      >
+                        {TASK_PRIORITY_OPTIONS.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                    <div className="flex items-center gap-2">
+                      <SecondaryBtn
+                        type="button"
+                        onClick={() => {
+                          setSelectedTaskId(null);
+                          navigate(
+                            `/work-space/${workspaceId}/projects/${selectedTask.projectId}`
+                          );
+                        }}
+                        text="Open Project"
+                        icon={
+                          <FaFolderOpen className="text-xs text-brand-orange" />
+                        }
+                        position="left"
+                        className="px-3.5 py-2 rounded-lg text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setTaskToDelete(selectedTask)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-error bg-error/10 hover:bg-error/20 text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        <FaTrashAlt className="text-[11px]" />
+                        <span>Delete Task</span>
+                      </button>
+                    </div>
+
+                    <PrimaryBtn
+                      type="submit"
+                      disabled={pendingTaskIds.has(selectedTask.id)}
+                      text={
+                        pendingTaskIds.has(selectedTask.id)
+                          ? "Saving..."
+                          : "Save Changes"
+                      }
+                      icon={<FaCheck className="text-xs" />}
+                      position="left"
+                      className="px-4 py-2 rounded-lg text-xs disabled:opacity-60"
+                    />
+                  </div>
+                </form>
+
+                {/* Live Comments & Attachments */}
+                <TaskDiscussionAndFiles
+                  workspaceId={workspaceId}
+                  projectId={selectedTask.projectId}
+                  taskId={selectedTask.id}
+                  isManager={true}
+                  currentUserId={userData?.id}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==========================================
+            6. CONFIRM DELETE TASK MODAL
+           ========================================== */}
+        {taskToDelete && (
+          <div
+            onClick={(e) => {
+              if (
+                e.target === e.currentTarget &&
+                !deleteTaskMutation.isPending
+              ) {
+                setTaskToDelete(null);
+              }
+            }}
+            className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+          >
+            <div className="w-full max-w-md bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl p-6 flex flex-col gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-error/15 border border-error/30 text-error flex items-center justify-center shrink-0">
+                  <FaExclamationTriangle className="text-base" />
+                </div>
                 <div>
-                  <span className="text-label-caps text-text-muted block">
-                    GIT TELEMETRY
-                  </span>
-                  <span className="font-mono text-brand-cyan text-xs mt-1 block">
-                    {selectedTask.branch} ({selectedTask.prRef})
-                  </span>
+                  <h3 className="text-headline-sm font-bold text-text-main">
+                    Delete Task #{taskToDelete.shortCode}
+                  </h3>
+                  <p className="text-body-sm text-text-muted mt-1">
+                    Permanently delete{" "}
+                    <strong className="text-text-main">
+                      {taskToDelete.title}
+                    </strong>{" "}
+                    and its comments and attachments?
+                  </p>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-3 border-t border-outline-variant/30">
-                <SecondaryBtn
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant/30">
+                <GhostBtn
                   type="button"
-                  onClick={() =>
-                    navigate(
-                      `/work-space/${workspaceId}/projects/${selectedTask.projectId}`
-                    )
-                  }
-                  text={`Open ${selectedTask.projectName}`}
-                  icon={<FaFolderOpen className="text-xs text-brand-orange" />}
-                  position="left"
-                  className="px-4 py-2 rounded-lg text-xs"
+                  disabled={deleteTaskMutation.isPending}
+                  onClick={() => setTaskToDelete(null)}
+                  text="Cancel"
+                  className="px-4 py-2 rounded-lg"
                 />
-
-                <div className="flex items-center gap-2">
-                  <PrimaryBtn
-                    type="button"
-                    onClick={() => {
-                      handleCycleStatus(selectedTask.id);
-                      setSelectedTask(null);
-                    }}
-                    text="Advance Status"
-                    className="px-4 py-2 rounded-lg text-xs"
-                  />
-                </div>
+                <button
+                  type="button"
+                  disabled={deleteTaskMutation.isPending}
+                  onClick={() =>
+                    deleteTaskMutation.mutate({
+                      projectId: taskToDelete.projectId,
+                      taskId: taskToDelete.id,
+                    })
+                  }
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-error hover:brightness-110 text-white text-label-md font-semibold transition-all cursor-pointer disabled:opacity-60"
+                >
+                  {deleteTaskMutation.isPending && (
+                    <FaSpinner className="text-xs animate-spin" />
+                  )}
+                  <span>
+                    {deleteTaskMutation.isPending
+                      ? "Deleting..."
+                      : "Delete Task"}
+                  </span>
+                </button>
               </div>
             </div>
           </div>

@@ -39,7 +39,7 @@ const SideBar = () => {
 
   const logout = async () => {
     try {
-      const { data } = await AxiosInstance.post("/api/auth/logout/")
+      const { data } = await AxiosInstance.post("/auth/logout/")
       setUserData(null)
       toast.info(data?.message)
     } catch (error) {

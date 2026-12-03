@@ -1,80 +1,152 @@
-import React from "react";
-import { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "react-toastify";
 import { FaBuilding, FaLink, FaSpinner, FaTimes } from "react-icons/fa";
+import AxiosInstance from "../configs/AxiosInstance";
 import { PrimaryBtn, SecondaryBtn } from "../configs/UseBtn";
+import {
+    extractApiError,
+    syncWorkspaceCaches,
+} from "../configs/workspaceHelpers";
+import { useMutateApi } from "../coustom-hooks/UseCallApi";
 import useForm from "../coustom-hooks/UseForm";
 
 const paletteColors = [
-    { id: "orange", hex: "#ff6a00", bgClass: "bg-primary-container" },
-    { id: "cyan", hex: "#00a6e0", bgClass: "bg-secondary-container" },
-    { id: "emerald", hex: "#00ae78", bgClass: "bg-tertiary-container" },
-    { id: "error", hex: "#93000a", bgClass: "bg-error-container" },
+    { id: "orange", label: "Orange", hex: "#ff6a00" },
+    { id: "cyan", label: "Cyan", hex: "#00a6e0" },
+    { id: "emerald", label: "Emerald", hex: "#00ae78" },
+    { id: "crimson", label: "Crimson", hex: "#93000a" },
 ];
 
-const teamSizes = ["Just me", "2 - 10", "11 - 50", "50+"];
+const teamSizes = [
+    { label: "Just me", value: "solo" },
+    { label: "2 - 10", value: "small" },
+    { label: "11 - 50", value: "medium" },
+    { label: "50+", value: "large" },
+];
+
+const getInitials = (name) => {
+    const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+        return (parts[0][0] + parts[1][0]).toUpperCase();
+    }
+    if (parts.length === 1 && parts[0].length > 0) {
+        return parts[0].substring(0, 2).toUpperCase();
+    }
+    return "WP";
+};
 
 const CreateWorkSpace = ({ setActiveModal }) => {
+    const navigate = useNavigate();
+    const queryClient = useQueryClient();
+    const redirectTimerRef = useRef(null);
 
     // Create Workspace Form State
     const [selectedColor, setSelectedColor] = useState("#ff6a00");
     const [createStatus, setCreateStatus] = useState("idle"); // "idle" | "loading" | "ready"
-    const [selectedTeamSize, setSelectedTeamSize] = useState("Just me");
+    const [selectedTeamSize, setSelectedTeamSize] = useState("solo");
+    const [errorMessage, setErrorMessage] = useState("");
 
     const { values, handleChange } = useForm({
         workspaceName: "",
-        workspaceDesc: ""
-    })
+        workspaceDesc: "",
+    });
 
-    // Derived Slug & Avatar Initials
+    useEffect(() => {
+        return () => {
+            if (redirectTimerRef.current) {
+                clearTimeout(redirectTimerRef.current);
+            }
+        };
+    }, []);
+
+    const createWorkspaceMutation = useMutateApi(
+        (payload) => AxiosInstance.post("/workspaces/", payload),
+        {
+            onSuccess: async (response) => {
+                const createdWorkspace = response?.data;
+                await syncWorkspaceCaches(
+                    queryClient,
+                    createdWorkspace,
+                    createdWorkspace?.role || "manager"
+                );
+                setCreateStatus("ready");
+                toast.success(
+                    `Workspace "${createdWorkspace?.name || values.workspaceName.trim()}" created!`
+                );
+
+                redirectTimerRef.current = setTimeout(() => {
+                    setActiveModal(null);
+                    if (createdWorkspace?.id) {
+                        navigate(`/work-space/${createdWorkspace.id}`);
+                    } else {
+                        navigate("/work-space");
+                    }
+                }, 350);
+            },
+            onError: (error) => {
+                const message = extractApiError(
+                    error,
+                    "Unable to create workspace. Please try again."
+                );
+                setErrorMessage(message);
+                setCreateStatus("idle");
+                toast.error(message);
+            },
+        }
+    );
+
+    // Derived Slug Preview
     const trimmedName = values.workspaceName.trim().toLowerCase();
     const slugPreview = trimmedName
-        ? trimmedName.replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "")
+        ? trimmedName.replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") ||
+        "workspace"
         : "new-workspace";
+
+    const isBusy = createStatus !== "idle";
+
+    const handleClose = () => {
+        if (isBusy) return;
+        setActiveModal(null);
+    };
 
     const handleCreateSubmit = (e) => {
         e.preventDefault();
-        if (createStatus !== "idle") return;
+        if (isBusy) return;
 
+        const cleanName = values.workspaceName.trim();
+        if (!cleanName) {
+            setErrorMessage("Workspace name cannot be empty.");
+            return;
+        }
+
+        setErrorMessage("");
         setCreateStatus("loading");
-        setTimeout(() => {
-            setCreateStatus("ready");
-            setTimeout(() => {
-                setActiveModal(null);
-                setCreateStatus("idle");
-            }, 600);
-        }, 1200);
-    };
 
-    const getInitials = (name) => {
-        const parts = name.trim().split(" ").filter(Boolean);
-        if (parts.length >= 2) {
-            return (parts[0][0] + parts[1][0]).toUpperCase();
-        }
-        if (parts.length === 1 && parts[0].length > 0) {
-            return parts[0].substring(0, 2).toUpperCase();
-        }
-        return "WP";
+        createWorkspaceMutation.mutate({
+            name: cleanName,
+            description: values.workspaceDesc.trim(),
+            avatar_color: selectedColor,
+            estimated_team_size: selectedTeamSize,
+        });
     };
 
     return (
         <div
             onClick={(e) => {
-                if (e.target === e.currentTarget) setActiveModal(null);
+                if (e.target === e.currentTarget) handleClose();
             }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-8 bg-background/80 backdrop-blur-md 
-                transition-opacity duration-200"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-8 bg-background/80 backdrop-blur-md transition-opacity duration-200"
         >
-            <div className="relative w-full max-w-[36rem] bg-surface-container border border-outline-variant/40 rounded-xl 
-                shadow-2xl overflow-hidden flex flex-col">
+            <div className="relative w-full max-w-[36rem] bg-surface-container border border-outline-variant/40 rounded-xl shadow-2xl overflow-hidden flex flex-col">
                 {/* Glow Corner */}
-                <div className="absolute -top-16 -right-16 w-48 h-48 bg-primary-container/20 rounded-full blur-2xl 
-                    pointer-events-none" />
+                <div className="absolute -top-16 -right-16 w-48 h-48 bg-primary-container/20 rounded-full blur-2xl pointer-events-none" />
 
                 {/* Modal Header */}
                 <div className="px-6 pt-6 pb-4 flex items-start justify-between">
                     <div className="flex items-center gap-4">
-                        <div className="w-10 h-10 rounded-lg bg-linear-to-b from-[#FF7A00] to-[#FF5500] flex items-center 
-                            justify-center text-on-primary-container shadow-md">
+                        <div className="w-10 h-10 rounded-lg bg-linear-to-b from-[#FF7A00] to-[#FF5500] flex items-center justify-center text-white shadow-md">
                             <FaBuilding className="text-lg" />
                         </div>
                         <div>
@@ -89,8 +161,9 @@ const CreateWorkSpace = ({ setActiveModal }) => {
                     <button
                         aria-label="Close dialog"
                         type="button"
-                        onClick={() => setActiveModal(null)}
-                        className="text-on-surface-variant hover:text-on-surface p-1 rounded-md transition-colors cursor-pointer"
+                        disabled={isBusy}
+                        onClick={handleClose}
+                        className="text-on-surface-variant hover:text-on-surface p-1 rounded-md transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         <FaTimes className="text-lg" />
                     </button>
@@ -101,6 +174,12 @@ const CreateWorkSpace = ({ setActiveModal }) => {
                     onSubmit={handleCreateSubmit}
                     className="px-6 py-4 flex flex-col gap-4"
                 >
+                    {errorMessage && (
+                        <div className="px-3.5 py-2.5 rounded-lg bg-error-container/20 border border-error/40 text-error text-body-sm">
+                            {errorMessage}
+                        </div>
+                    )}
+
                     {/* Name & Live Slug Preview */}
                     <div className="flex flex-col gap-1.5">
                         <label
@@ -118,20 +197,27 @@ const CreateWorkSpace = ({ setActiveModal }) => {
                             id="input-workspace-name"
                             type="text"
                             required
+                            maxLength={120}
+                            disabled={isBusy}
                             name="workspaceName"
                             value={values.workspaceName}
-                            onChange={handleChange}
+                            onChange={(e) => {
+                                if (errorMessage) setErrorMessage("");
+                                handleChange(e);
+                            }}
                             placeholder="e.g. Acme Engineering or Core Infrastructure"
-                            className="w-full px-4 py-2.5 rounded-lg bg-surface-container-lowest text-on-surface text-body-md
-                                 border border-outline-variant/40 placeholder:text-on-surface-variant/40 focus:outline-none
-                                     focus:ring-2 focus:ring-primary-container shadow-inner"
+                            className="w-full px-4 py-2.5 rounded-lg bg-surface-container-lowest text-on-surface text-body-md border border-outline-variant/40 placeholder:text-on-surface-variant/40 focus:outline-none focus:ring-2 focus:ring-primary-container shadow-inner disabled:opacity-70"
                         />
-                        <div className="flex items-center gap-1.5 px-2.5 py-1 bg-surface-container-highest/60 rounded text-xs 
-                            font-mono text-on-surface-variant">
-                            <FaLink className="text-xs text-primary" />
-                            <span>workpilot.com/</span>
-                            <span className="text-primary font-semibold">
-                                {slugPreview}
+                        <div className="flex items-center justify-between gap-2 px-2.5 py-1 bg-surface-container-highest/60 rounded text-xs font-mono text-on-surface-variant">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                                <FaLink className="text-xs text-primary shrink-0" />
+                                <span className="shrink-0">workpilot.com/</span>
+                                <span className="text-primary font-semibold truncate">
+                                    {slugPreview}
+                                </span>
+                            </div>
+                            <span className="text-[10px] text-on-surface-variant/70 shrink-0">
+                                + unique suffix
                             </span>
                         </div>
                     </div>
@@ -150,13 +236,12 @@ const CreateWorkSpace = ({ setActiveModal }) => {
                         <textarea
                             id="input-workspace-desc"
                             rows={2}
+                            disabled={isBusy}
                             name="workspaceDesc"
                             value={values.workspaceDesc}
                             onChange={handleChange}
                             placeholder="Briefly describe the purpose of this workspace..."
-                            className="w-full px-4 py-2 rounded-lg bg-surface-container-lowest text-on-surface text-body-md 
-                                border border-outline-variant/40 placeholder:text-on-surface-variant/40 focus:outline-none
-                                     focus:ring-2 focus:ring-primary-container resize-none shadow-inner"
+                            className="w-full px-4 py-2 rounded-lg bg-surface-container-lowest text-on-surface text-body-md border border-outline-variant/40 placeholder:text-on-surface-variant/40 focus:outline-none focus:ring-2 focus:ring-primary-container resize-none shadow-inner disabled:opacity-70"
                         />
                     </div>
 
@@ -168,8 +253,7 @@ const CreateWorkSpace = ({ setActiveModal }) => {
                         <div className="flex items-center gap-3">
                             <div
                                 style={{ backgroundColor: selectedColor }}
-                                className="w-10 h-10 rounded-lg flex items-center justify-center font-bold text-white 
-                                    text-headline-sm transition-colors"
+                                className="w-10 h-10 rounded-lg flex items-center justify-center font-bold text-white text-headline-sm transition-colors"
                             >
                                 {getInitials(values.workspaceName)}
                             </div>
@@ -178,12 +262,11 @@ const CreateWorkSpace = ({ setActiveModal }) => {
                                     <button
                                         key={item.id}
                                         type="button"
+                                        disabled={isBusy}
+                                        aria-label={`Select ${item.label} accent color`}
                                         onClick={() => setSelectedColor(item.hex)}
-                                        className={`w-6 h-6 rounded-full ${item.bgClass} ring-offset-2 
-                                            ring-offset-surface-container focus:outline-none cursor-pointer transition-all
-                                                 ${selectedColor === item.hex
-                                                ? "ring-2 ring-primary"
-                                                : ""
+                                        style={{ backgroundColor: item.hex }}
+                                        className={`w-6 h-6 rounded-full ring-offset-2 ring-offset-surface-container focus:outline-none cursor-pointer transition-all disabled:cursor-not-allowed ${selectedColor === item.hex ? "ring-2 ring-primary" : ""
                                             }`}
                                     />
                                 ))}
@@ -199,16 +282,16 @@ const CreateWorkSpace = ({ setActiveModal }) => {
                         <div className="grid grid-cols-4 gap-1.5">
                             {teamSizes.map((size) => (
                                 <button
-                                    key={size}
+                                    key={size.value}
                                     type="button"
-                                    onClick={() => setSelectedTeamSize(size)}
-                                    className={`py-2 rounded-lg text-label-md text-center transition-colors cursor-pointer 
-                                        ${selectedTeamSize === size
-                                            ? "bg-surface-container-high text-on-surface font-semibold"
+                                    disabled={isBusy}
+                                    onClick={() => setSelectedTeamSize(size.value)}
+                                    className={`py-2 rounded-lg text-label-md text-center transition-colors cursor-pointer disabled:cursor-not-allowed ${selectedTeamSize === size.value
+                                            ? "bg-surface-container-high text-on-surface font-semibold border border-outline-variant/40"
                                             : "bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container-high"
                                         }`}
                                 >
-                                    {size}
+                                    {size.label}
                                 </button>
                             ))}
                         </div>
@@ -216,25 +299,30 @@ const CreateWorkSpace = ({ setActiveModal }) => {
 
                     {/* Modal Footer Actions */}
                     <div className="pt-4 mt-2 flex items-center justify-end gap-2 border-t border-outline-variant/20">
-
                         <SecondaryBtn
                             type="button"
-                            onClick={() => setActiveModal(null)}
+                            disabled={isBusy}
+                            onClick={handleClose}
                             text="Cancel"
-                            className="px-4 py-2.5 rounded-lg"
+                            className="px-4 py-2.5 rounded-lg disabled:opacity-60 disabled:cursor-not-allowed"
                         />
                         <PrimaryBtn
                             type="submit"
-                            disabled={createStatus !== "idle"}
+                            disabled={isBusy}
                             className="px-6 py-3 rounded-lg gap-2 shadow-md disabled:cursor-not-allowed disabled:opacity-70"
-                            icon={createStatus === "loading" && <FaSpinner className="text-base animate-spin" />}
+                            icon={
+                                createStatus === "loading" ? (
+                                    <FaSpinner className="text-base animate-spin" />
+                                ) : null
+                            }
                             text={
-                                createStatus === "loading" ? "Provisioning..." : createStatus === "ready"
-                                    ? "Workspace Ready!"
-                                    : "Create Workspace"
+                                createStatus === "loading"
+                                    ? "Provisioning..."
+                                    : createStatus === "ready"
+                                        ? "Workspace Ready!"
+                                        : "Create Workspace"
                             }
                         />
-
                     </div>
                 </form>
             </div>

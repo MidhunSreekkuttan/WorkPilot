@@ -1,136 +1,316 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { useNavigate } from "react-router-dom";
 import {
   FaArrowRight,
-  FaBullhorn,
   FaCheck,
   FaClock,
-  FaCode,
   FaCopy,
+  FaExclamationTriangle,
   FaFolderOpen,
   FaLayerGroup,
   FaListUl,
-  FaPalette,
   FaPlus,
   FaRegStar,
   FaSearch,
-  FaServer,
   FaShieldAlt,
+  FaSpinner,
   FaStar,
   FaStepBackward,
   FaTasks,
   FaThLarge,
+  FaTrashAlt,
   FaUsers,
 } from "react-icons/fa";
 import CreateWorkSpace from "../../../components/CreateWorkSpace";
 import JoinWorkSpace from "../../../components/JoinWorkSpace";
-import { PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
+import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
+import {
+  extractApiError,
+  removeWorkspaceFromCaches,
+} from "../../../configs/workspaceHelpers";
+import { useQueryClient } from "@tanstack/react-query";
+import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
+import AxiosInstance from "../../../configs/AxiosInstance";
+import { toast } from "react-toastify";
+import LoadingScreen from "../../../components/LoadingScreen";
 
-const initialJoinedWorkspaces = [
-  {
-    id: "dev-squad",
-    code: "WP-DEV01",
-    name: "Dev Squad",
-    subtitle: "Software Development & Core Architecture",
-    role: "manager",
-    pinned: true,
-    icon: FaCode,
-    iconBg: "bg-brand-orange/15 text-brand-orange border border-brand-orange/30",
-    barColor: "from-brand-orange to-amber-400",
-    progress: 72,
-    projectsCount: 4,
-    activeTasksCount: 18,
-    onlineCount: 5,
-    lastActive: "2m ago",
-    extraMembers: "+3",
-    members: [
-      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=80",
-    ],
-  },
-  {
-    id: "marketing-hub",
-    code: "WP-MKT04",
-    name: "Marketing Hub",
-    subtitle: "Product Launches, Growth & Content Strategy",
-    role: "member",
-    pinned: true,
-    icon: FaBullhorn,
-    iconBg: "bg-brand-emerald/15 text-brand-emerald border border-brand-emerald/30",
-    barColor: "from-brand-emerald to-teal-400",
-    progress: 48,
-    projectsCount: 3,
-    activeTasksCount: 11,
-    onlineCount: 3,
-    lastActive: "18m ago",
-    extraMembers: "+2",
-    members: [
-      "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80",
-    ],
-  },
-  {
-    id: "creative-studio",
-    code: "WP-UXD09",
-    name: "Creative Studio",
-    subtitle: "Kinetic Design System & Brand Tokens",
-    role: "manager",
-    pinned: false,
-    icon: FaPalette,
-    iconBg: "bg-brand-cyan/15 text-brand-cyan border border-brand-cyan/30",
-    barColor: "from-brand-cyan to-sky-400",
-    progress: 85,
-    projectsCount: 5,
-    activeTasksCount: 9,
-    onlineCount: 4,
-    lastActive: "1h ago",
-    extraMembers: "+1",
-    members: [
-      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=100&auto=format&fit=crop&q=80",
-    ],
-  },
-  {
-    id: "cloud-infra-ops",
-    code: "WP-OPS88",
-    name: "Nexus Cloud Ops",
-    subtitle: "Kubernetes Clusters, CI/CD & SRE Telemetry",
-    role: "member",
-    pinned: false,
-    icon: FaServer,
-    iconBg: "bg-primary/15 text-primary border border-primary/30",
-    barColor: "from-indigo-500 to-purple-500",
-    progress: 64,
-    projectsCount: 6,
-    activeTasksCount: 22,
-    onlineCount: 6,
-    lastActive: "3h ago",
-    extraMembers: "+5",
-    members: [
-      "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&auto=format&fit=crop&q=80",
-    ],
-  },
-];
+const formatRelativeTime = (dateValue) => {
+  if (!dateValue) return "No activity yet"
+
+  const timestamp = new Date(dateValue).getTime()
+  if (Number.isNaN(timestamp)) return "No activity yet";
+
+  const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
+
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes}m ago`;
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+
+  const days = Math.floor(hours / 24);
+
+  return `${days}d ago`
+}
+
+const getInitials = (name) => {
+  if (!name) return "?";
+  const parts = String(name).trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  return (parts[0] || "?").slice(0, 2).toUpperCase();
+};
+
+const WORKSPACE_ACCENT_BARS = {
+  "#ff6a00": "from-brand-orange to-amber-400",
+  "#00a6e0": "from-brand-cyan to-sky-400",
+  "#00ae78": "from-brand-emerald to-teal-400",
+  "#93000a": "from-rose-500 to-brand-orange",
+};
+
+const getWorkspaceAccent = (avatarColor) => {
+  const normalizedColor = /^#[0-9a-f]{6}$/i.test(String(avatarColor || "").trim())
+    ? String(avatarColor).trim().toLowerCase()
+    : "#ff6a00";
+
+  return {
+    avatarColor: normalizedColor,
+    iconStyle: {
+      backgroundColor: `${normalizedColor}22`,
+      color: normalizedColor,
+      borderColor: `${normalizedColor}4d`,
+    },
+    barColor:
+      WORKSPACE_ACCENT_BARS[normalizedColor] || "from-brand-orange to-amber-400",
+  };
+};
+
+const WorkspaceMemberAvatar = ({ src, name }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  if (src && !imgFailed) {
+    return (
+      <img
+        src={src}
+        alt={name || "Team member"}
+        title={name || "Team member"}
+        onError={() => setImgFailed(true)}
+        className="w-7 h-7 rounded-full object-cover ring-2 ring-panel dark:ring-surface-container"
+      />
+    );
+  }
+
+  return (
+    <div
+      title={name || "Team member"}
+      className="w-7 h-7 rounded-full ring-2 ring-panel dark:ring-surface-container bg-brand-orange/15 text-brand-orange border border-brand-orange/30 text-[10px] font-mono font-bold flex items-center justify-center"
+    >
+      {getInitials(name)}
+    </div>
+  );
+};
+
+const WorkspaceQuickActions = ({
+  workspace,
+  isManager,
+  isPinPending,
+  onTogglePin,
+  onDelete,
+}) => (
+  <div className="flex items-center gap-1 shrink-0">
+    <button
+      type="button"
+      onClick={(e) => onTogglePin(e, workspace)}
+      disabled={isPinPending}
+      aria-label={workspace.pinned ? "Unpin workspace" : "Pin workspace"}
+      aria-pressed={workspace.pinned}
+      title={workspace.pinned ? "Unpin workspace" : "Pin workspace"}
+      className="p-2 rounded-lg text-text-muted hover:text-amber-400 hover:bg-card transition-colors cursor-pointer shrink-0"
+    >
+      {workspace.pinned ? (
+        <FaStar className="text-amber-400 text-sm" />
+      ) : (
+        <FaRegStar className="text-sm" />
+      )}
+    </button>
+    {isManager && (
+      <button
+        type="button"
+        onClick={(e) => onDelete(e, workspace)}
+        aria-label={`Delete ${workspace.name}`}
+        title="Delete workspace"
+        className="p-2 rounded-lg text-text-muted hover:text-error hover:bg-error/10 transition-colors cursor-pointer shrink-0"
+      >
+        <FaTrashAlt className="text-xs" />
+      </button>
+    )}
+  </div>
+);
 
 const WorkspaceOverview = () => {
   const navigate = useNavigate();
 
-  const [workspaces, setWorkspaces] = useState(initialJoinedWorkspaces);
   const [activeModal, setActiveModal] = useState(null); // null | "create" | "join"
+  const [workspaceToDelete, setWorkspaceToDelete] = useState(null);
+
+  const queryClient = useQueryClient()
+
+  // Track pending requests separately for each workspace.
+  const [pendingPinIds, setPendingPinIds] = useState(() => new Set());
+
+  const deleteWorkspaceMutation = useMutateApi(
+    (workspace) => AxiosInstance.delete(`/workspaces/${workspace.id}/`),
+    {
+      onSuccess: async (_response, workspace) => {
+        await removeWorkspaceFromCaches(queryClient, workspace.id);
+        setWorkspaceToDelete(null);
+        toast.success(`Workspace "${workspace.name}" deleted.`);
+      },
+      onError: (error) => {
+        toast.error(
+          extractApiError(error, "Unable to delete workspace. Please try again.")
+        );
+      },
+    }
+  );
+
+  const pinWorkspaceMutation = useMutateApi(
+    ({ workspaceId, isPinned }) => AxiosInstance.patch(`/workspaces/${workspaceId}/pin/`,
+      { is_pinned: isPinned }
+    ),
+    {
+      // Optimistically update the UI before the server responds.
+      onMutate: async ({ workspaceId, isPinned }) => {
+        const queryKey = ["workspace-dashboard"]
+
+        await queryClient.cancelQueries({ queryKey })
+
+        const previousDashboard = queryClient.getQueryData(queryKey)
+
+        const previousPinned = previousDashboard?.data?.find(workspace => String(workspace.id) === String(workspaceId))?.is_pinned
+
+        queryClient.setQueryData(queryKey, (oldResponse) => {
+          if (!oldResponse || !Array.isArray(oldResponse.data)) return oldResponse
+
+          return {
+            ...oldResponse,
+            data: oldResponse.data.map(workspace => String(workspace.id) === String(workspaceId) ?
+              { ...workspace, is_pinned: isPinned } : workspace
+            )
+          }
+        })
+
+        return { workspaceId, previousPinned }
+      },
+
+      // Restore the previous state if the request fails.
+      onError: (error, _, context) => {
+        if (context?.previousPinned !== undefined) {
+          queryClient.setQueryData(
+            ["workspace-dashboard"],
+            (oldResponse) => {
+              if (!oldResponse || !Array.isArray(oldResponse.data)) return oldResponse
+
+              return {
+                ...oldResponse,
+                data: oldResponse.data.map((workspace) =>
+                  String(workspace.id) === String(context.workspaceId)
+                    ? {
+                        ...workspace,
+                        is_pinned: context.previousPinned,
+                      }
+                    : workspace
+                ),
+              }
+            }
+          )
+        }
+
+        toast.error(error?.response?.data?.detail || "Unable to update workspace pin.")
+      },
+
+      // Confirm the final state with the backend.
+      onSettled: (_data, _error, variables) => {
+        // Release only this workspace's pending state.
+        setPendingPinIds((previous) => {
+          const update = new Set(previous)
+          update.delete(String(variables.workspaceId))
+          return update
+        })
+
+        queryClient.invalidateQueries({ queryKey: ["workspace-dashboard"] })
+      }
+    }
+  )
+
+  const { data: dashboardResponse, isLoading, isError, refetch } = useFetchApi(
+    ["workspace-dashboard"],
+    "/workspaces/dashboard/",
+    {
+      staleTime: 30 * 1000,
+    }
+  )
+
+  const apiWorkspaces = Array.isArray(dashboardResponse?.data) ? dashboardResponse?.data : []
+
+  // Adapt API snake_case fields to the properties used by the workspace cards.
+  const workspaces = apiWorkspaces.map((workspace) => {
+    const workspaceId = String(workspace.id)
+    const { avatarColor, iconStyle, barColor } = getWorkspaceAccent(workspace.avatar_color)
+
+    return {
+      id: workspaceId,
+      code: workspace.code || "",
+      name: workspace.name || "Untitled Workspace",
+      subtitle: workspace.subtitle || "Workspace Collaboration Hub",
+      role: workspace.role || "member",
+
+      pinned: Boolean(workspace.is_pinned),
+
+      icon: FaLayerGroup,
+      avatarColor,
+      iconStyle,
+      barColor,
+
+      progress: Math.max(0, Math.min(100, Number(workspace.progress) || 0)),
+
+      projectsCount: Number(workspace.projects_count) || 0,
+      activeTasksCount: Number(workspace.active_tasks_count) || 0,
+      onlineCount: Number(workspace.online_count) || 0,
+
+      lastActive: formatRelativeTime(workspace.last_active),
+
+      extraMembers: Math.max(0, Number(workspace.extra_members) || 0),
+
+      members: Array.isArray(workspace.members)
+        ? workspace.members.map((member, index) => ({
+            id: member?.id || `${workspaceId}-member-${index}`,
+            fullName: member?.full_name || "Member",
+            avatarUrl: member?.avatar_url || "",
+          }))
+        : [],
+    }
+  })
+
   const [roleFilter, setRoleFilter] = useState("all"); // "all" | "manager" | "member" | "pinned"
   const [viewMode, setViewMode] = useState("grid"); // "grid" | "list"
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedCode, setCopiedCode] = useState(null);
+  const copyTimerRef = useRef(null);
 
   useEffect(() => {
-    if (activeModal) {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Handle modal and Escape key.
+  useEffect(() => {
+    if (activeModal || workspaceToDelete) {
       document.body.style.overflow = "hidden";
     } else {
       document.body.style.overflow = "";
@@ -139,6 +319,9 @@ const WorkspaceOverview = () => {
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
         setActiveModal(null);
+        if (!deleteWorkspaceMutation.isPending) {
+          setWorkspaceToDelete(null);
+        }
       }
     };
 
@@ -147,26 +330,51 @@ const WorkspaceOverview = () => {
       document.body.style.overflow = "";
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [activeModal]);
+  }, [activeModal, workspaceToDelete, deleteWorkspaceMutation.isPending]);
 
-  const handleTogglePin = (e, id) => {
+  const handleOpenDeleteModal = (e, workspace) => {
     e.stopPropagation();
-    setWorkspaces((prev) =>
-      prev.map((ws) => (ws.id === id ? { ...ws, pinned: !ws.pinned } : ws))
-    );
+    if (deleteWorkspaceMutation.isPending) return;
+    setWorkspaceToDelete(workspace);
   };
 
+  const handleTogglePin = (e, workspace) => {
+    e.stopPropagation();
+
+    const workspaceId = String(workspace.id);
+
+    // Prevent duplicate requests for the same workspace only.
+    if (pendingPinIds.has(workspaceId)) return
+
+    setPendingPinIds((previous) => {
+      const update = new Set(previous)
+      update.add(workspaceId)
+      return update
+    })
+
+    pinWorkspaceMutation.mutate({
+      workspaceId,
+      isPinned: !workspace.pinned
+    })
+  };
+
+  // Copy workspace slug.
   const handleCopyCode = async (e, code) => {
     e.stopPropagation();
+    if (!code) return;
     try {
       await navigator.clipboard.writeText(code);
       setCopiedCode(code);
-      setTimeout(() => setCopiedCode(null), 1600);
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = setTimeout(() => setCopiedCode(null), 1600);
     } catch {
-      // Fallback if clipboard permission is denied
+      toast.error("Unable to copy workspace key.");
     }
   };
 
+  // Search and filter workspaces.
   const filteredWorkspaces = workspaces
     .filter((ws) => {
       if (roleFilter === "manager" && ws.role !== "manager") return false;
@@ -183,6 +391,7 @@ const WorkspaceOverview = () => {
     })
     .sort((a, b) => Number(b.pinned) - Number(a.pinned));
 
+  // Dashboard summary statistics.
   const managedCount = workspaces.filter((w) => w.role === "manager").length;
   const memberCount = workspaces.filter((w) => w.role === "member").length;
   const pinnedCount = workspaces.filter((w) => w.pinned).length;
@@ -195,6 +404,27 @@ const WorkspaceOverview = () => {
     { id: "member", label: "Member", count: memberCount },
     { id: "pinned", label: "Pinned", count: pinnedCount },
   ];
+
+  // Loading state.
+  if (isLoading) return <LoadingScreen message="Loading your workspaces..." />
+
+  // API error state.
+  if (isError || !dashboardResponse) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <p className="text-body-md text-text-muted">
+          We could not load your workspaces. Please try again.
+        </p>
+
+        <PrimaryBtn
+          type="button"
+          onClick={() => refetch()}
+          text="Try Again"
+          className="px-5 py-2.5 rounded-xl"
+        />
+      </div>
+    )
+  }
 
   return (
     <>
@@ -318,7 +548,7 @@ const WorkspaceOverview = () => {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Filter by name or WP key..."
+                  placeholder="Filter by name or workspace key..."
                   className="input-kinetic pl-9 h-9 text-body-sm bg-surface-container-lowest"
                 />
               </div>
@@ -400,7 +630,8 @@ const WorkspaceOverview = () => {
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-start gap-3.5 min-w-0">
                           <div
-                            className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${ws.iconBg}`}
+                            style={ws.iconStyle}
+                            className="w-12 h-12 rounded-xl border flex items-center justify-center shrink-0"
                           >
                             <Icon className="text-xl" />
                           </div>
@@ -426,18 +657,13 @@ const WorkspaceOverview = () => {
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={(e) => handleTogglePin(e, ws.id)}
-                          aria-label="Pin workspace"
-                          className="p-2 rounded-lg text-text-muted hover:text-amber-400 hover:bg-card transition-colors cursor-pointer shrink-0"
-                        >
-                          {ws.pinned ? (
-                            <FaStar className="text-amber-400 text-sm" />
-                          ) : (
-                            <FaRegStar className="text-sm" />
-                          )}
-                        </button>
+                        <WorkspaceQuickActions
+                          workspace={ws}
+                          isManager={isManager}
+                          isPinPending={pendingPinIds.has(ws.id)}
+                          onTogglePin={handleTogglePin}
+                          onDelete={handleOpenDeleteModal}
+                        />
                       </div>
 
                       {/* Workspace Invite Key & Quick Stats */}
@@ -461,19 +687,20 @@ const WorkspaceOverview = () => {
                         <button
                           type="button"
                           onClick={(e) => handleCopyCode(e, ws.code)}
-                          title="Copy invite key"
-                          className="p-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/30 hover:border-brand-orange/50 flex flex-col text-left transition-colors cursor-pointer"
+                          disabled={!ws.code}
+                          title="Copy workspace key"
+                          className="p-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/30 hover:border-brand-orange/50 flex flex-col text-left transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-default"
                         >
-                          <span className="text-[10px] font-mono text-text-muted uppercase flex items-center justify-between">
-                            <span>Invite Key</span>
+                          <span className="text-[10px] font-mono text-text-muted uppercase flex items-center justify-between w-full">
+                            <span>Workspace Key</span>
                             {copiedCode === ws.code ? (
                               <FaCheck className="text-brand-emerald text-[9px]" />
                             ) : (
                               <FaCopy className="text-[9px]" />
                             )}
                           </span>
-                          <span className="text-xs font-bold text-brand-cyan font-mono mt-1 truncate">
-                            {ws.code}
+                          <span className="text-xs font-bold text-brand-cyan font-mono mt-1 truncate w-full">
+                            {ws.code || "—"}
                           </span>
                         </button>
                       </div>
@@ -499,23 +726,29 @@ const WorkspaceOverview = () => {
 
                     {/* Card Footer: Members + Quick Route Links */}
                     <div className="pt-3.5 border-t border-outline-variant/30 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
                         <div className="flex items-center -space-x-2">
-                          {ws.members.map((avatarUrl, idx) => (
-                            <img
-                              key={idx}
-                              src={avatarUrl}
-                              alt="Team member"
-                              className="w-7 h-7 rounded-full object-cover ring-2 ring-panel dark:ring-surface-container"
+                          {ws.members.map((member) => (
+                            <WorkspaceMemberAvatar
+                              key={member.id}
+                              src={member.avatarUrl}
+                              name={member.fullName}
                             />
                           ))}
-                          <div className="w-7 h-7 rounded-full ring-2 ring-panel dark:ring-surface-container bg-card dark:bg-surface-container-highest text-text-muted text-[10px] font-bold flex items-center justify-center">
-                            {ws.extraMembers}
-                          </div>
+                          {ws.extraMembers > 0 && (
+                            <div className="w-7 h-7 rounded-full ring-2 ring-panel dark:ring-surface-container bg-card dark:bg-surface-container-highest text-text-muted text-[10px] font-bold flex items-center justify-center">
+                              +{ws.extraMembers}
+                            </div>
+                          )}
                         </div>
-                        <span className="text-[11px] font-mono text-text-muted hidden sm:inline-flex items-center gap-1">
-                          <FaClock className="text-[10px]" />
-                          {ws.lastActive}
+                        <span className="text-[11px] font-mono text-text-muted hidden sm:inline-flex items-center gap-1 truncate">
+                          <FaClock className="text-[10px] shrink-0" />
+                          <span>{ws.lastActive}</span>
+                          {ws.onlineCount > 0 && (
+                            <span className="text-brand-emerald">
+                              • {ws.onlineCount} online
+                            </span>
+                          )}
                         </span>
                       </div>
 
@@ -592,7 +825,8 @@ const WorkspaceOverview = () => {
                     >
                       <div className="flex items-center gap-4 min-w-0">
                         <div
-                          className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${ws.iconBg}`}
+                          style={ws.iconStyle}
+                          className="w-11 h-11 rounded-xl border flex items-center justify-center shrink-0"
                         >
                           <Icon className="text-lg" />
                         </div>
@@ -643,6 +877,13 @@ const WorkspaceOverview = () => {
                         </div>
 
                         <div className="flex items-center gap-2">
+                          <WorkspaceQuickActions
+                            workspace={ws}
+                            isManager={isManager}
+                            isPinPending={pendingPinIds.has(ws.id)}
+                            onTogglePin={handleTogglePin}
+                            onDelete={handleOpenDeleteModal}
+                          />
                           <SecondaryBtn
                             type="button"
                             onClick={(e) => {
@@ -679,6 +920,75 @@ const WorkspaceOverview = () => {
         )}
         {activeModal === "join" && (
           <JoinWorkSpace setActiveModal={setActiveModal} />
+        )}
+
+        {/* CONFIRM DELETE WORKSPACE MODAL */}
+        {workspaceToDelete && (
+          <div
+            onClick={(e) => {
+              if (
+                e.target === e.currentTarget &&
+                !deleteWorkspaceMutation.isPending
+              ) {
+                setWorkspaceToDelete(null);
+              }
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+          >
+            <div className="w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl p-6 flex flex-col gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-error/15 border border-error/30 text-error flex items-center justify-center shrink-0">
+                  <FaExclamationTriangle className="text-base" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-headline-sm font-bold text-text-main">
+                    Delete Workspace
+                  </h3>
+                  <p className="text-body-sm text-text-muted mt-1">
+                    Permanently delete{" "}
+                    <strong className="text-text-main">
+                      {workspaceToDelete.name}
+                    </strong>{" "}
+                    {workspaceToDelete.code ? (
+                      <span className="font-mono text-xs text-brand-cyan">
+                        ({workspaceToDelete.code})
+                      </span>
+                    ) : null}
+                    ? This will permanently remove all {workspaceToDelete.projectsCount}{" "}
+                    {workspaceToDelete.projectsCount === 1 ? "project" : "projects"},
+                    tasks, files, memberships, and activity logs inside it.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant/30">
+                <GhostBtn
+                  type="button"
+                  disabled={deleteWorkspaceMutation.isPending}
+                  onClick={() => setWorkspaceToDelete(null)}
+                  text="Cancel"
+                  className="px-4 py-2 rounded-lg disabled:opacity-60 disabled:cursor-not-allowed"
+                />
+                <button
+                  type="button"
+                  disabled={deleteWorkspaceMutation.isPending}
+                  onClick={() =>
+                    deleteWorkspaceMutation.mutate(workspaceToDelete)
+                  }
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-error hover:brightness-110 text-white text-label-md font-semibold transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {deleteWorkspaceMutation.isPending && (
+                    <FaSpinner className="text-xs animate-spin" />
+                  )}
+                  <span>
+                    {deleteWorkspaceMutation.isPending
+                      ? "Deleting..."
+                      : "Delete Workspace"}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </>

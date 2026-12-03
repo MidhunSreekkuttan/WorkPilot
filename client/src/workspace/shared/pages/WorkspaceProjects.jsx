@@ -5,215 +5,395 @@ import {
   useOutletContext,
   useParams,
 } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "react-toastify";
 import {
   FaArrowRight,
   FaCalendarAlt,
+  FaCheck,
   FaCheckCircle,
   FaClock,
-  FaCode,
-  FaCodeBranch,
   FaFolderOpen,
   FaLayerGroup,
   FaListUl,
   FaPlus,
   FaSearch,
+  FaSpinner,
   FaTasks,
   FaThLarge,
   FaTimes,
   FaUsers,
 } from "react-icons/fa";
+import LoadingScreen from "../../../components/LoadingScreen";
+import AxiosInstance from "../../../configs/AxiosInstance";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
+import { useGlobalUserContext } from "../../../context/GlobalUserContext";
+import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
 import useForm from "../../../coustom-hooks/UseForm";
 
-const initialProjectsData = [
-  {
-    id: "fintech-mobile",
-    code: "PRJ-01",
-    name: "Fintech Mobile Banking",
-    description:
-      "Biometric authentication, real-time ledger virtualized lists, and instant peer-to-peer transfers.",
-    category: "Mobile Core",
-    status: "On Track",
-    statusClass: "badge-completed",
-    progress: 82,
-    barColor: "from-brand-orange to-amber-400",
-    tasksDone: 45,
-    tasksTotal: 55,
-    myTasksCount: 2,
-    dueDate: "Dec 12",
-    branch: "feat/biometric-auth",
-    lead: "Sarah Kim",
-    members: [
-      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=80",
-    ],
-  },
-  {
-    id: "api-gateway-v4",
-    code: "PRJ-02",
-    name: "Core API v4 Gateway",
-    description:
-      "High-throughput webhook retry queues, rate-limiting middleware, and zero-downtime edge routing.",
-    category: "Infrastructure",
-    status: "In Progress",
-    statusClass: "badge-in-progress",
-    progress: 64,
-    barColor: "from-brand-cyan to-sky-400",
-    tasksDone: 18,
-    tasksTotal: 28,
-    myTasksCount: 1,
-    dueDate: "Dec 19",
-    branch: "fix/webhook-retry-queue",
-    lead: "David Lee",
-    members: [
-      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=100&auto=format&fit=crop&q=80",
-    ],
-  },
-  {
-    id: "kinetic-design-system",
-    code: "PRJ-03",
-    name: "Kinetic Horizon UI Kit",
-    description:
-      "Unified light/dark elevation tokens, accessible kanban primitives, and micro-interaction specs.",
-    category: "Design System",
-    status: "In Review",
-    statusClass: "badge-review",
-    progress: 91,
-    barColor: "from-brand-emerald to-teal-400",
-    tasksDone: 31,
-    tasksTotal: 34,
-    myTasksCount: 1,
-    dueDate: "Dec 08",
-    branch: "release/tokens-v4.2",
-    lead: "Alex Chen",
-    members: [
-      "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80",
-    ],
-  },
-  {
-    id: "saml-sso-engine",
-    code: "PRJ-04",
-    name: "Multi-Tenant SAML SSO",
-    description:
-      "Enterprise Okta/Azure AD handshakes, SCIM 2.0 automated user provisioning, and RBAC audit logs.",
-    category: "Security",
-    status: "In Progress",
-    statusClass: "badge-in-progress",
-    progress: 45,
-    barColor: "from-brand-orange to-amber-400",
-    tasksDone: 9,
-    tasksTotal: 20,
-    myTasksCount: 1,
-    dueDate: "Jan 05",
-    branch: "feat/scim-provisioning",
-    lead: "Marcus Chen",
-    members: [
-      "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=100&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=100&auto=format&fit=crop&q=80",
-    ],
-  },
-];
+const DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+});
+
+const formatShortDate = (dateValue) => {
+  if (!dateValue) return null;
+  const dateOnlyMatch =
+    typeof dateValue === "string" && /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateValue);
+  const parsed = dateOnlyMatch
+    ? new Date(
+      Number(dateOnlyMatch[1]),
+      Number(dateOnlyMatch[2]) - 1,
+      Number(dateOnlyMatch[3])
+    )
+    : new Date(dateValue);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return DATE_FORMATTER.format(parsed);
+};
+
+const getInitials = (name) => {
+  if (!name) return "?";
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  return parts[0].slice(0, 2).toUpperCase();
+};
+
+const getProjectVisualStyle = (status) => {
+  switch (status) {
+    case "completed":
+      return {
+        statusClass: "badge-completed",
+        barColor: "from-brand-emerald to-teal-400",
+      };
+    case "active":
+      return {
+        statusClass: "badge-in-progress",
+        barColor: "from-brand-orange to-amber-400",
+      };
+    case "on_hold":
+      return {
+        statusClass: "badge-review",
+        barColor: "from-brand-cyan to-sky-400",
+      };
+    default:
+      return {
+        statusClass:
+          "bg-card dark:bg-surface-container-highest text-text-muted border border-outline-variant/40",
+        barColor: "from-text-muted/60 to-text-muted/40",
+      };
+  }
+};
+
+const extractApiError = (error, fallback) => {
+  const data = error?.response?.data;
+  if (!data) return fallback;
+  if (typeof data.detail === "string") return data.detail;
+  if (typeof data.message === "string") return data.message;
+  const firstKey = Object.keys(data)[0];
+  if (firstKey) {
+    const val = data[firstKey];
+    if (Array.isArray(val) && val[0]) return String(val[0]);
+    if (typeof val === "string") return val;
+  }
+  return fallback;
+};
+
+const ProjectMemberAvatar = ({
+  src,
+  name,
+  sizeClass = "w-7 h-7",
+  ringClass = "ring-2 ring-panel dark:ring-surface-container",
+}) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  if (src && !imgFailed) {
+    return (
+      <img
+        src={src}
+        alt={name || "Squad member"}
+        title={name}
+        onError={() => setImgFailed(true)}
+        className={`${sizeClass} rounded-full object-cover ${ringClass} shrink-0`}
+      />
+    );
+  }
+
+  return (
+    <div
+      title={name}
+      className={`${sizeClass} rounded-full bg-brand-orange/15 text-brand-orange border border-brand-orange/30 text-[10px] font-mono font-bold flex items-center justify-center ${ringClass} shrink-0`}
+    >
+      {getInitials(name)}
+    </div>
+  );
+};
 
 const WorkspaceProjects = () => {
-  const { workspaceId = "12345" } = useParams();
+  const { workspaceId } = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { userData } = useGlobalUserContext();
   const outletContext = useOutletContext() || {};
   const rawRole = outletContext.role || "member";
   const normalizedRole = Array.isArray(rawRole) ? rawRole[0] : rawRole;
   const isManager = normalizedRole === "manager";
+  const workspaceName =
+    outletContext.workspace?.name || `Workspace #${workspaceId}`;
 
-  const [projects, setProjects] = useState(initialProjectsData);
   const [statusFilter, setStatusFilter] = useState("all");
   const [viewMode, setViewMode] = useState("grid"); // "grid" | "list"
   const [searchQuery, setSearchQuery] = useState("");
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [selectedMemberIds, setSelectedMemberIds] = useState([]);
 
   const { values, handleChange } = useForm({
     projectName: "",
-    projectCategory: "Infrastructure",
-    projectBranch: "feat/new-module",
-    projectLead: "Sarah Kim",
-    projectDue: "Jan 18",
+    projectStatus: "active",
+    projectStartDate: "",
+    projectDueDate: "",
     projectDesc: "",
   });
 
+  const {
+    data: projectsResponse,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useFetchApi(
+    ["workspace-projects", workspaceId],
+    `/workspaces/${workspaceId}/projects/`,
+    {
+      enabled: Boolean(workspaceId),
+      staleTime: 30 * 1000,
+    }
+  );
+
+  const { data: membersResponse } = useFetchApi(
+    ["workspace-members", workspaceId],
+    `/workspaces/${workspaceId}/members/`,
+    {
+      enabled: Boolean(workspaceId) && isManager,
+      staleTime: 60 * 1000,
+    }
+  );
+
   useEffect(() => {
+    if (isCreateModalOpen) {
+      document.body.style.overflow = "hidden";
+    } else {
+      document.body.style.overflow = "";
+    }
+
     const handleEsc = (e) => {
       if (e.key === "Escape") setIsCreateModalOpen(false);
     };
     window.addEventListener("keydown", handleEsc);
-    return () => window.removeEventListener("keydown", handleEsc);
-  }, []);
+    return () => {
+      document.body.style.overflow = "";
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, [isCreateModalOpen]);
+
+  const createProjectMutation = useMutateApi(
+    (payload) =>
+      AxiosInstance.post(`/workspaces/${workspaceId}/projects/`, payload),
+    {
+      onSuccess: () => {
+        toast.success("Project created successfully.");
+        handleChange({ target: { name: "projectName", value: "", type: "text" } });
+        handleChange({ target: { name: "projectDesc", value: "", type: "text" } });
+        handleChange({
+          target: { name: "projectStartDate", value: "", type: "text" },
+        });
+        handleChange({
+          target: { name: "projectDueDate", value: "", type: "text" },
+        });
+        handleChange({
+          target: { name: "projectStatus", value: "active", type: "text" },
+        });
+        setSelectedMemberIds([]);
+        setIsCreateModalOpen(false);
+
+        queryClient.invalidateQueries({
+          queryKey: ["workspace-projects", workspaceId],
+        });
+        queryClient.invalidateQueries({
+          queryKey: ["workspace-overview", workspaceId],
+        });
+        queryClient.invalidateQueries({
+          queryKey: ["workspace-dashboard"],
+        });
+      },
+      onError: (err) => {
+        toast.error(extractApiError(err, "Unable to create project."));
+      },
+    }
+  );
+
+  const handleToggleContributor = (membershipId) => {
+    setSelectedMemberIds((prev) =>
+      prev.includes(membershipId)
+        ? prev.filter((id) => id !== membershipId)
+        : [...prev, membershipId]
+    );
+  };
 
   const handleCreateProject = (e) => {
     e.preventDefault();
-    if (!isManager) return;
+    if (!isManager || createProjectMutation.isPending) return;
 
     const trimmedName = values.projectName.trim();
     if (!trimmedName) return;
 
-    const slug = trimmedName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/(^-|-$)/g, "");
+    if (
+      values.projectStartDate &&
+      values.projectDueDate &&
+      values.projectDueDate < values.projectStartDate
+    ) {
+      toast.error("Target release date cannot be earlier than start date.");
+      return;
+    }
 
-    const newProject = {
-      id: `${slug}-${Date.now().toString().slice(-3)}`,
-      code: `PRJ-0${projects.length + 1}`,
+    createProjectMutation.mutate({
       name: trimmedName,
-      description:
-        values.projectDesc.trim() ||
-        " newly provisioned sprint repository and milestone board.",
-      category: values.projectCategory,
-      status: "In Progress",
-      statusClass: "badge-in-progress",
-      progress: 0,
-      barColor: "from-brand-orange to-amber-400",
-      tasksDone: 0,
-      tasksTotal: 1,
-      myTasksCount: 0,
-      dueDate: values.projectDue || "TBD",
-      branch: values.projectBranch || "main",
-      lead: values.projectLead,
-      members: [
-        "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&auto=format&fit=crop&q=80",
-        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80",
-      ],
-    };
-
-    setProjects((prev) => [newProject, ...prev]);
-    handleChange({ target: { name: "projectName", value: "", type: "text" } });
-    handleChange({ target: { name: "projectDesc", value: "", type: "text" } });
-    setIsCreateModalOpen(false);
+      description: values.projectDesc.trim(),
+      status: values.projectStatus,
+      start_date: values.projectStartDate || null,
+      due_date: values.projectDueDate || null,
+      member_ids: selectedMemberIds,
+    });
   };
 
+  if (isLoading) {
+    return <LoadingScreen message="Loading workspace projects..." />;
+  }
+
+  if (isError || !projectsResponse?.data) {
+    return (
+      <div className="min-h-[calc(100vh-7.5rem)] flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <p className="text-body-md text-text-muted max-w-md">
+          {extractApiError(
+            error,
+            "We could not load workspace projects. Please try again."
+          )}
+        </p>
+        <div className="flex items-center gap-3">
+          <SecondaryBtn
+            type="button"
+            onClick={() => navigate(`/work-space/${workspaceId}`)}
+            text="Back to Overview"
+            className="px-4 py-2.5 rounded-xl"
+          />
+          <PrimaryBtn
+            type="button"
+            onClick={() => refetch()}
+            text="Try Again"
+            className="px-5 py-2.5 rounded-xl"
+          />
+        </div>
+      </div>
+    );
+  }
+
+  const apiProjects = Array.isArray(projectsResponse.data)
+    ? projectsResponse.data
+    : [];
+  const projects = apiProjects.map((p) => {
+    const visual = getProjectVisualStyle(p.status);
+    return {
+      id: String(p.id),
+      code:
+        p.code ||
+        `PRJ-${String(p.id).split("-")[0].slice(0, 4).toUpperCase()}`,
+      name: p.name || "Untitled Project",
+      description: p.description || "",
+      status: p.status || "draft",
+      statusDisplay: p.status_display || p.status || "Draft",
+      statusClass: visual.statusClass,
+      barColor: visual.barColor,
+      progress: Math.max(0, Math.min(100, Number(p.progress) || 0)),
+      tasksDone: Number(p.tasks_done) || 0,
+      tasksTotal: Number(p.tasks_total) || 0,
+      myTasksCount: Number(p.my_tasks_count) || 0,
+      startDate: formatShortDate(p.start_date),
+      dueDate: formatShortDate(p.due_date),
+      lead: p.created_by_name || "Manager",
+      memberCount: Number(p.member_count) || 0,
+      isMember: Boolean(p.is_member),
+      members: Array.isArray(p.members)
+        ? p.members.map((m) => ({
+          membershipId: String(m.membership_id || m.id),
+          fullName: m.full_name || "Member",
+          avatarUrl: m.avatar_url || "",
+        }))
+        : [],
+    };
+  });
+
+  const apiWorkspaceMembers = Array.isArray(membersResponse?.data)
+    ? membersResponse.data
+    : [];
+  const workspaceMembers = apiWorkspaceMembers.map((m) => {
+    const fullName =
+      [m.first_name, m.last_name].filter(Boolean).join(" ").trim() ||
+      (m.email ? m.email.split("@")[0] : "Member");
+    return {
+      membershipId: String(m.id),
+      userId: String(m.user_id),
+      fullName,
+      email: m.email || "",
+      jobTitle: m.job_title || "",
+      role: m.role || "member",
+      avatarUrl: m.avatar_url || "",
+      isSelf: Boolean(userData?.id && String(userData.id) === String(m.user_id)),
+    };
+  });
+
+  const q = searchQuery.trim().toLowerCase();
   const filteredProjects = projects.filter((proj) => {
-    if (statusFilter !== "all" && proj.status !== statusFilter) return false;
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
+    if (statusFilter === "mine" && !proj.isMember) return false;
+    if (
+      statusFilter !== "all" &&
+      statusFilter !== "mine" &&
+      proj.status !== statusFilter
+    ) {
+      return false;
+    }
+    if (!q) return true;
     return (
       proj.name.toLowerCase().includes(q) ||
       proj.code.toLowerCase().includes(q) ||
-      proj.category.toLowerCase().includes(q) ||
-      proj.branch.toLowerCase().includes(q) ||
-      proj.lead.toLowerCase().includes(q)
+      proj.description.toLowerCase().includes(q) ||
+      proj.lead.toLowerCase().includes(q) ||
+      proj.statusDisplay.toLowerCase().includes(q)
     );
   });
 
   const totalTasks = projects.reduce((acc, p) => acc + p.tasksTotal, 0);
   const completedTasks = projects.reduce((acc, p) => acc + p.tasksDone, 0);
-  const avgProgress = Math.round(
-    projects.reduce((acc, p) => acc + p.progress, 0) / (projects.length || 1)
-  );
+  const avgProgress =
+    projects.length > 0
+      ? Math.round(
+        projects.reduce((acc, p) => acc + p.progress, 0) / projects.length
+      )
+      : 0;
+
+  const filterTabs = [
+    { id: "all", label: "All Projects" },
+    { id: "active", label: "Active" },
+    { id: "draft", label: "Draft" },
+    { id: "on_hold", label: "On Hold" },
+    { id: "completed", label: "Completed" },
+    { id: "mine", label: "My Projects" },
+  ];
 
   return (
     <>
       <Helmet>
-        <title>WorkPilot | Projects • {workspaceId}</title>
+        <title>WorkPilot | Projects • {workspaceName}</title>
       </Helmet>
 
       <div className="min-h-[calc(100vh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
@@ -233,13 +413,14 @@ const WorkspaceProjects = () => {
                       Workspace Projects
                     </h1>
                     <span className="px-2.5 py-0.5 rounded-full bg-card dark:bg-surface-container-highest border border-outline-variant/40 text-xs font-mono text-text-muted">
-                      {projects.length} Repositories
+                      {projects.length}{" "}
+                      {projects.length === 1 ? "Project" : "Projects"}
                     </span>
                   </div>
                   <p className="text-body-md text-text-muted mt-0.5">
                     {isManager
-                      ? "Provision project boards, track branch velocity, and manage deliverables across squads."
-                      : "Browse active workspace projects, inspect linked Git branches, and open task boards."}
+                      ? "Provision project boards, assign squad contributors, and track task delivery across projects."
+                      : "Browse active workspace projects, inspect squad assignments, and open task boards."}
                   </p>
                 </div>
               </div>
@@ -252,7 +433,7 @@ const WorkspaceProjects = () => {
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search PRJ code, branch, or lead..."
+                    placeholder="Search PRJ code, title, or lead..."
                     className="input-kinetic pl-9 bg-surface-container-lowest h-10 text-body-sm"
                   />
                 </div>
@@ -299,24 +480,22 @@ const WorkspaceProjects = () => {
             {/* Portfolio Telemetry Strip + Filter Tabs */}
             <div className="pt-4 border-t border-outline-variant/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex flex-wrap items-center gap-1.5 bg-card/70 dark:bg-surface-container-lowest p-1 rounded-xl border border-outline-variant/30 self-start">
-                {["all", "On Track", "In Progress", "In Review"].map(
-                  (tab) => {
-                    const active = statusFilter === tab;
-                    return (
-                      <button
-                        key={tab}
-                        type="button"
-                        onClick={() => setStatusFilter(tab)}
-                        className={`px-3 py-1.5 rounded-lg text-label-md transition-colors cursor-pointer ${active
-                          ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
-                          : "text-text-muted hover:text-text-main"
-                          }`}
-                      >
-                        {tab === "all" ? "All Projects" : tab}
-                      </button>
-                    );
-                  }
-                )}
+                {filterTabs.map((tab) => {
+                  const active = statusFilter === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setStatusFilter(tab.id)}
+                      className={`px-3 py-1.5 rounded-lg text-label-md transition-colors cursor-pointer ${active
+                        ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
+                        : "text-text-muted hover:text-text-main"
+                        }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="flex flex-wrap items-center gap-4 text-body-sm text-text-muted font-mono">
@@ -344,184 +523,239 @@ const WorkspaceProjects = () => {
             <div className="bg-panel dark:bg-surface-container rounded-2xl p-12 border border-outline-variant/40 text-center flex flex-col items-center gap-3">
               <FaLayerGroup className="text-3xl text-text-placeholder" />
               <h2 className="text-title-md font-bold text-text-main">
-                No matching projects found
+                {projects.length === 0
+                  ? "No projects created yet"
+                  : "No matching projects found"}
               </h2>
-              <p className="text-body-sm text-text-muted">
-                Try clearing your search filter or switching status tabs.
+              <p className="text-body-sm text-text-muted max-w-[40vw]">
+                {projects.length === 0
+                  ? "Initialize the first project board in this workspace to organize tasks and collaborate with your squad."
+                  : "Try clearing your search filter or switching status tabs."}
               </p>
-              <SecondaryBtn
-                type="button"
-                onClick={() => {
-                  setSearchQuery("");
-                  setStatusFilter("all");
-                }}
-                text="Reset Filters"
-                className="mt-2 px-4 py-2 rounded-lg text-label-md"
-              />
+              {projects.length === 0 ? (
+                isManager && (
+                  <PrimaryBtn
+                    type="button"
+                    onClick={() => setIsCreateModalOpen(true)}
+                    text="New Project"
+                    icon={<FaPlus className="text-xs" />}
+                    position="left"
+                    className="mt-2 px-4 py-2 rounded-lg text-label-md"
+                  />
+                )
+              ) : (
+                <SecondaryBtn
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setStatusFilter("all");
+                  }}
+                  text="Reset Filters"
+                  className="mt-2 px-4 py-2 rounded-lg text-label-md"
+                />
+              )}
             </div>
           ) : viewMode === "grid" ? (
             <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-              {filteredProjects.map((project) => (
-                <article
-                  key={project.id}
-                  onClick={() => navigate(project.id)}
-                  className="bg-panel dark:bg-surface-container rounded-2xl p-5 sm:p-6 border border-outline-variant/40 shadow-level-2 card-kinetic-interactive flex flex-col justify-between gap-5 cursor-pointer group"
-                >
-                  <div className="flex flex-col gap-3">
-                    {/* Top Meta Row */}
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded bg-card dark:bg-surface-container-highest border border-outline-variant/40 text-xs font-mono font-semibold text-brand-orange">
-                          {project.code}
-                        </span>
-                        <span className="text-label-md text-text-muted">
-                          {project.category}
-                        </span>
-                      </div>
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold ${project.statusClass}`}
-                      >
-                        {project.status}
-                      </span>
-                    </div>
+              {filteredProjects.map((project) => {
+                const visibleMembers = project.members.slice(0, 4);
+                const extraMembers = Math.max(
+                  0,
+                  project.memberCount - visibleMembers.length
+                );
 
-                    {/* Title & Description */}
-                    <div>
-                      <h2 className="text-headline-sm text-text-main font-bold group-hover:text-brand-orange transition-colors">
-                        {project.name}
-                      </h2>
-                      <p className="text-body-sm text-text-muted mt-1 line-clamp-2 leading-relaxed">
-                        {project.description}
-                      </p>
-                    </div>
-
-                    {/* Telemetry Pills */}
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-container-lowest border border-outline-variant/30 text-[11px] font-mono text-brand-cyan">
-                        <FaCodeBranch className="text-[10px]" />
-                        {project.branch}
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-card/70 dark:bg-surface-container-low border border-outline-variant/30 text-[11px] font-mono text-text-muted">
-                        Lead: <strong className="text-text-main">{project.lead}</strong>
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Progress & Footer */}
-                  <div className="flex flex-col gap-3 pt-4 border-t border-outline-variant/30">
-                    <div className="flex items-center justify-between text-xs font-mono">
-                      <span className="text-text-muted">
-                        {project.tasksDone} / {project.tasksTotal} tasks done
-                      </span>
-                      <span className="text-text-main font-bold">
-                        {project.progress}%
-                      </span>
-                    </div>
-
-                    <div className="w-full h-2 rounded-full bg-card dark:bg-surface-container-highest overflow-hidden">
-                      <div
-                        style={{ width: `${project.progress}%` }}
-                        className={`h-full rounded-full bg-gradient-to-r ${project.barColor} transition-all duration-500`}
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-between pt-1">
-                      <div className="flex items-center -space-x-2">
-                        {project.members.map((avatar, idx) => (
-                          <img
-                            key={idx}
-                            src={avatar}
-                            alt="Squad member"
-                            className="w-7 h-7 rounded-full object-cover ring-2 ring-panel dark:ring-surface-container"
-                          />
-                        ))}
-                      </div>
-
-                      <div className="flex items-center gap-3">
-                        <span className="text-xs font-mono text-text-muted flex items-center gap-1">
-                          <FaClock className="text-[10px] text-brand-orange" />
-                          {project.dueDate}
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-label-md text-brand-orange font-semibold group-hover:translate-x-0.5 transition-transform">
-                          Open <FaArrowRight className="text-[10px]" />
+                return (
+                  <article
+                    key={project.id}
+                    onClick={() => navigate(project.id)}
+                    className="bg-panel dark:bg-surface-container rounded-2xl p-5 sm:p-6 border border-outline-variant/40 shadow-level-2 card-kinetic-interactive flex flex-col justify-between gap-5 cursor-pointer group"
+                  >
+                    <div className="flex flex-col gap-3">
+                      {/* Top Meta Row */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="px-2 py-0.5 rounded bg-card dark:bg-surface-container-highest border border-outline-variant/40 text-xs font-mono font-semibold text-brand-orange shrink-0">
+                            {project.code}
+                          </span>
+                          <span className="text-label-md text-text-muted inline-flex items-center gap-1 truncate">
+                            <FaUsers className="text-[10px] shrink-0" />
+                            {project.memberCount}{" "}
+                            {project.memberCount === 1
+                              ? "Contributor"
+                              : "Contributors"}
+                          </span>
+                        </div>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold shrink-0 ${project.statusClass}`}
+                        >
+                          {project.statusDisplay}
                         </span>
                       </div>
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </section>
-          ) : (
-            /* LIST VIEW */
-            <section className="bg-panel dark:bg-surface-container rounded-2xl border border-outline-variant/40 shadow-level-2 overflow-hidden divide-y divide-outline-variant/30">
-              {filteredProjects.map((project) => (
-                <div
-                  key={project.id}
-                  onClick={() => navigate(project.id)}
-                  className="p-4 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 table-row-kinetic cursor-pointer group"
-                >
-                  <div className="flex flex-col gap-1.5 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="px-2 py-0.5 rounded bg-card dark:bg-surface-container-highest border border-outline-variant/40 text-xs font-mono font-bold text-brand-orange">
-                        {project.code}
-                      </span>
-                      <h3 className="text-title-md font-bold text-text-main group-hover:text-brand-orange transition-colors truncate">
-                        {project.name}
-                      </h3>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${project.statusClass}`}
-                      >
-                        {project.status}
-                      </span>
-                    </div>
-                    <p className="text-body-sm text-text-muted truncate">
-                      {project.description}
-                    </p>
-                  </div>
 
-                  <div className="flex flex-wrap items-center justify-between lg:justify-end gap-5 shrink-0">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-container-lowest border border-outline-variant/30 text-xs font-mono text-brand-cyan">
-                      <FaCode className="text-[10px]" />
-                      {project.branch}
-                    </span>
+                      {/* Title & Description */}
+                      <div>
+                        <h2 className="text-headline-sm text-text-main font-bold group-hover:text-brand-orange transition-colors">
+                          {project.name}
+                        </h2>
+                        <p className="text-body-sm text-text-muted mt-1 line-clamp-2 leading-relaxed">
+                          {project.description ||
+                            "No project scope summary added yet."}
+                        </p>
+                      </div>
 
-                    <div className="w-36 flex flex-col gap-1">
-                      <div className="flex justify-between text-[11px] font-mono">
+                      {/* Telemetry Pills */}
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-card/70 dark:bg-surface-container-low border border-outline-variant/30 text-[11px] font-mono text-text-muted">
+                          Lead:{" "}
+                          <strong className="text-text-main">{project.lead}</strong>
+                        </span>
+                        {project.startDate && (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-container-lowest border border-outline-variant/30 text-[11px] font-mono text-brand-cyan">
+                            <FaCalendarAlt className="text-[10px]" />
+                            Started {project.startDate}
+                          </span>
+                        )}
+                        {project.myTasksCount > 0 && (
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-brand-cyan/15 text-brand-cyan text-[11px] font-mono font-semibold">
+                            {project.myTasksCount} Mine
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Progress & Footer */}
+                    <div className="flex flex-col gap-3 pt-4 border-t border-outline-variant/30">
+                      <div className="flex items-center justify-between text-xs font-mono">
                         <span className="text-text-muted">
-                          {project.tasksDone}/{project.tasksTotal}
+                          {project.tasksDone} / {project.tasksTotal} tasks done
                         </span>
                         <span className="text-text-main font-bold">
                           {project.progress}%
                         </span>
                       </div>
-                      <div className="w-full h-1.5 rounded-full bg-card dark:bg-surface-container-highest overflow-hidden">
+
+                      <div className="w-full h-2 rounded-full bg-card dark:bg-surface-container-highest overflow-hidden">
                         <div
                           style={{ width: `${project.progress}%` }}
-                          className={`h-full rounded-full bg-gradient-to-r ${project.barColor}`}
+                          className={`h-full rounded-full bg-gradient-to-r ${project.barColor} transition-all duration-500`}
                         />
                       </div>
+
+                      <div className="flex items-center justify-between pt-1">
+                        <div className="flex items-center -space-x-2">
+                          {visibleMembers.map((member) => (
+                            <ProjectMemberAvatar
+                              key={member.membershipId}
+                              src={member.avatarUrl}
+                              name={member.fullName}
+                            />
+                          ))}
+                          {extraMembers > 0 && (
+                            <div className="w-7 h-7 rounded-full ring-2 ring-panel dark:ring-surface-container bg-card dark:bg-surface-container-highest text-text-muted text-[10px] font-bold flex items-center justify-center">
+                              +{extraMembers}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          <span className="text-xs font-mono text-text-muted flex items-center gap-1">
+                            <FaClock className="text-[10px] text-brand-orange" />
+                            {project.dueDate || "No due date"}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-label-md text-brand-orange font-semibold group-hover:translate-x-0.5 transition-transform">
+                            Open <FaArrowRight className="text-[10px]" />
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </section>
+          ) : (
+            /* LIST VIEW */
+            <section className="bg-panel dark:bg-surface-container rounded-2xl border border-outline-variant/40 shadow-level-2 overflow-hidden divide-y divide-outline-variant/30">
+              {filteredProjects.map((project) => {
+                const visibleMembers = project.members.slice(0, 4);
+                const extraMembers = Math.max(
+                  0,
+                  project.memberCount - visibleMembers.length
+                );
+
+                return (
+                  <div
+                    key={project.id}
+                    onClick={() => navigate(project.id)}
+                    className="p-4 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 table-row-kinetic cursor-pointer group"
+                  >
+                    <div className="flex flex-col gap-1.5 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="px-2 py-0.5 rounded bg-card dark:bg-surface-container-highest border border-outline-variant/40 text-xs font-mono font-bold text-brand-orange">
+                          {project.code}
+                        </span>
+                        <h3 className="text-title-md font-bold text-text-main group-hover:text-brand-orange transition-colors truncate">
+                          {project.name}
+                        </h3>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${project.statusClass}`}
+                        >
+                          {project.statusDisplay}
+                        </span>
+                      </div>
+                      <p className="text-body-sm text-text-muted truncate">
+                        {project.description ||
+                          "No project scope summary added yet."}
+                      </p>
                     </div>
 
-                    <div className="flex -space-x-2">
-                      {project.members.map((avatar, idx) => (
-                        <img
-                          key={idx}
-                          src={avatar}
-                          alt="Member"
-                          className="w-7 h-7 rounded-full object-cover ring-2 ring-panel dark:ring-surface-container"
-                        />
-                      ))}
+                    <div className="flex flex-wrap items-center justify-between lg:justify-end gap-5 shrink-0">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-container-lowest border border-outline-variant/30 text-xs font-mono text-text-muted">
+                        Lead:{" "}
+                        <strong className="text-text-main">{project.lead}</strong>
+                      </span>
+
+                      <div className="w-36 flex flex-col gap-1">
+                        <div className="flex justify-between text-[11px] font-mono">
+                          <span className="text-text-muted">
+                            {project.tasksDone}/{project.tasksTotal}
+                          </span>
+                          <span className="text-text-main font-bold">
+                            {project.progress}%
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-card dark:bg-surface-container-highest overflow-hidden">
+                          <div
+                            style={{ width: `${project.progress}%` }}
+                            className={`h-full rounded-full bg-gradient-to-r ${project.barColor}`}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex -space-x-2">
+                        {visibleMembers.map((member) => (
+                          <ProjectMemberAvatar
+                            key={member.membershipId}
+                            src={member.avatarUrl}
+                            name={member.fullName}
+                          />
+                        ))}
+                        {extraMembers > 0 && (
+                          <div className="w-7 h-7 rounded-full ring-2 ring-panel dark:ring-surface-container bg-card dark:bg-surface-container-highest text-text-muted text-[10px] font-bold flex items-center justify-center">
+                            +{extraMembers}
+                          </div>
+                        )}
+                      </div>
+
+                      <span className="text-xs font-mono text-text-muted flex items-center gap-1 min-w-[90px]">
+                        <FaCalendarAlt className="text-[10px] text-brand-orange" />
+                        {project.dueDate || "No due date"}
+                      </span>
+
+                      <FaArrowRight className="text-xs text-text-muted group-hover:text-brand-orange group-hover:translate-x-1 transition-all" />
                     </div>
-
-                    <span className="text-xs font-mono text-text-muted flex items-center gap-1 min-w-[70px]">
-                      <FaCalendarAlt className="text-[10px] text-brand-orange" />
-                      {project.dueDate}
-                    </span>
-
-                    <FaArrowRight className="text-xs text-text-muted group-hover:text-brand-orange group-hover:translate-x-1 transition-all" />
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </section>
           )}
         </main>
@@ -536,7 +770,7 @@ const WorkspaceProjects = () => {
             }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
           >
-            <div className="w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl p-6 flex flex-col gap-4">
+            <div className="w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl p-6 flex flex-col gap-4 max-h-[90vh] overflow-y-auto">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-lg bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center">
@@ -547,7 +781,7 @@ const WorkspaceProjects = () => {
                       Provision New Project
                     </h3>
                     <p className="text-body-sm text-text-muted">
-                      Initialize a shared project board in Workspace #{workspaceId}
+                      Initialize a shared project board in {workspaceName}
                     </p>
                   </div>
                 </div>
@@ -569,6 +803,7 @@ const WorkspaceProjects = () => {
                     type="text"
                     name="projectName"
                     required
+                    maxLength={150}
                     value={values.projectName}
                     onChange={handleChange}
                     placeholder="e.g. Zero-Trust Telemetry Engine"
@@ -576,68 +811,45 @@ const WorkspaceProjects = () => {
                   />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="flex flex-col gap-1.5">
                     <label className="text-label-md text-text-main">
-                      Category
+                      Initial Status
                     </label>
                     <select
-                      name="projectCategory"
-                      value={values.projectCategory}
+                      name="projectStatus"
+                      value={values.projectStatus}
                       onChange={handleChange}
                       className="input-kinetic"
                     >
-                      <option value="Infrastructure">Infrastructure</option>
-                      <option value="Mobile Core">Mobile Core</option>
-                      <option value="Design System">Design System</option>
-                      <option value="Security">Security</option>
-                      <option value="Frontend">Frontend</option>
+                      <option value="active">Active</option>
+                      <option value="draft">Draft</option>
+                      <option value="on_hold">On Hold</option>
                     </select>
                   </div>
 
                   <div className="flex flex-col gap-1.5">
                     <label className="text-label-md text-text-main">
-                      Project Lead
-                    </label>
-                    <select
-                      name="projectLead"
-                      value={values.projectLead}
-                      onChange={handleChange}
-                      className="input-kinetic"
-                    >
-                      <option value="Sarah Kim">Sarah Kim</option>
-                      <option value="David Lee">David Lee</option>
-                      <option value="Alex Chen">Alex Chen</option>
-                      <option value="Marcus Chen">Marcus Chen</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-label-md text-text-main">
-                      Default Git Branch
+                      Start Date
                     </label>
                     <input
-                      type="text"
-                      name="projectBranch"
-                      value={values.projectBranch}
+                      type="date"
+                      name="projectStartDate"
+                      value={values.projectStartDate}
                       onChange={handleChange}
-                      placeholder="feat/core-v1"
-                      className="input-kinetic font-mono"
+                      className="input-kinetic"
                     />
                   </div>
 
                   <div className="flex flex-col gap-1.5">
                     <label className="text-label-md text-text-main">
-                      Target Release Date
+                      Target Due Date
                     </label>
                     <input
-                      type="text"
-                      name="projectDue"
-                      value={values.projectDue}
+                      type="date"
+                      name="projectDueDate"
+                      value={values.projectDueDate}
                       onChange={handleChange}
-                      placeholder="e.g. Jan 18"
                       className="input-kinetic"
                     />
                   </div>
@@ -652,10 +864,69 @@ const WorkspaceProjects = () => {
                     name="projectDesc"
                     value={values.projectDesc}
                     onChange={handleChange}
-                    placeholder="Describe key deliverables and architecture goals..."
+                    placeholder="Describe key deliverables and project goals..."
                     className="w-full p-3 rounded-lg bg-canvas border border-outline-variant text-text-main text-body-md focus:border-brand-orange focus:outline-none resize-none"
                   />
                 </div>
+
+                {workspaceMembers.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-label-md text-text-main">
+                        Assign Project Contributors
+                      </label>
+                      <span className="text-xs font-mono text-text-muted">
+                        Creator is added automatically
+                      </span>
+                    </div>
+                    <div className="max-h-40 overflow-y-auto rounded-xl border border-outline-variant/40 bg-surface-container-lowest divide-y divide-outline-variant/25">
+                      {workspaceMembers.map((member) => {
+                        const checked =
+                          member.isSelf ||
+                          selectedMemberIds.includes(member.membershipId);
+                        return (
+                          <label
+                            key={member.membershipId}
+                            className={`flex items-center justify-between gap-3 px-3 py-2 text-body-sm select-none ${member.isSelf
+                              ? "opacity-75 cursor-default"
+                              : "cursor-pointer hover:bg-card/50"
+                              }`}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <ProjectMemberAvatar
+                                src={member.avatarUrl}
+                                name={member.fullName}
+                                sizeClass="w-7 h-7"
+                                ringClass=""
+                              />
+                              <div className="min-w-0">
+                                <p className="font-semibold text-text-main truncate">
+                                  {member.fullName}
+                                  {member.isSelf ? " (You)" : ""}
+                                </p>
+                                <p className="text-xs text-text-muted truncate">
+                                  {member.jobTitle || member.role}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="relative flex items-center justify-center shrink-0">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                disabled={member.isSelf}
+                                onChange={() =>
+                                  handleToggleContributor(member.membershipId)
+                                }
+                                className="peer checkbox-kinetic disabled:opacity-70"
+                              />
+                              <FaCheck className="absolute text-[9px] text-white opacity-0 peer-checked:opacity-100 pointer-events-none transition-opacity" />
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 <div className="flex items-center justify-end gap-2 pt-3 border-t border-outline-variant/30">
                   <GhostBtn
@@ -666,10 +937,21 @@ const WorkspaceProjects = () => {
                   />
                   <PrimaryBtn
                     type="submit"
-                    text="Create Project"
-                    icon={<FaPlus className="text-xs" />}
+                    disabled={createProjectMutation.isPending}
+                    text={
+                      createProjectMutation.isPending
+                        ? "Provisioning..."
+                        : "Create Project"
+                    }
+                    icon={
+                      createProjectMutation.isPending ? (
+                        <FaSpinner className="text-xs animate-spin" />
+                      ) : (
+                        <FaPlus className="text-xs" />
+                      )
+                    }
                     position="left"
-                    className="px-5 py-2.5 rounded-lg"
+                    className="px-5 py-2.5 rounded-lg disabled:opacity-60"
                   />
                 </div>
               </form>

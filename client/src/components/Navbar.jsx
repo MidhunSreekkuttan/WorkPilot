@@ -1,6 +1,6 @@
 import { FaSearch, FaMoon, FaSun } from "react-icons/fa";
-import { IoMdNotificationsOutline } from "react-icons/io";
 import { useTheme } from "../context/ThemeContext";
+import NotificationBell from "./NotificationBell";
 
 const Navbar = () => {
   const { theme, toggleTheme } = useTheme();
@@ -37,11 +37,7 @@ const Navbar = () => {
             {theme === "light" ? <FaMoon className="text-lg" /> : <FaSun className="text-lg" />}
           </button>
 
-          <button className="relative text-text-muted hover:text-text-main transition-colors p-2 rounded-full
-             hover:bg-surface-container cursor-pointer">
-            <IoMdNotificationsOutline className="text-2xl" />
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-brand-orange border border-panel animate-pulse" />
-          </button>
+          <NotificationBell />
 
           <div className="h-7 w-px bg-outline-variant/40 mx-1 hidden sm:block" />
 

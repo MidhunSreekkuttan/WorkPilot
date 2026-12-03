@@ -1,132 +1,257 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Helmet } from "react-helmet-async";
-import { useParams } from "react-router-dom";
+import { useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "react-toastify";
 import {
   FaCloudUploadAlt,
   FaDownload,
+  FaExclamationTriangle,
   FaFileCode,
+  FaFileImage,
   FaFilePdf,
   FaFileWord,
   FaFolderOpen,
   FaRegFileAlt,
   FaSearch,
-  FaShieldAlt,
+  FaSpinner,
+  FaTimes,
   FaTrashAlt,
 } from "react-icons/fa";
+import LoadingScreen from "../../../components/LoadingScreen";
+import AxiosInstance from "../../../configs/AxiosInstance";
+import {
+  formatDateTime,
+  formatFileSize,
+  formatRelativeTime,
+} from "../../../configs/taskHelpers";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
-import useForm from "../../../coustom-hooks/UseForm";
+import { extractApiError } from "../../../configs/workspaceHelpers";
+import { useGlobalUserContext } from "../../../context/GlobalUserContext";
+import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
+import { UserAvatar } from "../components/TaskInspectorSections";
 
-const initialFiles = [
-  {
-    id: "file-1",
-    name: "Kinetic_Horizon_Design_Tokens_v4.2.json",
-    category: "Design System",
-    size: "248 KB",
-    type: "json",
-    updated: "2 hours ago",
-    uploader: "Sarah Kim",
-  },
-  {
-    id: "file-2",
-    name: "Plaid_Webhook_Retry_Architecture_RFC.pdf",
-    category: "Architecture",
-    size: "1.4 MB",
-    type: "pdf",
-    updated: "Yesterday",
-    uploader: "David Lee",
-  },
-  {
-    id: "file-3",
-    name: "SAML_SSO_SCIM_Provisioning_Guide.md",
-    category: "Security",
-    size: "92 KB",
-    type: "code",
-    updated: "3 days ago",
-    uploader: "Marcus Chen",
-  },
-  {
-    id: "file-4",
-    name: "Sprint_34_Velocity_Benchmark_Report.docx",
-    category: "Sprints",
-    size: "3.1 MB",
-    type: "word",
-    updated: "Dec 04, 2026",
-    uploader: "Sarah Jenkins",
-  },
-  {
-    id: "file-5",
-    name: "Biometric_FaceID_Enclave_Fallback.json",
-    category: "Mobile Core",
-    size: "114 KB",
-    type: "json",
-    updated: "Dec 01, 2026",
-    uploader: "Alex Chen",
-  },
+const FILE_TYPE_FILTERS = [
+  { id: "all", label: "All Files" },
+  { id: "pdf", label: "PDF" },
+  { id: "code", label: "Code & Docs" },
+  { id: "word", label: "Word" },
+  { id: "image", label: "Images" },
+  { id: "other", label: "Other" },
 ];
 
+const FILE_TYPE_LABELS = {
+  pdf: "PDF",
+  code: "CODE / TEXT",
+  word: "WORD",
+  image: "IMAGE",
+  other: "FILE",
+};
+
+const getFileIcon = (type) => {
+  if (type === "pdf") return <FaFilePdf className="text-red-500 text-lg" />;
+  if (type === "code")
+    return <FaFileCode className="text-brand-cyan text-lg" />;
+  if (type === "word") return <FaFileWord className="text-blue-500 text-lg" />;
+  if (type === "image")
+    return <FaFileImage className="text-brand-emerald text-lg" />;
+  return <FaRegFileAlt className="text-brand-orange text-lg" />;
+};
+
 const WorkspaceFiles = () => {
-  const { workspaceId = "12345" } = useParams();
-  const [files, setFiles] = useState(initialFiles);
-  const [categoryFilter, setCategoryFilter] = useState("all");
+  const { workspaceId } = useParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const fileInputRef = useRef(null);
+  const { userData } = useGlobalUserContext();
+  const outletContext = useOutletContext() || {};
+  const rawRole = outletContext.role || "member";
+  const normalizedRole = Array.isArray(rawRole) ? rawRole[0] : rawRole;
+  const isManager = normalizedRole === "manager";
+  const workspaceName =
+    outletContext.workspace?.name || `Workspace #${workspaceId}`;
+
+  const [typeFilter, setTypeFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [customFileName, setCustomFileName] = useState("");
+  const [fileToDelete, setFileToDelete] = useState(null);
 
-  const { values, handleChange } = useForm({
-    fileName: "",
-    fileCategory: "Architecture",
-  });
+  const {
+    data: filesResponse,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useFetchApi(
+    ["workspace-files", workspaceId],
+    `/workspaces/${workspaceId}/files/`,
+    {
+      enabled: Boolean(workspaceId),
+      staleTime: 30 * 1000,
+    }
+  );
 
-  const getFileIcon = (type) => {
-    if (type === "pdf") return <FaFilePdf className="text-red-500 text-lg" />;
-    if (type === "code" || type === "json")
-      return <FaFileCode className="text-brand-cyan text-lg" />;
-    if (type === "word")
-      return <FaFileWord className="text-blue-500 text-lg" />;
-    return <FaRegFileAlt className="text-brand-orange text-lg" />;
+  const invalidateFileQueries = () => {
+    queryClient.invalidateQueries({
+      queryKey: ["workspace-files", workspaceId],
+    });
+    queryClient.invalidateQueries({
+      queryKey: ["workspace-overview", workspaceId],
+    });
   };
 
-  const handleDeleteFile = (fileId) => {
-    setFiles((prev) => prev.filter((f) => f.id !== fileId));
+  const uploadFileMutation = useMutateApi(
+    ({ file, name }) => {
+      const formData = new FormData();
+      formData.append("file", file);
+      if (name) {
+        formData.append("name", name);
+      }
+      return AxiosInstance.post(`/workspaces/${workspaceId}/files/`, formData);
+    },
+    {
+      onSuccess: (response) => {
+        toast.success(`Uploaded "${response?.data?.name || "document"}".`);
+        setSelectedFile(null);
+        setCustomFileName("");
+        if (fileInputRef.current) {
+          fileInputRef.current.value = "";
+        }
+        setIsUploadModalOpen(false);
+        invalidateFileQueries();
+      },
+      onError: (err) => {
+        toast.error(extractApiError(err, "Unable to upload document."));
+      },
+    }
+  );
+
+  const deleteFileMutation = useMutateApi(
+    (fileId) => AxiosInstance.delete(`/workspaces/${workspaceId}/files/${fileId}/`),
+    {
+      onSuccess: () => {
+        toast.success("Document removed from workspace.");
+        setFileToDelete(null);
+        invalidateFileQueries();
+      },
+      onError: (err) => {
+        toast.error(extractApiError(err, "Unable to delete document."));
+      },
+    }
+  );
+
+  useEffect(() => {
+    const anyModalOpen = Boolean(isUploadModalOpen || fileToDelete);
+    document.body.style.overflow = anyModalOpen ? "hidden" : "";
+
+    const handleEsc = (e) => {
+      if (e.key === "Escape") {
+        if (!uploadFileMutation.isPending) setIsUploadModalOpen(false);
+        if (!deleteFileMutation.isPending) setFileToDelete(null);
+      }
+    };
+    window.addEventListener("keydown", handleEsc);
+    return () => {
+      document.body.style.overflow = "";
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, [
+    isUploadModalOpen,
+    fileToDelete,
+    uploadFileMutation.isPending,
+    deleteFileMutation.isPending,
+  ]);
+
+  if (isLoading) {
+    return <LoadingScreen message="Loading workspace files..." />;
+  }
+
+  if (isError || !filesResponse?.data) {
+    return (
+      <div className="min-h-[calc(100vh-7.5rem)] flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <p className="text-body-md text-text-muted max-w-md">
+          {extractApiError(
+            error,
+            "We could not load workspace files. Please try again."
+          )}
+        </p>
+        <div className="flex items-center gap-3">
+          <SecondaryBtn
+            type="button"
+            onClick={() => navigate(`/work-space/${workspaceId}`)}
+            text="Back to Overview"
+            className="px-4 py-2.5 rounded-xl"
+          />
+          <PrimaryBtn
+            type="button"
+            onClick={() => refetch()}
+            text="Try Again"
+            className="px-5 py-2.5 rounded-xl"
+          />
+        </div>
+      </div>
+    );
+  }
+
+  const rawFiles = Array.isArray(filesResponse.data) ? filesResponse.data : [];
+  const files = rawFiles.map((f) => ({
+    id: f.id,
+    name: f.name || "Untitled File",
+    fileType: f.file_type || "other",
+    sizeBytes: Number(f.size_bytes) || 0,
+    uploadedById: f.uploaded_by ? String(f.uploaded_by) : null,
+    uploaderName: f.uploaded_by_name || "Member",
+    uploaderEmail: f.uploaded_by_email || "",
+    uploaderAvatarUrl: f.uploaded_by_avatar_url || "",
+    uploadedAt: f.uploaded_at,
+  }));
+
+  const q = searchQuery.trim().toLowerCase();
+  const filteredFiles = files.filter((file) => {
+    if (typeFilter !== "all" && file.fileType !== typeFilter) return false;
+    if (!q) return true;
+    return (
+      file.name.toLowerCase().includes(q) ||
+      file.fileType.toLowerCase().includes(q) ||
+      file.uploaderName.toLowerCase().includes(q) ||
+      file.uploaderEmail.toLowerCase().includes(q)
+    );
+  });
+
+  const totalStorageBytes = files.reduce((sum, f) => sum + f.sizeBytes, 0);
+
+  const handleFilePicked = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 25 * 1024 * 1024) {
+      toast.error("File size cannot exceed 25 MB.");
+      e.target.value = "";
+      return;
+    }
+    setSelectedFile(file);
+    if (!customFileName.trim()) {
+      setCustomFileName(file.name);
+    }
   };
 
   const handleUploadSubmit = (e) => {
     e.preventDefault();
-    const trimmed = values.fileName.trim();
-    if (!trimmed) return;
-
-    const newFile = {
-      id: `file-${Date.now()}`,
-      name: trimmed.endsWith(".pdf") || trimmed.endsWith(".json") ? trimmed : `${trimmed}.pdf`,
-      category: values.fileCategory,
-      size: "1.2 MB",
-      type: trimmed.endsWith(".json") ? "json" : "pdf",
-      updated: "Just now",
-      uploader: "Alex Chen",
-    };
-
-    setFiles((prev) => [newFile, ...prev]);
-    handleChange({ target: { name: "fileName", value: "", type: "text" } });
-    setIsUploadModalOpen(false);
+    if (!selectedFile || uploadFileMutation.isPending) {
+      if (!selectedFile) toast.error("Please select a file to upload.");
+      return;
+    }
+    uploadFileMutation.mutate({
+      file: selectedFile,
+      name: customFileName.trim(),
+    });
   };
-
-  const filteredFiles = files.filter((file) => {
-    if (categoryFilter !== "all" && file.category !== categoryFilter)
-      return false;
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    return (
-      file.name.toLowerCase().includes(q) ||
-      file.category.toLowerCase().includes(q) ||
-      file.uploader.toLowerCase().includes(q)
-    );
-  });
-
-  const categories = ["all", "Design System", "Architecture", "Security", "Sprints", "Mobile Core"];
 
   return (
     <>
       <Helmet>
-        <title>WorkPilot | Workspace Files (#{workspaceId})</title>
+        <title>WorkPilot | Files • {workspaceName}</title>
       </Helmet>
 
       <div className="min-h-[calc(100vh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
@@ -134,15 +259,21 @@ const WorkspaceFiles = () => {
           {/* Header Banner */}
           <section className="bg-panel dark:bg-surface-container rounded-2xl p-5 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-xl bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center">
+              <div className="w-12 h-12 rounded-xl bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center shrink-0">
                 <FaFolderOpen className="text-xl" />
               </div>
               <div>
-                <h1 className="text-headline-md font-extrabold text-text-main">
-                  Repository Files &amp; Documentation
-                </h1>
-                <p className="text-body-sm text-text-muted">
-                  Access shared design tokens, RFC specifications, and compliance guides.
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-headline-md font-extrabold text-text-main">
+                    Workspace Repository Files
+                  </h1>
+                  <span className="px-2.5 py-0.5 rounded-full bg-card dark:bg-surface-container-highest border border-outline-variant/40 text-xs font-mono text-text-muted">
+                    {files.length} {files.length === 1 ? "file" : "files"} •{" "}
+                    {formatFileSize(totalStorageBytes)}
+                  </span>
+                </div>
+                <p className="text-body-sm text-text-muted mt-0.5">
+                  Upload, download, and share documents across {workspaceName}.
                 </p>
               </div>
             </div>
@@ -153,114 +284,154 @@ const WorkspaceFiles = () => {
               text="Upload Document"
               icon={<FaCloudUploadAlt className="text-base" />}
               position="left"
-              className="px-5 py-3 rounded-xl text-label-lg shadow-orange-glow"
+              className="px-5 py-3 rounded-xl text-label-lg shadow-orange-glow shrink-0"
             />
           </section>
 
-          {/* Search & Category Filter Bar */}
-          <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3.5">
+          {/* Search & File-Type Filter Bar */}
+          <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3.5">
             <div className="relative flex-1 flex items-center">
               <FaSearch className="absolute left-3.5 text-text-muted text-xs pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search repository files by name, category, or uploader..."
+                placeholder="Search workspace files by name, type, or uploader..."
                 className="input-kinetic pl-9 bg-surface-container-lowest h-10"
               />
             </div>
 
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
-              {categories.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setCategoryFilter(cat)}
-                  className={`px-3 py-1.5 rounded-lg text-label-md whitespace-nowrap transition-all cursor-pointer ${categoryFilter === cat
-                    ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
-                    : "text-text-muted hover:text-text-main"
-                    }`}
-                >
-                  {cat === "all" ? "All Files" : cat}
-                </button>
-              ))}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 md:pb-0">
+              {FILE_TYPE_FILTERS.map((tab) => {
+                const count =
+                  tab.id === "all"
+                    ? files.length
+                    : files.filter((f) => f.fileType === tab.id).length;
+
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setTypeFilter(tab.id)}
+                    className={`px-3 py-1.5 rounded-lg text-label-md whitespace-nowrap inline-flex items-center gap-1.5 transition-all cursor-pointer ${typeFilter === tab.id
+                      ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
+                      : "text-text-muted hover:text-text-main"
+                      }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-card dark:bg-surface-container-highest text-text-muted">
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </section>
 
-          {/* Files Grid / List */}
+          {/* Files Table */}
           <section className="bg-panel dark:bg-surface-container rounded-2xl border border-outline-variant/40 shadow-level-2 overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-outline-variant/40 bg-surface-container-low text-label-caps text-text-muted">
                     <th className="py-3.5 px-5">Document Name</th>
-                    <th className="py-3.5 px-5">Category</th>
+                    <th className="py-3.5 px-5">Type</th>
                     <th className="py-3.5 px-5">File Size</th>
-                    <th className="py-3.5 px-5">Updated</th>
+                    <th className="py-3.5 px-5">Uploaded</th>
                     <th className="py-3.5 px-5">Uploader</th>
                     <th className="py-3.5 px-5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-outline-variant/25 text-body-md">
                   {filteredFiles.length > 0 ? (
-                    filteredFiles.map((file) => (
-                      <tr key={file.id} className="table-row-kinetic">
-                        <td className="py-4 px-5">
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-lg bg-surface-container-lowest border border-outline-variant/30 flex items-center justify-center shrink-0">
-                              {getFileIcon(file.type)}
+                    filteredFiles.map((file) => {
+                      const canDelete =
+                        isManager ||
+                        (userData?.id &&
+                          file.uploadedById === String(userData.id));
+
+                      return (
+                        <tr key={file.id} className="table-row-kinetic">
+                          <td className="py-4 px-5">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-10 h-10 rounded-lg bg-surface-container-lowest border border-outline-variant/30 flex items-center justify-center shrink-0">
+                                {getFileIcon(file.fileType)}
+                              </div>
+                              <span
+                                title={file.name}
+                                className="font-semibold text-text-main truncate max-w-[40vw]"
+                              >
+                                {file.name}
+                              </span>
                             </div>
-                            <span
-                              title={file.name}
-                              className="font-semibold text-text-main truncate max-w-[15vw] cursor-default">
-                              {file.name}
+                          </td>
+
+                          <td className="py-4 px-5">
+                            <span className="px-2.5 py-0.5 rounded bg-card dark:bg-surface-container-highest text-xs font-mono text-text-muted">
+                              {FILE_TYPE_LABELS[file.fileType] || "FILE"}
                             </span>
-                          </div>
-                        </td>
+                          </td>
 
-                        <td className="py-4 px-5">
-                          <span className="px-2.5 py-0.5 rounded bg-card dark:bg-surface-container-highest text-xs font-mono text-text-muted">
-                            {file.category}
-                          </span>
-                        </td>
+                          <td className="py-4 px-5 font-mono text-xs text-text-muted">
+                            {formatFileSize(file.sizeBytes)}
+                          </td>
 
-                        <td className="py-4 px-5 font-mono text-xs text-text-muted">
-                          {file.size}
-                        </td>
+                          <td
+                            title={formatDateTime(file.uploadedAt) || ""}
+                            className="py-4 px-5 font-mono text-xs text-text-muted"
+                          >
+                            {formatRelativeTime(file.uploadedAt)}
+                          </td>
 
-                        <td className="py-4 px-5 font-mono text-xs text-text-muted">
-                          {file.updated}
-                        </td>
+                          <td className="py-4 px-5">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <UserAvatar
+                                src={file.uploaderAvatarUrl}
+                                name={file.uploaderName}
+                                sizeClass="w-7 h-7"
+                              />
+                              <span className="text-body-sm text-text-main truncate">
+                                {file.uploaderName}
+                              </span>
+                            </div>
+                          </td>
 
-                        <td className="py-4 px-5 text-body-sm text-text-main">
-                          {file.uploader}
-                        </td>
-
-                        <td className="py-4 px-5 text-right">
-                          <div className="inline-flex items-center gap-2">
-                            <button
-                              type="button"
-                              title="Download document"
-                              className="p-2 rounded-lg bg-card hover:bg-brand-orange hover:text-white text-text-main transition-colors cursor-pointer"
-                            >
-                              <FaDownload className="text-xs" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteFile(file.id)}
-                              title="Delete file"
-                              className="p-2 rounded-lg text-text-muted hover:text-error hover:bg-error/10 transition-colors cursor-pointer"
-                            >
-                              <FaTrashAlt className="text-xs" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
+                          <td className="py-4 px-5 text-right">
+                            <div className="inline-flex items-center gap-2">
+                              <a
+                                href={`/api/workspaces/${workspaceId}/files/${file.id}/download/`}
+                                target="_blank"
+                                rel="noreferrer"
+                                title="Download document"
+                                className="p-2 rounded-lg bg-card hover:bg-brand-orange hover:text-white text-text-main transition-colors inline-flex items-center justify-center"
+                              >
+                                <FaDownload className="text-xs" />
+                              </a>
+                              {canDelete && (
+                                <button
+                                  type="button"
+                                  onClick={() => setFileToDelete(file)}
+                                  title="Delete file"
+                                  aria-label={`Delete ${file.name}`}
+                                  className="p-2 rounded-lg text-text-muted hover:text-error hover:bg-error/10 transition-colors cursor-pointer"
+                                >
+                                  <FaTrashAlt className="text-xs" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
                   ) : (
                     <tr>
-                      <td colSpan={6} className="py-12 text-center text-text-muted">
-                        No repository documents found matching your query.
+                      <td
+                        colSpan={6}
+                        className="py-12 text-center text-text-muted"
+                      >
+                        {files.length === 0
+                          ? "No documents uploaded to this workspace yet."
+                          : "No repository documents found matching your filter."}
                       </td>
                     </tr>
                   )}
@@ -274,31 +445,38 @@ const WorkspaceFiles = () => {
         {isUploadModalOpen && (
           <div
             onClick={(e) => {
-              if (e.target === e.currentTarget) setIsUploadModalOpen(false);
+              if (
+                e.target === e.currentTarget &&
+                !uploadFileMutation.isPending
+              ) {
+                setIsUploadModalOpen(false);
+              }
             }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
           >
-            <div className="relative w-full max-w-[40vw] bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl overflow-hidden">
+            <div className="relative w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl overflow-hidden">
               <div className="px-6 pt-6 pb-4 flex items-center justify-between border-b border-outline-variant/30">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center">
                     <FaCloudUploadAlt className="text-lg" />
                   </div>
                   <div>
-                    <h3 className="text-headline-sm font-bold text-on-surface">
+                    <h3 className="text-headline-sm font-bold text-text-main">
                       Upload Repository File
                     </h3>
-                    <p className="text-body-sm text-on-surface-variant">
-                      Attach RFC specifications or design token packages.
+                    <p className="text-body-sm text-text-muted">
+                      Share specifications, assets, or documentation (max 25
+                      MB).
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
+                  disabled={uploadFileMutation.isPending}
                   onClick={() => setIsUploadModalOpen(false)}
-                  className="text-on-surface-variant hover:text-on-surface p-1.5 rounded-lg cursor-pointer"
+                  className="text-text-muted hover:text-text-main p-1.5 rounded-lg cursor-pointer"
                 >
-                  ✕
+                  <FaTimes />
                 </button>
               </div>
 
@@ -307,56 +485,129 @@ const WorkspaceFiles = () => {
                 className="p-6 flex flex-col gap-4"
               >
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-label-md text-on-surface">
-                    Document Filename <span className="text-brand-orange">*</span>
+                  <label className="text-label-md text-text-main">
+                    Select File <span className="text-brand-orange">*</span>
                   </label>
                   <input
-                    type="text"
-                    name="fileName"
+                    ref={fileInputRef}
+                    type="file"
                     required
-                    value={values.fileName}
-                    onChange={handleChange}
-                    placeholder="e.g. Q4_Security_Audit_Report.pdf"
-                    className="input-kinetic bg-surface-container-lowest"
+                    disabled={uploadFileMutation.isPending}
+                    onChange={handleFilePicked}
+                    className="w-full p-3 rounded-xl bg-surface-container-lowest border border-dashed border-outline-variant/60 text-body-sm text-text-muted file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-brand-orange/15 file:text-brand-orange hover:file:bg-brand-orange hover:file:text-white cursor-pointer"
                   />
+                  {selectedFile && (
+                    <span className="text-xs font-mono text-brand-cyan">
+                      Selected: {selectedFile.name} (
+                      {formatFileSize(selectedFile.size)})
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-label-md text-on-surface">
-                    Document Category
+                  <label className="text-label-md text-text-main">
+                    Document Name (Optional override)
                   </label>
-                  <select
-                    name="fileCategory"
-                    value={values.fileCategory}
-                    onChange={handleChange}
+                  <input
+                    type="text"
+                    maxLength={255}
+                    disabled={uploadFileMutation.isPending}
+                    value={customFileName}
+                    onChange={(e) => setCustomFileName(e.target.value)}
+                    placeholder="Defaults to selected filename..."
                     className="input-kinetic bg-surface-container-lowest"
-                  >
-                    {categories
-                      .filter((c) => c !== "all")
-                      .map((cat) => (
-                        <option key={cat} value={cat}>
-                          {cat}
-                        </option>
-                      ))}
-                  </select>
+                  />
                 </div>
 
                 <div className="pt-4 mt-2 border-t border-outline-variant/30 flex items-center justify-end gap-2.5">
                   <GhostBtn
                     type="button"
+                    disabled={uploadFileMutation.isPending}
                     onClick={() => setIsUploadModalOpen(false)}
                     text="Cancel"
                     className="px-4 py-2.5 rounded-lg"
                   />
                   <PrimaryBtn
                     type="submit"
-                    text="Upload File"
-                    icon={<FaCloudUploadAlt className="text-xs" />}
+                    disabled={!selectedFile || uploadFileMutation.isPending}
+                    text={
+                      uploadFileMutation.isPending
+                        ? "Uploading..."
+                        : "Upload File"
+                    }
+                    icon={
+                      uploadFileMutation.isPending ? (
+                        <FaSpinner className="text-xs animate-spin" />
+                      ) : (
+                        <FaCloudUploadAlt className="text-xs" />
+                      )
+                    }
                     position="left"
-                    className="px-5 py-2.5 rounded-lg shadow-orange-glow"
+                    className="px-5 py-2.5 rounded-lg shadow-orange-glow disabled:opacity-60"
                   />
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* CONFIRM DELETE FILE MODAL */}
+        {fileToDelete && (
+          <div
+            onClick={(e) => {
+              if (
+                e.target === e.currentTarget &&
+                !deleteFileMutation.isPending
+              ) {
+                setFileToDelete(null);
+              }
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+          >
+            <div className="w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl p-6 flex flex-col gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-error/15 border border-error/30 text-error flex items-center justify-center shrink-0">
+                  <FaExclamationTriangle className="text-base" />
+                </div>
+                <div>
+                  <h3 className="text-headline-sm font-bold text-text-main">
+                    Delete Document
+                  </h3>
+                  <p className="text-body-sm text-text-muted mt-1">
+                    Remove{" "}
+                    <strong className="text-text-main">
+                      {fileToDelete.name}
+                    </strong>{" "}
+                    ({formatFileSize(fileToDelete.sizeBytes)}) from{" "}
+                    {workspaceName}?
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant/30">
+                <GhostBtn
+                  type="button"
+                  disabled={deleteFileMutation.isPending}
+                  onClick={() => setFileToDelete(null)}
+                  text="Cancel"
+                  className="px-4 py-2 rounded-lg"
+                />
+                <button
+                  type="button"
+                  disabled={deleteFileMutation.isPending}
+                  onClick={() => deleteFileMutation.mutate(fileToDelete.id)}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-error hover:brightness-110 text-white text-label-md font-semibold transition-all cursor-pointer disabled:opacity-60"
+                >
+                  {deleteFileMutation.isPending && (
+                    <FaSpinner className="text-xs animate-spin" />
+                  )}
+                  <span>
+                    {deleteFileMutation.isPending
+                      ? "Deleting..."
+                      : "Delete File"}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
         )}

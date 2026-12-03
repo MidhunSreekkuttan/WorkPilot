@@ -1,105 +1,135 @@
 import { useEffect, useRef, useState } from "react";
 import { Helmet } from "react-helmet-async";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "react-toastify";
 import {
   FaCheck,
+  FaClock,
+  FaCopy,
   FaEnvelope,
-  FaPlus,
+  FaExclamationTriangle,
   FaSearch,
   FaShieldAlt,
+  FaSpinner,
   FaTimes,
   FaTrashAlt,
-  FaUserCog,
   FaUserPlus,
   FaUsers,
 } from "react-icons/fa";
+import LoadingScreen from "../../../components/LoadingScreen";
+import AxiosInstance from "../../../configs/AxiosInstance";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
+import { useGlobalUserContext } from "../../../context/GlobalUserContext";
+import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
 import useForm from "../../../coustom-hooks/UseForm";
 
-const initialMembers = [
-  {
-    id: "sarah-kim",
-    name: "Sarah Kim",
-    email: "sarah.k@corp.com",
-    role: "manager",
-    title: "Lead UI/UX Designer",
-    avatar:
-      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80",
-    status: "Active",
-    lastActive: "Now",
-    assignedProjects: 3,
-  },
-  {
-    id: "david-lee",
-    name: "David Lee",
-    email: "david.l@corp.com",
-    role: "manager",
-    title: "Staff Backend Engineer",
-    avatar:
-      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80",
-    status: "Active",
-    lastActive: "5m ago",
-    assignedProjects: 4,
-  },
-  {
-    id: "alex-chen",
-    name: "Alex Chen",
-    email: "alex.c@corp.com",
-    role: "member",
-    title: "Frontend Engineer",
-    avatar:
-      "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&auto=format&fit=crop&q=80",
-    status: "Active",
-    lastActive: "Now",
-    assignedProjects: 2,
-  },
-  {
-    id: "marcus-chen",
-    name: "Marcus Chen",
-    email: "marcus.c@corp.com",
-    role: "member",
-    title: "QA Architect",
-    avatar:
-      "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=100&auto=format&fit=crop&q=80",
-    status: "Away",
-    lastActive: "25m ago",
-    assignedProjects: 2,
-  },
-  {
-    id: "michael-brown",
-    name: "Michael Brown",
-    email: "michael.b@corp.com",
-    role: "member",
-    title: "Full-Stack Developer",
-    avatar:
-      "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=100&auto=format&fit=crop&q=80",
-    status: "Active",
-    lastActive: "12m ago",
-    assignedProjects: 1,
-  },
-  {
-    id: "jessica-taylor",
-    name: "Jessica Taylor",
-    email: "jessica.t@corp.com",
-    role: "member",
-    title: "Content Lead",
-    avatar:
-      "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80",
+const getInitials = (name) => {
+  if (!name) return "?";
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  return parts[0].slice(0, 2).toUpperCase();
+};
+
+const formatRelativeTime = (dateValue) => {
+  if (!dateValue) return "No activity";
+  const timestamp = new Date(dateValue).getTime();
+  if (Number.isNaN(timestamp)) return "No activity";
+
+  const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes}m ago`;
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+};
+
+const getPresenceInfo = (online, lastSeenAt) => {
+  if (online) {
+    return {
+      status: "Active",
+      lastActive: "Now",
+      dotClass: "bg-brand-emerald",
+    };
+  }
+  if (lastSeenAt) {
+    const minutes = Math.max(
+      0,
+      Math.floor((Date.now() - new Date(lastSeenAt).getTime()) / 60000)
+    );
+    if (!Number.isNaN(minutes) && minutes <= 30) {
+      return {
+        status: "Away",
+        lastActive: `${minutes}m ago`,
+        dotClass: "bg-amber-400",
+      };
+    }
+  }
+  return {
     status: "Offline",
-    lastActive: "3h ago",
-    assignedProjects: 1,
-  },
-];
+    lastActive: formatRelativeTime(lastSeenAt),
+    dotClass: "bg-text-placeholder",
+  };
+};
+
+const extractApiError = (error, fallback) => {
+  const data = error?.response?.data;
+  if (!data) return fallback;
+  if (typeof data.detail === "string") return data.detail;
+  if (typeof data.message === "string") return data.message;
+  if (Array.isArray(data) && data[0]) return String(data[0]);
+  const firstKey = Object.keys(data)[0];
+  if (firstKey) {
+    const val = data[firstKey];
+    if (Array.isArray(val) && val[0]) return String(val[0]);
+    if (typeof val === "string") return val;
+  }
+  return fallback;
+};
+
+const MemberAvatar = ({ src, name }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  if (src && !imgFailed) {
+    return (
+      <img
+        src={src}
+        alt={name || "Teammate"}
+        onError={() => setImgFailed(true)}
+        className="w-10 h-10 rounded-full object-cover ring-2 ring-outline-variant/30"
+      />
+    );
+  }
+
+  return (
+    <div className="w-10 h-10 rounded-full bg-brand-orange/15 text-brand-orange border border-brand-orange/30 font-mono font-bold text-xs flex items-center justify-center ring-2 ring-outline-variant/30">
+      {getInitials(name)}
+    </div>
+  );
+};
 
 const ManageMembers = () => {
-  const { workspaceId = "12345" } = useParams();
+  const { workspaceId } = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { userData } = useGlobalUserContext();
+  const outletContext = useOutletContext() || {};
+  const workspaceName =
+    outletContext.workspace?.name || `Workspace #${workspaceId}`;
 
-  const [members, setMembers] = useState(initialMembers);
   const [roleFilter, setRoleFilter] = useState("all"); // "all" | "manager" | "member"
   const [searchQuery, setSearchQuery] = useState("");
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
-  const [inviteSent, setInviteSent] = useState(false);
+  const [generatedTokenInfo, setGeneratedTokenInfo] = useState(null);
+  const [copiedToken, setCopiedToken] = useState(false);
+  const [memberToRemove, setMemberToRemove] = useState(null);
+  const [pendingMemberIds, setPendingMemberIds] = useState(() => new Set());
+  const [pendingInviteIds, setPendingInviteIds] = useState(() => new Set());
 
   const inviteInputRef = useRef(null);
 
@@ -108,10 +138,36 @@ const ManageMembers = () => {
     inviteRole: "member",
   });
 
+  const {
+    data: membersResponse,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useFetchApi(
+    ["workspace-members", workspaceId],
+    `/workspaces/${workspaceId}/members/`,
+    {
+      enabled: Boolean(workspaceId),
+      staleTime: 30 * 1000,
+    }
+  );
+
+  const { data: invitationsResponse } = useFetchApi(
+    ["workspace-invitations", workspaceId],
+    `/workspaces/${workspaceId}/invitations/`,
+    {
+      enabled: Boolean(workspaceId),
+      staleTime: 30 * 1000,
+    }
+  );
+
   useEffect(() => {
-    if (isInviteModalOpen) {
+    if (isInviteModalOpen || memberToRemove) {
       document.body.style.overflow = "hidden";
-      inviteInputRef.current?.focus();
+      if (isInviteModalOpen && !generatedTokenInfo) {
+        inviteInputRef.current?.focus();
+      }
     } else {
       document.body.style.overflow = "";
     }
@@ -119,6 +175,8 @@ const ManageMembers = () => {
     const handleEsc = (e) => {
       if (e.key === "Escape") {
         setIsInviteModalOpen(false);
+        setGeneratedTokenInfo(null);
+        setMemberToRemove(null);
       }
     };
     window.addEventListener("keydown", handleEsc);
@@ -126,40 +184,296 @@ const ManageMembers = () => {
       document.body.style.overflow = "";
       window.removeEventListener("keydown", handleEsc);
     };
-  }, [isInviteModalOpen]);
+  }, [isInviteModalOpen, generatedTokenInfo, memberToRemove]);
 
-  const handleToggleRole = (memberId) => {
-    setMembers((prev) =>
-      prev.map((m) =>
-        m.id === memberId
-          ? { ...m, role: m.role === "manager" ? "member" : "manager" }
-          : m
-      )
-    );
+  const invalidateWorkspaceMemberQueries = () => {
+    queryClient.invalidateQueries({
+      queryKey: ["workspace-members", workspaceId],
+    });
+    queryClient.invalidateQueries({
+      queryKey: ["workspace-overview", workspaceId],
+    });
+    queryClient.invalidateQueries({
+      queryKey: ["workspace-projects", workspaceId],
+    });
+    queryClient.invalidateQueries({
+      queryKey: ["workspace-dashboard"],
+    });
   };
 
-  const handleRemoveMember = (memberId) => {
-    setMembers((prev) => prev.filter((m) => m.id !== memberId));
+  const toggleRoleMutation = useMutateApi(
+    ({ memberId, nextRole }) =>
+      AxiosInstance.patch(
+        `/workspaces/${workspaceId}/members/${memberId}/`,
+        { role: nextRole }
+      ),
+    {
+      onMutate: async ({ memberId, nextRole }) => {
+        const queryKey = ["workspace-members", workspaceId];
+        await queryClient.cancelQueries({ queryKey });
+        const previousMembers = queryClient.getQueryData(queryKey);
+
+        queryClient.setQueryData(queryKey, (oldResponse) => {
+          if (!oldResponse || !Array.isArray(oldResponse.data)) {
+            return oldResponse;
+          }
+          return {
+            ...oldResponse,
+            data: oldResponse.data.map((m) =>
+              String(m.id) === String(memberId) ? { ...m, role: nextRole } : m
+            ),
+          };
+        });
+
+        return { previousMembers };
+      },
+      onSuccess: (_data, variables) => {
+        toast.success(`Updated role to ${variables.nextRole}.`);
+      },
+      onError: (err, _variables, context) => {
+        if (context?.previousMembers) {
+          queryClient.setQueryData(
+            ["workspace-members", workspaceId],
+            context.previousMembers
+          );
+        }
+        toast.error(extractApiError(err, "Unable to update member role."));
+      },
+      onSettled: (_data, _error, variables) => {
+        setPendingMemberIds((prev) => {
+          const next = new Set(prev);
+          next.delete(String(variables.memberId));
+          return next;
+        });
+        invalidateWorkspaceMemberQueries();
+      },
+    }
+  );
+
+  const removeMemberMutation = useMutateApi(
+    (memberId) =>
+      AxiosInstance.delete(
+        `/workspaces/${workspaceId}/members/${memberId}/`
+      ),
+    {
+      onSuccess: () => {
+        toast.success("Member removed from workspace.");
+        setMemberToRemove(null);
+        invalidateWorkspaceMemberQueries();
+      },
+      onError: (err) => {
+        toast.error(extractApiError(err, "Unable to remove workspace member."));
+      },
+      onSettled: (_data, _error, memberId) => {
+        setPendingMemberIds((prev) => {
+          const next = new Set(prev);
+          next.delete(String(memberId));
+          return next;
+        });
+      },
+    }
+  );
+
+  const inviteMutation = useMutateApi(
+    (payload) =>
+      AxiosInstance.post(`/workspaces/${workspaceId}/invitations/`, payload),
+    {
+      onSuccess: (response) => {
+        const data = response?.data || {};
+        handleChange({
+          target: { name: "inviteEmail", value: "", type: "text" },
+        });
+        queryClient.invalidateQueries({
+          queryKey: ["workspace-invitations", workspaceId],
+        });
+        queryClient.invalidateQueries({
+          queryKey: ["workspace-overview", workspaceId],
+        });
+
+        if (data.token) {
+          setGeneratedTokenInfo({
+            email: data.email,
+            role: data.role,
+            token: data.token,
+          });
+          toast.success(
+            data.email_sent
+              ? `Invitation emailed to ${data.email}.`
+              : `Invitation created for ${data.email}.`
+          );
+        } else {
+          setIsInviteModalOpen(false);
+          toast.success(`Invitation sent to ${data.email}.`);
+        }
+      },
+      onError: (err) => {
+        toast.error(extractApiError(err, "Unable to send invitation."));
+      },
+    }
+  );
+
+  const revokeInviteMutation = useMutateApi(
+    (invitationId) =>
+      AxiosInstance.delete(
+        `/workspaces/${workspaceId}/invitations/${invitationId}/`
+      ),
+    {
+      onSuccess: () => {
+        toast.success("Invitation revoked.");
+        queryClient.invalidateQueries({
+          queryKey: ["workspace-invitations", workspaceId],
+        });
+      },
+      onError: (err) => {
+        toast.error(extractApiError(err, "Unable to revoke invitation."));
+      },
+      onSettled: (_data, _error, invitationId) => {
+        setPendingInviteIds((prev) => {
+          const next = new Set(prev);
+          next.delete(String(invitationId));
+          return next;
+        });
+      },
+    }
+  );
+
+  const handleToggleRole = (member) => {
+    if (pendingMemberIds.has(member.id)) return;
+    const nextRole = member.role === "manager" ? "member" : "manager";
+
+    setPendingMemberIds((prev) => {
+      const next = new Set(prev);
+      next.add(member.id);
+      return next;
+    });
+
+    toggleRoleMutation.mutate({
+      memberId: member.id,
+      nextRole,
+    });
+  };
+
+  const handleConfirmRemoveMember = () => {
+    if (!memberToRemove || removeMemberMutation.isPending) return;
+    setPendingMemberIds((prev) => {
+      const next = new Set(prev);
+      next.add(memberToRemove.id);
+      return next;
+    });
+    removeMemberMutation.mutate(memberToRemove.id);
+  };
+
+  const handleOpenInviteModal = () => {
+    setGeneratedTokenInfo(null);
+    setCopiedToken(false);
+    setIsInviteModalOpen(true);
+  };
+
+  const handleCloseInviteModal = () => {
+    setIsInviteModalOpen(false);
+    setGeneratedTokenInfo(null);
+    setCopiedToken(false);
+  };
+
+  const handleCopyInviteToken = async (tokenValue) => {
+    try {
+      await navigator.clipboard.writeText(tokenValue);
+      setCopiedToken(true);
+      setTimeout(() => setCopiedToken(false), 1800);
+    } catch {
+      // Fallback if clipboard permission is denied
+    }
   };
 
   const handleInviteSubmit = (e) => {
     e.preventDefault();
-    if (!values.inviteEmail.trim()) return;
+    if (inviteMutation.isPending) return;
+    const trimmedEmail = values.inviteEmail.trim().toLowerCase();
+    if (!trimmedEmail) return;
 
-    setInviteSent(true);
-    setTimeout(() => {
-      setInviteSent(false);
-      setIsInviteModalOpen(false);
-      handleChange({
-        target: { name: "inviteEmail", value: "", type: "text" },
-      });
-    }, 1200);
+    inviteMutation.mutate({
+      email: trimmedEmail,
+      role: values.inviteRole,
+    });
   };
 
+  const handleRevokeInvitation = (invitationId) => {
+    if (pendingInviteIds.has(invitationId)) return;
+    setPendingInviteIds((prev) => {
+      const next = new Set(prev);
+      next.add(invitationId);
+      return next;
+    });
+    revokeInviteMutation.mutate(invitationId);
+  };
+
+  if (isLoading) {
+    return <LoadingScreen message="Loading workspace members..." />;
+  }
+
+  if (isError || !membersResponse?.data) {
+    return (
+      <div className="min-h-[calc(100vh-7.5rem)] flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <p className="text-body-md text-text-muted max-w-md">
+          {extractApiError(
+            error,
+            "We could not load workspace members. Please try again."
+          )}
+        </p>
+        <div className="flex items-center gap-3">
+          <SecondaryBtn
+            type="button"
+            onClick={() => navigate(`/work-space/${workspaceId}`)}
+            text="Back to Overview"
+            className="px-4 py-2.5 rounded-xl"
+          />
+          <PrimaryBtn
+            type="button"
+            onClick={() => refetch()}
+            text="Try Again"
+            className="px-5 py-2.5 rounded-xl"
+          />
+        </div>
+      </div>
+    );
+  }
+
+  const apiMembers = Array.isArray(membersResponse.data)
+    ? membersResponse.data
+    : [];
+  const members = apiMembers.map((m) => {
+    const name =
+      m.full_name ||
+      [m.first_name, m.last_name].filter(Boolean).join(" ").trim() ||
+      (m.email ? m.email.split("@")[0] : "Member");
+    const presence = getPresenceInfo(Boolean(m.online), m.last_seen_at);
+
+    return {
+      id: String(m.id),
+      userId: String(m.user_id),
+      name,
+      email: m.email || "",
+      role: m.role || "member",
+      title:
+        m.job_title ||
+        (m.role === "manager" ? "Workspace Manager" : "Workspace Member"),
+      avatar: m.avatar_url || "",
+      status: presence.status,
+      lastActive: presence.lastActive,
+      dotClass: presence.dotClass,
+      assignedProjects: Number(m.assigned_projects_count) || 0,
+      isSelf: Boolean(userData?.id && String(userData.id) === String(m.user_id)),
+    };
+  });
+
+  const pendingInvitations = Array.isArray(invitationsResponse?.data)
+    ? invitationsResponse.data
+    : [];
+
+  const q = searchQuery.trim().toLowerCase();
   const filteredMembers = members.filter((m) => {
     if (roleFilter !== "all" && m.role !== roleFilter) return false;
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
+    if (!q) return true;
     return (
       m.name.toLowerCase().includes(q) ||
       m.email.toLowerCase().includes(q) ||
@@ -173,7 +487,7 @@ const ManageMembers = () => {
   return (
     <>
       <Helmet>
-        <title>WorkPilot | Manage Members (Workspace #{workspaceId})</title>
+        <title>WorkPilot | Manage Members ({workspaceName})</title>
       </Helmet>
 
       <div className="min-h-[calc(100vh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
@@ -190,14 +504,14 @@ const ManageMembers = () => {
                 </h1>
                 <p className="text-body-sm text-text-muted">
                   Manage team access tiers, adjust manager permissions, and
-                  dispatch invites.
+                  dispatch invites in {workspaceName}.
                 </p>
               </div>
             </div>
 
             <PrimaryBtn
               type="button"
-              onClick={() => setIsInviteModalOpen(true)}
+              onClick={handleOpenInviteModal}
               text="Invite Teammate"
               icon={<FaUserPlus className="text-xs" />}
               position="left"
@@ -228,10 +542,11 @@ const ManageMembers = () => {
                   key={tab.id}
                   type="button"
                   onClick={() => setRoleFilter(tab.id)}
-                  className={`px-3 py-1.5 rounded-lg text-label-md transition-all cursor-pointer ${roleFilter === tab.id
-                    ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
-                    : "text-text-muted hover:text-text-main"
-                    }`}
+                  className={`px-3 py-1.5 rounded-lg text-label-md transition-all cursor-pointer ${
+                    roleFilter === tab.id
+                      ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
+                      : "text-text-muted hover:text-text-main"
+                  }`}
                 >
                   <span>{tab.label}</span>
                   <span className="ml-1.5 px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-card dark:bg-surface-container-highest text-text-muted">
@@ -258,7 +573,9 @@ const ManageMembers = () => {
                 <tbody className="divide-y divide-outline-variant/25 text-body-md">
                   {filteredMembers.length > 0 ? (
                     filteredMembers.map((member) => {
-                      const isManager = member.role === "manager";
+                      const isRoleManager = member.role === "manager";
+                      const isSoleManager = isRoleManager && managerCount <= 1;
+                      const isPending = pendingMemberIds.has(member.id);
 
                       return (
                         <tr
@@ -268,24 +585,25 @@ const ManageMembers = () => {
                           <td className="py-4 px-5">
                             <div className="flex items-center gap-3.5">
                               <div className="relative shrink-0">
-                                <img
+                                <MemberAvatar
                                   src={member.avatar}
-                                  alt={member.name}
-                                  className="w-10 h-10 rounded-full object-cover ring-2 ring-outline-variant/30"
+                                  name={member.name}
                                 />
                                 <span
-                                  className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-panel dark:border-surface-container ${member.status === "Active"
-                                    ? "bg-brand-emerald"
-                                    : member.status === "Away"
-                                      ? "bg-amber-400"
-                                      : "bg-text-placeholder"
-                                    }`}
+                                  className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-panel dark:border-surface-container ${member.dotClass}`}
                                 />
                               </div>
                               <div className="min-w-0">
-                                <h3 className="font-bold text-text-main truncate">
-                                  {member.name}
-                                </h3>
+                                <div className="flex items-center gap-2">
+                                  <h3 className="font-bold text-text-main truncate">
+                                    {member.name}
+                                  </h3>
+                                  {member.isSelf && (
+                                    <span className="px-1.5 py-0.2 rounded bg-brand-cyan/15 text-brand-cyan text-[10px] font-mono font-semibold">
+                                      YOU
+                                    </span>
+                                  )}
+                                </div>
                                 <p className="text-body-sm text-text-muted truncate">
                                   {member.title} •{" "}
                                   <span className="font-mono text-xs">
@@ -298,10 +616,11 @@ const ManageMembers = () => {
 
                           <td className="py-4 px-5">
                             <span
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-caps ${isManager
-                                ? "bg-brand-orange/15 text-brand-orange border border-brand-orange/30"
-                                : "bg-brand-cyan/15 text-brand-cyan border border-brand-cyan/30"
-                                }`}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-caps ${
+                                isRoleManager
+                                  ? "bg-brand-orange/15 text-brand-orange border border-brand-orange/30"
+                                  : "bg-brand-cyan/15 text-brand-cyan border border-brand-cyan/30"
+                              }`}
                             >
                               <FaShieldAlt className="text-[10px]" />
                               {member.role}
@@ -320,19 +639,33 @@ const ManageMembers = () => {
                             <div className="inline-flex items-center gap-2">
                               <button
                                 type="button"
-                                onClick={() => handleToggleRole(member.id)}
-                                title="Toggle Manager / Member permission"
-                                className="px-3 py-1.5 rounded-lg bg-card hover:bg-brand-orange hover:text-white text-text-main text-xs font-mono font-semibold transition-colors cursor-pointer"
+                                disabled={isPending || isSoleManager}
+                                onClick={() => handleToggleRole(member)}
+                                title={
+                                  isSoleManager
+                                    ? "Workspace requires at least one active manager"
+                                    : "Toggle Manager / Member permission"
+                                }
+                                className="px-3 py-1.5 rounded-lg bg-card hover:bg-brand-orange hover:text-white text-text-main text-xs font-mono font-semibold transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                               >
-                                Make {isManager ? "Member" : "Manager"}
+                                Make {isRoleManager ? "Member" : "Manager"}
                               </button>
 
                               <button
                                 type="button"
-                                onClick={() => handleRemoveMember(member.id)}
+                                disabled={
+                                  isPending || member.isSelf || isSoleManager
+                                }
+                                onClick={() => setMemberToRemove(member)}
                                 aria-label="Remove teammate from workspace"
-                                title="Remove from workspace"
-                                className="p-2 rounded-lg text-text-muted hover:text-error hover:bg-error/10 transition-colors cursor-pointer"
+                                title={
+                                  member.isSelf
+                                    ? "You cannot remove yourself"
+                                    : isSoleManager
+                                      ? "Cannot remove the last active manager"
+                                      : "Remove from workspace"
+                                }
+                                className="p-2 rounded-lg text-text-muted hover:text-error hover:bg-error/10 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                               >
                                 <FaTrashAlt className="text-xs" />
                               </button>
@@ -352,6 +685,65 @@ const ManageMembers = () => {
               </table>
             </div>
           </section>
+
+          {/* Pending Invitations Section */}
+          {pendingInvitations.length > 0 && (
+            <section className="bg-panel dark:bg-surface-container rounded-2xl p-5 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <FaClock className="text-brand-orange text-sm" />
+                  <h2 className="text-title-md font-bold text-text-main">
+                    Pending Invitations ({pendingInvitations.length})
+                  </h2>
+                </div>
+                <span className="text-xs font-mono text-text-muted">
+                  Awaiting acceptance
+                </span>
+              </div>
+
+              <div className="divide-y divide-outline-variant/25 border border-outline-variant/30 rounded-xl overflow-hidden bg-surface-container-lowest/50">
+                {pendingInvitations.map((inv) => {
+                  const invId = String(inv.id);
+                  const isRevoking = pendingInviteIds.has(invId);
+                  return (
+                    <div
+                      key={invId}
+                      className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-8 h-8 rounded-lg bg-brand-orange/15 text-brand-orange flex items-center justify-center shrink-0">
+                          <FaEnvelope className="text-xs" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-body-md font-semibold text-text-main truncate">
+                            {inv.email}
+                          </p>
+                          <p className="text-xs text-text-muted font-mono">
+                            Invited by {inv.invited_by_name} •{" "}
+                            {formatRelativeTime(inv.created_at)}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono uppercase font-semibold bg-card dark:bg-surface-container-highest text-text-muted border border-outline-variant/40">
+                          {inv.role}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={isRevoking}
+                          onClick={() => handleRevokeInvitation(invId)}
+                          className="px-3 py-1 rounded-lg bg-error/10 hover:bg-error text-error hover:text-white text-xs font-mono font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          {isRevoking ? "Revoking..." : "Revoke"}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
         </main>
 
         {/* =========================================================
@@ -360,7 +752,7 @@ const ManageMembers = () => {
         {isInviteModalOpen && (
           <div
             onClick={(e) => {
-              if (e.target === e.currentTarget) setIsInviteModalOpen(false);
+              if (e.target === e.currentTarget) handleCloseInviteModal();
             }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
           >
@@ -375,72 +767,197 @@ const ManageMembers = () => {
                       Invite Teammate
                     </h3>
                     <p className="text-body-sm text-on-surface-variant">
-                      Send an encrypted token invitation to join Workspace #{workspaceId}.
+                      Send an invitation token to join {workspaceName}.
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setIsInviteModalOpen(false)}
+                  onClick={handleCloseInviteModal}
                   className="text-on-surface-variant hover:text-on-surface p-1.5 rounded-lg cursor-pointer"
                 >
                   <FaTimes />
                 </button>
               </div>
 
-              <form
-                onSubmit={handleInviteSubmit}
-                className="p-6 flex flex-col gap-4"
-              >
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-label-md text-on-surface">
-                    Corporate Email Address{" "}
-                    <span className="text-brand-orange">*</span>
-                  </label>
-                  <input
-                    ref={inviteInputRef}
-                    type="email"
-                    name="inviteEmail"
-                    required
-                    value={values.inviteEmail}
-                    onChange={handleChange}
-                    placeholder="teammate@company.com"
-                    className="input-kinetic bg-surface-container-lowest"
-                  />
-                </div>
+              {generatedTokenInfo ? (
+                <div className="p-6 flex flex-col gap-4">
+                  <div className="p-4 rounded-xl bg-brand-emerald/10 border border-brand-emerald/30 flex flex-col gap-2">
+                    <div className="flex items-center gap-2 text-brand-emerald font-semibold text-body-md">
+                      <FaCheck className="text-xs" />
+                      <span>
+                        Invitation generated for {generatedTokenInfo.email} (
+                        {generatedTokenInfo.role})
+                      </span>
+                    </div>
+                    <p className="text-body-sm text-text-muted">
+                      Share this invitation token so they can join from their
+                      Workspaces page:
+                    </p>
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-surface-container-lowest border border-outline-variant/40">
+                      <code className="text-xs font-mono text-brand-orange truncate">
+                        {generatedTokenInfo.token}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleCopyInviteToken(generatedTokenInfo.token)
+                        }
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-card hover:bg-brand-orange hover:text-white text-xs font-mono font-semibold transition-colors cursor-pointer shrink-0"
+                      >
+                        {copiedToken ? (
+                          <>
+                            <FaCheck className="text-[10px]" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <FaCopy className="text-[10px]" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-label-md text-on-surface">
-                    Initial Access Tier
-                  </label>
-                  <select
-                    name="inviteRole"
-                    value={values.inviteRole}
-                    onChange={handleChange}
-                    className="input-kinetic bg-surface-container-lowest"
-                  >
-                    <option value="member">Member (Standard Access)</option>
-                    <option value="manager">Manager (Admin Access)</option>
-                  </select>
+                  <div className="flex items-center justify-end gap-2">
+                    <SecondaryBtn
+                      type="button"
+                      onClick={() => setGeneratedTokenInfo(null)}
+                      text="Invite Another"
+                      className="px-4 py-2 rounded-lg text-xs"
+                    />
+                    <PrimaryBtn
+                      type="button"
+                      onClick={handleCloseInviteModal}
+                      text="Done"
+                      className="px-5 py-2 rounded-lg text-xs"
+                    />
+                  </div>
                 </div>
+              ) : (
+                <form
+                  onSubmit={handleInviteSubmit}
+                  className="p-6 flex flex-col gap-4"
+                >
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-label-md text-on-surface">
+                      Corporate Email Address{" "}
+                      <span className="text-brand-orange">*</span>
+                    </label>
+                    <input
+                      ref={inviteInputRef}
+                      type="email"
+                      name="inviteEmail"
+                      required
+                      value={values.inviteEmail}
+                      onChange={handleChange}
+                      placeholder="teammate@company.com"
+                      className="input-kinetic bg-surface-container-lowest"
+                    />
+                  </div>
 
-                <div className="pt-4 mt-2 border-t border-outline-variant/30 flex items-center justify-end gap-2.5">
-                  <GhostBtn
-                    type="button"
-                    onClick={() => setIsInviteModalOpen(false)}
-                    text="Cancel"
-                    className="px-4 py-2.5 rounded-lg"
-                  />
-                  <PrimaryBtn
-                    type="submit"
-                    disabled={inviteSent}
-                    text={inviteSent ? "Invite Dispatched!" : "Send Invitation"}
-                    icon={inviteSent && <FaCheck className="text-xs" />}
-                    position="left"
-                    className="px-5 py-2.5 rounded-lg shadow-orange-glow"
-                  />
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-label-md text-on-surface">
+                      Initial Access Tier
+                    </label>
+                    <select
+                      name="inviteRole"
+                      value={values.inviteRole}
+                      onChange={handleChange}
+                      className="input-kinetic bg-surface-container-lowest"
+                    >
+                      <option value="member">Member (Standard Access)</option>
+                      <option value="manager">Manager (Admin Access)</option>
+                    </select>
+                  </div>
+
+                  <div className="pt-4 mt-2 border-t border-outline-variant/30 flex items-center justify-end gap-2.5">
+                    <GhostBtn
+                      type="button"
+                      onClick={handleCloseInviteModal}
+                      text="Cancel"
+                      className="px-4 py-2.5 rounded-lg"
+                    />
+                    <PrimaryBtn
+                      type="submit"
+                      disabled={inviteMutation.isPending}
+                      text={
+                        inviteMutation.isPending
+                          ? "Sending Invite..."
+                          : "Send Invitation"
+                      }
+                      icon={
+                        inviteMutation.isPending && (
+                          <FaSpinner className="text-xs animate-spin" />
+                        )
+                      }
+                      position="left"
+                      className="px-5 py-2.5 rounded-lg shadow-orange-glow disabled:opacity-60"
+                    />
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================
+            CONFIRM REMOVE MEMBER MODAL
+           ========================================================= */}
+        {memberToRemove && (
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !removeMemberMutation.isPending) {
+                setMemberToRemove(null);
+              }
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+          >
+            <div className="w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl p-6 flex flex-col gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-error/15 border border-error/30 text-error flex items-center justify-center shrink-0">
+                  <FaExclamationTriangle className="text-base" />
                 </div>
-              </form>
+                <div>
+                  <h3 className="text-headline-sm font-bold text-text-main">
+                    Remove Teammate
+                  </h3>
+                  <p className="text-body-sm text-text-muted mt-1">
+                    Remove{" "}
+                    <strong className="text-text-main">
+                      {memberToRemove.name}
+                    </strong>{" "}
+                    ({memberToRemove.email}) from {workspaceName}? Open tasks
+                    assigned to them will be unassigned.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant/30">
+                <GhostBtn
+                  type="button"
+                  disabled={removeMemberMutation.isPending}
+                  onClick={() => setMemberToRemove(null)}
+                  text="Cancel"
+                  className="px-4 py-2 rounded-lg"
+                />
+                <button
+                  type="button"
+                  disabled={removeMemberMutation.isPending}
+                  onClick={handleConfirmRemoveMember}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-error hover:brightness-110 text-white text-label-md font-semibold transition-all cursor-pointer disabled:opacity-60"
+                >
+                  {removeMemberMutation.isPending && (
+                    <FaSpinner className="text-xs animate-spin" />
+                  )}
+                  <span>
+                    {removeMemberMutation.isPending
+                      ? "Removing..."
+                      : "Remove Member"}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
         )}

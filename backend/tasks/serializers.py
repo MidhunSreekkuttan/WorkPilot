@@ -3,12 +3,20 @@ from rest_framework import serializers
 from django.utils import timezone
 
 from workspaces.models import WorkspaceMembership
+from workspaces.serializers import serialize_workspace_actor
 from .models import Task, TaskComment, TaskAttachment
 
 class TaskSerializer(serializers.ModelSerializer):
-    
+    short_code = serializers.SerializerMethodField()
+    project_name = serializers.CharField(source="project.name", read_only=True)
+    project_code = serializers.SerializerMethodField()
+    status_display = serializers.CharField(source="get_status_display", read_only=True)
+    priority_display = serializers.CharField(source="get_priority_display", read_only=True)
     assigned_to = serializers.SerializerMethodField()
+    assigned_by = serializers.SerializerMethodField()
     created_by_name = serializers.SerializerMethodField()
+    is_mine = serializers.SerializerMethodField()
+    is_overdue = serializers.SerializerMethodField()
     attachments_count = serializers.IntegerField(read_only=True, default=0)
     comments_count = serializers.IntegerField(read_only=True, default=0)
     
@@ -16,40 +24,60 @@ class TaskSerializer(serializers.ModelSerializer):
         model = Task
         fields = [
             "id",
+            "short_code",
             "project",
+            "project_name",
+            "project_code",
             "title",
             "description",
             "assigned_to",
+            "assigned_by",
             "created_by",
             "created_by_name",
             "status",
+            "status_display",
             "priority",
+            "priority_display",
             "due_date",
             "completed_at",
+            "is_mine",
+            "is_overdue",
             "attachments_count",
             "comments_count",
             "created_at",
             "updated_at",
         ]
         read_only_fields=fields
+
+    def get_short_code(self, obj):
+        return f"WP-{str(obj.id).split('-')[0][:6].upper()}"
+
+    def get_project_code(self, obj):
+        code_map = self.context.get("project_code_map", {})
+        return code_map.get(obj.project_id) or f"PRJ-{str(obj.project_id).split('-')[0][:4].upper()}"
         
     def get_assigned_to(self, obj):
-        
         membership = obj.assigned_to
         if not membership:
             return None
-        
-        user = membership.user
-        
-        return {
-            "membership_id":str(membership.id),
-            "user_id":str(user.id),
-            "full_name":user.get_full_name() or user.email.split("@")[0],
-            "email":user.email,
-            "avatar_url":user.avatar_url,
-            "job_title": user.job_title,
-            "workspace_role": membership.role,
-        }
+        return serialize_workspace_actor(membership.user, membership)
+
+    def get_assigned_by(self, obj):
+        membership_map = self.context.get("memberships_by_user_id", {})
+        return serialize_workspace_actor(
+            obj.created_by,
+            membership_map.get(obj.created_by_id),
+        )
+
+    def get_is_mine(self, obj):
+        current_membership_id = self.context.get("current_membership_id")
+        return bool(current_membership_id and obj.assigned_to_id == current_membership_id)
+
+    def get_is_overdue(self, obj):
+        if not obj.due_date or obj.status == Task.Status.COMPLETED:
+            return False
+        now = self.context.get("now") or timezone.now()
+        return obj.due_date < now
         
     def get_created_by_name(self, obj):
         
@@ -140,8 +168,8 @@ class TaskWriteSerializer(serializers.ModelSerializer):
         if instance.status == Task.Status.COMPLETED:
             if not instance.completed_at:
                 instance.completed_at = timezone.now()
-            else:
-                instance.completed_at = None
+        else:
+            instance.completed_at = None
                 
         instance.save()
         return instance

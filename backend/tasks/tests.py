@@ -1,3 +1,273 @@
-from django.test import TestCase
+from datetime import timedelta
 
-# Create your tests here.
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.urls import reverse
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+from projects.models import Project, ProjectMembership
+from tasks.models import Task
+from workspaces.models import Workspace, WorkspaceMembership
+
+User = get_user_model()
+
+
+class WorkspaceAndMemberTasksAPITests(APITestCase):
+    def setUp(self):
+        self.now = timezone.now()
+        self.manager_user = User.objects.create_user(
+            email="manager@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="Sarah",
+            last_name="Kim",
+        )
+        self.member_user = User.objects.create_user(
+            email="dev@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="Alex",
+            last_name="Chen",
+        )
+        self.outsider_user = User.objects.create_user(
+            email="outsider@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="Chris",
+            last_name="Walker",
+        )
+
+        self.workspace = Workspace.objects.create(
+            name="Core Hub",
+            slug="core-hub--55667788",
+            created_by=self.manager_user,
+        )
+        self.manager_membership = WorkspaceMembership.objects.create(
+            workspace=self.workspace,
+            user=self.manager_user,
+            role=WorkspaceMembership.Role.MANAGER,
+        )
+        self.member_membership = WorkspaceMembership.objects.create(
+            workspace=self.workspace,
+            user=self.member_user,
+            role=WorkspaceMembership.Role.MEMBER,
+        )
+
+        self.project_alpha = Project.objects.create(
+            workspace=self.workspace,
+            name="Alpha API",
+            status=Project.Status.ACTIVE,
+            created_by=self.manager_user,
+        )
+        self.project_beta = Project.objects.create(
+            workspace=self.workspace,
+            name="Beta Internal",
+            status=Project.Status.ACTIVE,
+            created_by=self.manager_user,
+        )
+
+        ProjectMembership.objects.create(
+            project=self.project_alpha,
+            membership=self.manager_membership,
+            added_by=self.manager_user,
+        )
+        ProjectMembership.objects.create(
+            project=self.project_alpha,
+            membership=self.member_membership,
+            added_by=self.manager_user,
+        )
+        ProjectMembership.objects.create(
+            project=self.project_beta,
+            membership=self.manager_membership,
+            added_by=self.manager_user,
+        )
+
+        self.member_task = Task.objects.create(
+            project=self.project_alpha,
+            title="Implement rate limiter",
+            assigned_to=self.member_membership,
+            created_by=self.manager_user,
+            status=Task.Status.IN_PROGRESS,
+            priority=Task.Priority.HIGH,
+            due_date=self.now - timedelta(hours=3),
+        )
+        self.manager_alpha_task = Task.objects.create(
+            project=self.project_alpha,
+            title="Review metrics alert",
+            assigned_to=self.manager_membership,
+            created_by=self.manager_user,
+            status=Task.Status.IN_REVIEW,
+            priority=Task.Priority.MEDIUM,
+        )
+        self.beta_task = Task.objects.create(
+            project=self.project_beta,
+            title="Private infra cleanup",
+            assigned_to=self.manager_membership,
+            created_by=self.manager_user,
+            status=Task.Status.TODO,
+            priority=Task.Priority.URGENT,
+        )
+
+        self.workspace_tasks_url = reverse(
+            "workspace-tasks",
+            kwargs={"workspace_id": self.workspace.id},
+        )
+
+    def test_workspace_tasks_scoping_filters_and_project_codes(self):
+        self.client.force_authenticate(user=self.outsider_user)
+        self.assertEqual(
+            self.client.get(self.workspace_tasks_url).status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+        # Manager sees all 3 tasks across both projects with PRJ codes
+        self.client.force_authenticate(user=self.manager_user)
+        manager_resp = self.client.get(self.workspace_tasks_url)
+        self.assertEqual(manager_resp.status_code, status.HTTP_200_OK)
+        items = manager_resp.json()
+        self.assertEqual(len(items), 3)
+        by_id = {item["id"]: item for item in items}
+        self.assertEqual(by_id[str(self.member_task.id)]["project_code"], "PRJ-01")
+        self.assertEqual(by_id[str(self.member_task.id)]["project_name"], "Alpha API")
+        self.assertEqual(by_id[str(self.beta_task.id)]["project_code"], "PRJ-02")
+
+        # Filters (?overdue=true, ?project=...)
+        overdue_resp = self.client.get(self.workspace_tasks_url, {"overdue": "true"})
+        self.assertEqual(overdue_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual([t["id"] for t in overdue_resp.json()], [str(self.member_task.id)])
+
+        # Member only sees Alpha tasks; ?mine=true returns only tasks assigned to member
+        self.client.force_authenticate(user=self.member_user)
+        member_all = self.client.get(self.workspace_tasks_url)
+        self.assertEqual(member_all.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            {t["id"] for t in member_all.json()},
+            {str(self.member_task.id), str(self.manager_alpha_task.id)},
+        )
+
+        mine_resp = self.client.get(self.workspace_tasks_url, {"mine": "true"})
+        self.assertEqual(mine_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual([t["id"] for t in mine_resp.json()], [str(self.member_task.id)])
+
+    def test_member_status_update_comments_and_attachments(self):
+        self.client.force_authenticate(user=self.member_user)
+        detail_url = reverse(
+            "task-detail",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "project_id": self.project_alpha.id,
+                "task_id": self.member_task.id,
+            },
+        )
+        other_detail_url = reverse(
+            "task-detail",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "project_id": self.project_alpha.id,
+                "task_id": self.manager_alpha_task.id,
+            },
+        )
+
+        # Member cannot edit another user's task or non-status fields
+        self.assertEqual(
+            self.client.patch(
+                other_detail_url, data={"status": "completed"}, format="json"
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.patch(
+                detail_url, data={"title": "Hijacked"}, format="json"
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # Member updates own task status
+        status_resp = self.client.patch(
+            detail_url, data={"status": "completed"}, format="json"
+        )
+        self.assertEqual(status_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(status_resp.json()["status"], "completed")
+        self.assertIsNotNone(status_resp.json()["completed_at"])
+
+        # Member posts, edits, and deletes own comment
+        comments_url = reverse(
+            "task-comments",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "project_id": self.project_alpha.id,
+                "task_id": self.member_task.id,
+            },
+        )
+        comment_resp = self.client.post(
+            comments_url, data={"content": "Added unit coverage"}, format="json"
+        )
+        self.assertEqual(comment_resp.status_code, status.HTTP_201_CREATED)
+        comment_id = comment_resp.json()["id"]
+
+        comment_detail_url = reverse(
+            "task-comment-detail",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "project_id": self.project_alpha.id,
+                "task_id": self.member_task.id,
+                "comment_id": comment_id,
+            },
+        )
+        self.assertEqual(
+            self.client.patch(
+                comment_detail_url,
+                data={"content": "Added unit coverage & benchmark"},
+                format="json",
+            ).status_code,
+            status.HTTP_200_OK,
+        )
+        self.assertEqual(
+            self.client.delete(comment_detail_url).status_code,
+            status.HTTP_204_NO_CONTENT,
+        )
+
+        # Member uploads, downloads, and deletes own attachment
+        attachments_url = reverse(
+            "task-attachments",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "project_id": self.project_alpha.id,
+                "task_id": self.member_task.id,
+            },
+        )
+        uploaded = SimpleUploadedFile(
+            "benchmark.txt", b"latency=4ms", content_type="text/plain"
+        )
+        attach_resp = self.client.post(
+            attachments_url, data={"file": uploaded}, format="multipart"
+        )
+        self.assertEqual(attach_resp.status_code, status.HTTP_201_CREATED)
+        attachment_id = attach_resp.json()["id"]
+
+        download_url = reverse(
+            "task-attachment-download",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "project_id": self.project_alpha.id,
+                "task_id": self.member_task.id,
+                "attachment_id": attachment_id,
+            },
+        )
+        dl_resp = self.client.get(download_url)
+        self.assertEqual(dl_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(b"".join(dl_resp.streaming_content), b"latency=4ms")
+        dl_resp.close()
+
+        attach_detail_url = reverse(
+            "task-attachment-detail",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "project_id": self.project_alpha.id,
+                "task_id": self.member_task.id,
+                "attachment_id": attachment_id,
+            },
+        )
+        self.assertEqual(
+            self.client.delete(attach_detail_url).status_code,
+            status.HTTP_204_NO_CONTENT,
+        )
