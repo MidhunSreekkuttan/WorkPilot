@@ -61,7 +61,6 @@ const WorkspaceSettings = () => {
     `/workspaces/${workspaceId}/`,
     {
       enabled: Boolean(workspaceId),
-      staleTime: 30 * 1000,
     }
   );
 
@@ -129,7 +128,7 @@ const WorkspaceSettings = () => {
     };
   }, [isDeleteModalOpen, deleteWorkspaceMutation.isPending]);
 
-  if (isLoading) {
+  if (isLoading && !workspaceResponse) {
     return (
       <WorkspaceSkeleton
         variant="settings"

@@ -22,6 +22,7 @@ import {
 } from "react-icons/fa";
 import AxiosInstance from "../../../configs/AxiosInstance";
 import WorkspaceSkeleton from "../../shared/components/WorkspaceLoaders";
+import RefreshDataButton from "../../../components/RefreshDataButton";
 import {
   TASK_PRIORITY_OPTIONS,
   TASK_STATUS_COLUMNS,
@@ -71,7 +72,6 @@ const MyTasks = () => {
     `/workspaces/${workspaceId}/tasks/?mine=true`,
     {
       enabled: Boolean(workspaceId),
-      staleTime: 30 * 1000,
     }
   );
 
@@ -271,7 +271,10 @@ const MyTasks = () => {
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 self-start lg:self-center shrink-0">
+              <div className="flex flex-wrap items-center gap-3 self-start lg:self-center shrink-0">
+                <RefreshDataButton
+                  queryKeys={[["my-tasks", workspaceId]]}
+                />
                 <div className="inline-flex items-center bg-surface-container-lowest p-1 rounded-xl border border-outline-variant/40">
                   <button
                     type="button"

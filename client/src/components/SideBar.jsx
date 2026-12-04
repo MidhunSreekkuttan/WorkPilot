@@ -7,10 +7,12 @@ import {
   FaUserFriends
 } from "react-icons/fa";
 import { NavLink } from 'react-router-dom'
+import { useQueryClient } from "@tanstack/react-query";
 import { useGlobalUserContext } from "../context/GlobalUserContext";
 import { useSocket } from "../context/SocketContext";
 import { toast } from "react-toastify";
 import AxiosInstance from "../configs/AxiosInstance";
+import { clearUserIndexedDBCache } from "../configs/IndexDB";
 
 const NavItem = ({ icon: Icon, label, active, badge = 0, ...props }) => {
   return (
@@ -46,12 +48,16 @@ const navigations = [
 
 const SideBar = () => {
 
+  const queryClient = useQueryClient()
   const { userData, setUserData } = useGlobalUserContext()
   const { isConnected, unreadChatCount } = useSocket()
 
   const logout = async () => {
     try {
+      const uid = userData?.id
       const { data } = await AxiosInstance.post("/auth/logout/")
+      await clearUserIndexedDBCache(uid)
+      queryClient.clear()
       setUserData(null)
       toast.info(data?.message)
     } catch (error) {

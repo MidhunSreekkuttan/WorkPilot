@@ -108,7 +108,6 @@ const WorkspaceNavigation = ({
         `/workspaces/${workspaceId}/overview/`,
         {
             enabled: Boolean(workspaceId),
-            staleTime: 30 * 1000,
         }
     );
 

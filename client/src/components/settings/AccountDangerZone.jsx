@@ -9,6 +9,7 @@ import {
   FaTimes,
 } from "react-icons/fa";
 import AxiosInstance from "../../configs/AxiosInstance";
+import { clearUserIndexedDBCache } from "../../configs/IndexDB";
 import { GhostBtn } from "../../configs/UseBtn";
 import { extractApiError } from "../../configs/workspaceHelpers";
 import { useGlobalUserContext } from "../../context/GlobalUserContext";
@@ -30,9 +31,11 @@ const AccountDangerZone = () => {
     (payload) => AxiosInstance.post("/auth/account/deactivate/", payload),
     {
       onSuccess: () => {
+        const uid = userData?.id;
         setIsModalOpen(false);
         setUserData(null);
         queryClient.clear();
+        void clearUserIndexedDBCache(uid);
         toast.info("Your WorkPilot account has been deactivated.");
         navigate("/login", { replace: true });
       },

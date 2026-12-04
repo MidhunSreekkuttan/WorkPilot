@@ -27,6 +27,7 @@ import {
 import AxiosInstance from "../../../configs/AxiosInstance";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
 import WorkspaceSkeleton from "../components/WorkspaceLoaders";
+import RefreshDataButton from "../../../components/RefreshDataButton";
 import { useGlobalUserContext } from "../../../context/GlobalUserContext";
 import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
 import useForm from "../../../coustom-hooks/UseForm";
@@ -167,7 +168,6 @@ const WorkspaceProjects = () => {
     `/workspaces/${workspaceId}/projects/`,
     {
       enabled: Boolean(workspaceId),
-      staleTime: 30 * 1000,
     }
   );
 
@@ -176,7 +176,6 @@ const WorkspaceProjects = () => {
     `/workspaces/${workspaceId}/members/`,
     {
       enabled: Boolean(workspaceId) && isManager,
-      staleTime: 60 * 1000,
     }
   );
 
@@ -432,6 +431,9 @@ const WorkspaceProjects = () => {
 
               {/* Search, View Switcher & Manager CTA */}
               <div className="flex flex-wrap items-center gap-3">
+                <RefreshDataButton
+                  queryKeys={[["workspace-projects", workspaceId]]}
+                />
                 <div className="relative flex items-center flex-1 sm:flex-initial min-w-[220px]">
                   <FaSearch className="absolute left-3.5 text-text-muted text-xs pointer-events-none" />
                   <input

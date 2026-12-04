@@ -12,6 +12,7 @@ import {
   FaSpinner,
 } from "react-icons/fa";
 import AxiosInstance from "../../configs/AxiosInstance";
+import { clearUserIndexedDBCache } from "../../configs/IndexDB";
 import { PrimaryBtn, SecondaryBtn } from "../../configs/UseBtn";
 import { extractApiError } from "../../configs/workspaceHelpers";
 import { useGlobalUserContext } from "../../context/GlobalUserContext";
@@ -74,8 +75,10 @@ const SecuritySettings = () => {
     () => AxiosInstance.post("/auth/logout/"),
     {
       onSuccess: () => {
+        const uid = userData?.id;
         setUserData(null);
         queryClient.clear();
+        void clearUserIndexedDBCache(uid);
         toast.info("Signed out cleanly.");
         navigate("/login", { replace: true });
       },

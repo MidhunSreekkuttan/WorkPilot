@@ -57,7 +57,6 @@ const ProfileSettings = () => {
     "/auth/profile/",
     {
       enabled: Boolean(userData),
-      staleTime: 30 * 1000,
     }
   );
 

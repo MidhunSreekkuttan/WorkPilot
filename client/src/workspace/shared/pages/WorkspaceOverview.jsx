@@ -24,6 +24,7 @@ import {
 } from "react-icons/fa";
 import CreateWorkSpace from "../../../components/CreateWorkSpace";
 import JoinWorkSpace from "../../../components/JoinWorkSpace";
+import RefreshDataButton from "../../../components/RefreshDataButton";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
 import {
   extractApiError,
@@ -249,10 +250,7 @@ const WorkspaceOverview = () => {
 
   const { data: dashboardResponse, isLoading, isError, refetch } = useFetchApi(
     ["workspace-dashboard"],
-    "/workspaces/dashboard/",
-    {
-      staleTime: 30 * 1000,
-    }
+    "/workspaces/dashboard/"
   )
 
   const apiWorkspaces = Array.isArray(dashboardResponse?.data) ? dashboardResponse?.data : []
@@ -503,6 +501,9 @@ const WorkspaceOverview = () => {
 
             {/* Action Triggers */}
             <div className="relative z-10 flex flex-wrap items-center gap-3 shrink-0">
+              <RefreshDataButton
+                queryKeys={[["workspace-dashboard"], ["workspace"]]}
+              />
               <SecondaryBtn
                 type="button"
                 onClick={() => setActiveModal("join")}

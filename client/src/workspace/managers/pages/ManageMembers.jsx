@@ -123,7 +123,6 @@ const ManageMembers = () => {
     `/workspaces/${workspaceId}/members/`,
     {
       enabled: Boolean(workspaceId),
-      staleTime: 30 * 1000,
     }
   );
 
@@ -132,7 +131,6 @@ const ManageMembers = () => {
     `/workspaces/${workspaceId}/invitations/`,
     {
       enabled: Boolean(workspaceId),
-      staleTime: 30 * 1000,
     }
   );
 
@@ -381,7 +379,7 @@ const ManageMembers = () => {
     revokeInviteMutation.mutate(invitationId);
   };
 
-  if (isLoading) {
+  if (isLoading && !membersResponse) {
     return (
       <WorkspaceSkeleton
         variant="members"

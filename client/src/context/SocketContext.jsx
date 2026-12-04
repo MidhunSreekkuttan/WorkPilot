@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { io } from "socket.io-client";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   fetchChatUnreadCount,
   fetchSocketToken,
@@ -25,6 +26,7 @@ const resolveSocketUrl = () => {
 };
 
 export const SocketContextProvider = ({ children }) => {
+  const queryClient = useQueryClient();
   const { userData, isAuthenticated, isLoading } = useGlobalUserContext();
   const currentUserId = userData?.id ? String(userData.id) : null;
 
@@ -45,11 +47,12 @@ export const SocketContextProvider = ({ children }) => {
     try {
       const count = await fetchChatUnreadCount();
       setUnreadChatCount(count);
+      queryClient.setQueryData(["chats", "unread-count"], count);
       return count;
     } catch {
       return 0;
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, queryClient]);
 
   useEffect(() => {
     if (isLoading || !isAuthenticated || !currentUserId) {
@@ -152,13 +155,82 @@ export const SocketContextProvider = ({ children }) => {
 
       client.on("chat:message", (msg) => {
         if (cancelled || !msg) return;
-        if (String(msg.sender_id) !== currentUserId) {
+        const fromOther = String(msg.sender_id) !== currentUserId;
+        if (fromOther) {
           setUnreadChatCount((prev) => prev + 1);
+          queryClient.invalidateQueries({ queryKey: ["notifications-unread-count"] });
+          queryClient.invalidateQueries({ queryKey: ["notifications-feed"] });
+        }
+
+        const convId = msg.conversation_id ? String(msg.conversation_id) : "";
+        if (convId) {
+          queryClient.setQueryData(["chats", "messages", convId], (old) => {
+            if (!old || !Array.isArray(old.messages)) return old;
+            if (old.messages.some((m) => String(m.id) === String(msg.id))) {
+              return old;
+            }
+            return {
+              ...old,
+              messages: [...old.messages, msg],
+            };
+          });
+
+          let foundInList = false;
+          queryClient.setQueryData(["chats", "conversations"], (oldList) => {
+            if (!Array.isArray(oldList)) return oldList;
+            const updated = oldList.map((conv) => {
+              if (String(conv.id) !== convId) return conv;
+              foundInList = true;
+              return {
+                ...conv,
+                last_message: {
+                  id: msg.id,
+                  content: msg.content,
+                  sender_id: msg.sender_id,
+                  created_at: msg.created_at,
+                  is_read: msg.is_read,
+                },
+                last_message_at: msg.created_at,
+                unread_count: fromOther ? (conv.unread_count || 0) + 1 : conv.unread_count,
+                updated_at: msg.created_at,
+              };
+            });
+            updated.sort(
+              (a, b) =>
+                new Date(b.last_message_at || b.updated_at || 0).getTime() -
+                new Date(a.last_message_at || a.updated_at || 0).getTime()
+            );
+            return updated;
+          });
+          if (!foundInList) {
+            queryClient.invalidateQueries({ queryKey: ["chats", "conversations"] });
+          }
         }
       });
 
       client.on("chat:read_receipt", (receipt) => {
         if (cancelled || !receipt) return;
+        const convId = receipt.conversationId ? String(receipt.conversationId) : "";
+        const idSet = new Set(Array.isArray(receipt.messageIds) ? receipt.messageIds : []);
+        if (convId) {
+          queryClient.setQueryData(["chats", "messages", convId], (old) => {
+            if (!old || !Array.isArray(old.messages)) return old;
+            return {
+              ...old,
+              messages: old.messages.map((m) =>
+                idSet.size === 0 || idSet.has(m.id) ? { ...m, is_read: true } : m
+              ),
+            };
+          });
+          if (String(receipt.readerId) === currentUserId) {
+            queryClient.setQueryData(["chats", "conversations"], (oldList) => {
+              if (!Array.isArray(oldList)) return oldList;
+              return oldList.map((conv) =>
+                String(conv.id) === convId ? { ...conv, unread_count: 0 } : conv
+              );
+            });
+          }
+        }
         if (String(receipt.readerId) === currentUserId) {
           refreshUnreadChatCount();
         }
@@ -176,7 +248,7 @@ export const SocketContextProvider = ({ children }) => {
       setSocket(null);
       setIsConnected(false);
     };
-  }, [currentUserId, isAuthenticated, isLoading, refreshUnreadChatCount]);
+  }, [currentUserId, isAuthenticated, isLoading, refreshUnreadChatCount, queryClient]);
 
   const activeSocket = isAuthenticated ? socket : null;
   const activeIsConnected = isAuthenticated && isConnected;

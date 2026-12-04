@@ -120,7 +120,6 @@ export const TaskDiscussionAndFiles = ({
     `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/comments/`,
     {
       enabled: Boolean(workspaceId && projectId && taskId),
-      staleTime: 15 * 1000,
     }
   );
 
@@ -130,7 +129,6 @@ export const TaskDiscussionAndFiles = ({
       `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/attachments/`,
       {
         enabled: Boolean(workspaceId && projectId && taskId),
-        staleTime: 15 * 1000,
       }
     );
 

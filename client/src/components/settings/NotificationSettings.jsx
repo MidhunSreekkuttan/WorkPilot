@@ -111,7 +111,6 @@ const NotificationSettings = () => {
   } = useFetchApi(["notification-preferences"], "/notifications/preferences/", {
     enabled: Boolean(isAuthenticated),
     queryFn: fetchNotificationPreferences,
-    staleTime: 30 * 1000,
   });
 
   const preferences = {
