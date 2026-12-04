@@ -8,6 +8,7 @@ class Notification(models.Model):
         TASK = "task", "Task"
         WORKSPACE = "workspace", "Workspace"
         PROJECT = "project", "Project"
+        SOCIAL = "social", "Social"
 
     class Priority(models.TextChoices):
         LOW = "low", "Low"
@@ -35,6 +36,10 @@ class Notification(models.Model):
         PROJECT_MEMBER_ADDED = "project_member_added", "Added to Project"
         PROJECT_STATUS_CHANGED = "project_status_changed", "Project Status Changed"
         WORKSPACE_FILE_UPLOADED = "workspace_file_uploaded", "File Uploaded"
+
+        FRIEND_REQUEST_RECEIVED = "friend_request_received", "Friend Request Received"
+        FRIEND_REQUEST_ACCEPTED = "friend_request_accepted", "Friend Request Accepted"
+        CHAT_MESSAGE_RECEIVED = "chat_message_received", "Chat Message Received"
 
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -137,6 +142,7 @@ class NotificationPreference(models.Model):
     deadline_reminders = models.BooleanField(default=True)
     workspace_notifications = models.BooleanField(default=True)
     project_notifications = models.BooleanField(default=True)
+    social_notifications = models.BooleanField(default=True)
     low_priority_notifications = models.BooleanField(default=True)
 
     updated_at = models.DateTimeField(auto_now=True)
@@ -150,6 +156,7 @@ class NotificationPreference(models.Model):
             "deadline_reminders": True,
             "workspace_notifications": True,
             "project_notifications": True,
+            "social_notifications": True,
             "low_priority_notifications": True,
         }
 

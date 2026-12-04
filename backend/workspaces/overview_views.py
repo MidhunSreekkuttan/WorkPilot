@@ -223,13 +223,6 @@ class WorkspaceOverviewView(APIView):
         membership = get_workspace_membership(request.user, workspace_id)
         workspace = membership.workspace
         now = timezone.now()
-
-        # Keep the current user's online presence fresh without extra save signals.
-        if not request.user.last_seen_at or (now - request.user.last_seen_at) > timedelta(seconds=60):
-            User.objects.filter(pk=request.user.pk).update(last_seen_at=now)
-            request.user.last_seen_at = now
-
-        online_threshold = now - timedelta(minutes=5)
         is_manager = membership.role == WorkspaceMembership.Role.MANAGER
 
         # Fetch projects with annotations and active project contributors.
@@ -316,12 +309,6 @@ class WorkspaceOverviewView(APIView):
                 if task.assigned_to_id not in member_current_task:
                     member_current_task[task.assigned_to_id] = task
 
-        online_count = sum(
-            1
-            for m in squad_members
-            if m.user.last_seen_at and m.user.last_seen_at >= online_threshold
-        )
-
         activities_today_count = ActivityLog.objects.filter(
             workspace=workspace,
             created_at__gte=now - timedelta(hours=24),
@@ -353,7 +340,6 @@ class WorkspaceOverviewView(APIView):
                 "role": membership.role,
                 "current_membership_id": str(membership.id),
                 "member_count": len(squad_members),
-                "online_count": online_count,
                 "created_at": workspace.created_at.isoformat(),
             },
             "kpis": kpis,
@@ -367,7 +353,6 @@ class WorkspaceOverviewView(APIView):
                 squad_members,
                 many=True,
                 context={
-                    "online_threshold": online_threshold,
                     "member_current_task": member_current_task,
                 },
             ).data,

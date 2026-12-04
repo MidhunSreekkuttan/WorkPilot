@@ -1,9 +1,7 @@
 import { Navigate, Outlet, useLocation, useParams } from "react-router-dom"
 import WorkspaceNavigation from "../workspace/shared/components/WorkspaceNavigation"
+import WorkspaceSkeleton from "../workspace/shared/components/WorkspaceLoaders";
 import { useFetchApi } from "../coustom-hooks/UseCallApi";
-import LoadingScreen from "../components/LoadingScreen";
-import { useEffect } from "react";
-import localforage from 'localforage'
 
 const WorkSpaceLayout = () => {
     const { workspaceId } = useParams();
@@ -11,12 +9,9 @@ const WorkSpaceLayout = () => {
     const { pathname } = useLocation()
     const hideNavbar = pathname === "/work-space"
 
-    const { data, isLoading, isFetching } = useFetchApi(
+    const { data, isLoading } = useFetchApi(
         ["workspace"],
-        "workspaces/",
-        {
-            staleTime: Infinity
-        }
+        "workspaces/"
     )
 
     const { data: overviewResponse, isLoading: isOverviewLoading } = useFetchApi(
@@ -24,17 +19,17 @@ const WorkSpaceLayout = () => {
         `/workspaces/${workspaceId}/overview/`,
         {
             enabled: Boolean(workspaceId),
-            staleTime: 30 * 1000,
         }
     )
 
-    useEffect(() => {
-        if (data?.data) {
-            localforage.setItem("workspaceData", data.data).catch((err) => console.error("Failed to save to IndexedDB:", err))
-        }
-    }, [data])
-
-    if (isLoading || (isFetching && !data?.data?.length)) return <LoadingScreen message="Fetching Workspaces" />
+    if (isLoading && !data) {
+        return (
+            <WorkspaceSkeleton
+                variant={hideNavbar ? "overview" : "workspace"}
+                message="Fetching Workspaces"
+            />
+        )
+    }
 
     if (data?.data?.length === 0) {
         return <Navigate to="/onboarding" replace />

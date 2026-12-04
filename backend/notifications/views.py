@@ -49,7 +49,7 @@ def _apply_notification_filters(queryset, query_params):
     if category and category != "all":
         if category not in Notification.Category.values:
             raise ValidationError(
-                {"category": "Category must be one of: task, workspace, project."}
+                {"category": "Category must be one of: task, workspace, project, social."}
             )
         queryset = queryset.filter(category=category)
 

@@ -7,7 +7,6 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 import requests as http_requests
 from django.conf import settings
-from django.utils import timezone
 from google.oauth2 import id_token
 from google.auth.transport import requests as google_requests
 
@@ -180,7 +179,6 @@ class GoogleAuthSerializer(serializers.Serializer):
                 "first_name":first_name,
                 "last_name":last_name,
                 "avatar_url":picture,
-                "last_seen_at":timezone.now()
             }
         )
         
@@ -191,8 +189,7 @@ class GoogleAuthSerializer(serializers.Serializer):
             if not user.is_active:
                 raise serializers.ValidationError("This account has been disabled.")
             
-            update_fields = ["last_seen_at"]
-            user.last_seen_at = timezone.now()
+            update_fields = []
             
             if picture and not user.avatar_url:
                 user.avatar_url = picture
@@ -206,7 +203,8 @@ class GoogleAuthSerializer(serializers.Serializer):
                 user.last_name = last_name
                 update_fields.append("last_name")
                 
-            user.save(update_fields=update_fields)
+            if update_fields:
+                user.save(update_fields=update_fields)
             
         attrs["user"] = user
         attrs["created"] = created

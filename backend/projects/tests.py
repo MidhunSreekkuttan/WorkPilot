@@ -143,7 +143,6 @@ class WorkspaceProjectsAPITests(APITestCase):
             first_name="Maya",
             last_name="Lin",
             job_title="QA Engineer",
-            last_seen_at=self.now,
         )
         unassigned_membership = WorkspaceMembership.objects.create(
             workspace=self.workspace,
@@ -153,12 +152,10 @@ class WorkspaceProjectsAPITests(APITestCase):
 
         self.manager_user.job_title = "Engineering Lead"
         self.manager_user.avatar_url = "https://example.com/sarah.png"
-        self.manager_user.last_seen_at = self.now
-        self.manager_user.save(update_fields=["job_title", "avatar_url", "last_seen_at"])
+        self.manager_user.save(update_fields=["job_title", "avatar_url"])
 
         self.member_user.job_title = "Backend Dev"
-        self.member_user.last_seen_at = self.now - timedelta(hours=1)
-        self.member_user.save(update_fields=["job_title", "last_seen_at"])
+        self.member_user.save(update_fields=["job_title"])
 
         project = Project.objects.create(
             workspace=self.workspace,
@@ -281,8 +278,7 @@ class WorkspaceProjectsAPITests(APITestCase):
         )
         self.assertEqual(len(detail["recent_activities"]), 2)
         squad_by_id = {m["membership_id"]: m for m in detail["members"]}
-        self.assertTrue(squad_by_id[str(self.manager_membership.id)]["online"])
-        self.assertFalse(squad_by_id[str(self.member_membership.id)]["online"])
+        self.assertNotIn("online", squad_by_id[str(self.manager_membership.id)])
         self.assertEqual(squad_by_id[str(self.member_membership.id)]["active_tasks_count"], 1)
         self.assertEqual(squad_by_id[str(self.member_membership.id)]["completed_tasks_count"], 1)
 
@@ -315,7 +311,7 @@ class WorkspaceProjectsAPITests(APITestCase):
             format="json",
         )
         self.assertEqual(add_resp.status_code, status.HTTP_201_CREATED)
-        self.assertTrue(add_resp.json()["online"])
+        self.assertEqual(add_resp.json()["email"], "qa@workpilot.dev")
         self.assertEqual(len(self.client.get(members_url).json()), 3)
 
         remove_url = reverse(

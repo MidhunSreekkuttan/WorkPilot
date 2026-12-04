@@ -17,10 +17,11 @@ import {
   FaUserPlus,
   FaUsers,
 } from "react-icons/fa";
-import LoadingScreen from "../../../components/LoadingScreen";
 import AxiosInstance from "../../../configs/AxiosInstance";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
+import WorkspaceSkeleton from "../../shared/components/WorkspaceLoaders";
 import { useGlobalUserContext } from "../../../context/GlobalUserContext";
+import { useSocket } from "../../../context/SocketContext";
 import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
 import useForm from "../../../coustom-hooks/UseForm";
 
@@ -47,34 +48,6 @@ const formatRelativeTime = (dateValue) => {
 
   const days = Math.floor(hours / 24);
   return `${days}d ago`;
-};
-
-const getPresenceInfo = (online, lastSeenAt) => {
-  if (online) {
-    return {
-      status: "Active",
-      lastActive: "Now",
-      dotClass: "bg-brand-emerald",
-    };
-  }
-  if (lastSeenAt) {
-    const minutes = Math.max(
-      0,
-      Math.floor((Date.now() - new Date(lastSeenAt).getTime()) / 60000)
-    );
-    if (!Number.isNaN(minutes) && minutes <= 30) {
-      return {
-        status: "Away",
-        lastActive: `${minutes}m ago`,
-        dotClass: "bg-amber-400",
-      };
-    }
-  }
-  return {
-    status: "Offline",
-    lastActive: formatRelativeTime(lastSeenAt),
-    dotClass: "bg-text-placeholder",
-  };
 };
 
 const extractApiError = (error, fallback) => {
@@ -118,6 +91,7 @@ const ManageMembers = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { userData } = useGlobalUserContext();
+  const { isUserOnline } = useSocket();
   const outletContext = useOutletContext() || {};
   const workspaceName =
     outletContext.workspace?.name || `Workspace #${workspaceId}`;
@@ -149,7 +123,6 @@ const ManageMembers = () => {
     `/workspaces/${workspaceId}/members/`,
     {
       enabled: Boolean(workspaceId),
-      staleTime: 30 * 1000,
     }
   );
 
@@ -158,7 +131,6 @@ const ManageMembers = () => {
     `/workspaces/${workspaceId}/invitations/`,
     {
       enabled: Boolean(workspaceId),
-      staleTime: 30 * 1000,
     }
   );
 
@@ -407,8 +379,13 @@ const ManageMembers = () => {
     revokeInviteMutation.mutate(invitationId);
   };
 
-  if (isLoading) {
-    return <LoadingScreen message="Loading workspace members..." />;
+  if (isLoading && !membersResponse) {
+    return (
+      <WorkspaceSkeleton
+        variant="members"
+        message="Loading workspace members..."
+      />
+    );
   }
 
   if (isError || !membersResponse?.data) {
@@ -446,7 +423,7 @@ const ManageMembers = () => {
       m.full_name ||
       [m.first_name, m.last_name].filter(Boolean).join(" ").trim() ||
       (m.email ? m.email.split("@")[0] : "Member");
-    const presence = getPresenceInfo(Boolean(m.online), m.last_seen_at);
+    const isOnline = isUserOnline(m.user_id);
 
     return {
       id: String(m.id),
@@ -458,9 +435,9 @@ const ManageMembers = () => {
         m.job_title ||
         (m.role === "manager" ? "Workspace Manager" : "Workspace Member"),
       avatar: m.avatar_url || "",
-      status: presence.status,
-      lastActive: presence.lastActive,
-      dotClass: presence.dotClass,
+      online: isOnline,
+      status: isOnline ? "Online" : "Offline",
+      dotClass: isOnline ? "bg-brand-emerald" : "bg-text-placeholder",
       assignedProjects: Number(m.assigned_projects_count) || 0,
       isSelf: Boolean(userData?.id && String(userData.id) === String(m.user_id)),
     };
@@ -627,8 +604,19 @@ const ManageMembers = () => {
                             </span>
                           </td>
 
-                          <td className="py-4 px-5 font-mono text-xs text-text-muted">
-                            {member.status} ({member.lastActive})
+                          <td className="py-4 px-5 font-mono text-xs">
+                            <span
+                              className={`inline-flex items-center gap-1.5 font-semibold ${
+                                member.online
+                                  ? "text-brand-emerald"
+                                  : "text-text-muted"
+                              }`}
+                            >
+                              <span
+                                className={`w-2 h-2 rounded-full ${member.dotClass}`}
+                              />
+                              {member.status}
+                            </span>
                           </td>
 
                           <td className="py-4 px-5 font-mono font-bold text-text-main">

@@ -17,6 +17,7 @@ const DEFAULT_PREFERENCES = {
   deadline_reminders: true,
   workspace_notifications: true,
   project_notifications: true,
+  social_notifications: true,
   low_priority_notifications: true,
 };
 
@@ -59,6 +60,12 @@ const CATEGORY_TOGGLES = [
     title: "Projects & Milestones",
     desc: "Being added to project squads and project status updates.",
     badge: "PROJECTS",
+  },
+  {
+    key: "social_notifications",
+    title: "Social & Friends",
+    desc: "Friend requests received and connection acceptance updates.",
+    badge: "SOCIAL",
   },
   {
     key: "low_priority_notifications",
@@ -104,7 +111,6 @@ const NotificationSettings = () => {
   } = useFetchApi(["notification-preferences"], "/notifications/preferences/", {
     enabled: Boolean(isAuthenticated),
     queryFn: fetchNotificationPreferences,
-    staleTime: 30 * 1000,
   });
 
   const preferences = {

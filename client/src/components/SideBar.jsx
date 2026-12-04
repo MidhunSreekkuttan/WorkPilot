@@ -7,11 +7,14 @@ import {
   FaUserFriends
 } from "react-icons/fa";
 import { NavLink } from 'react-router-dom'
+import { useQueryClient } from "@tanstack/react-query";
 import { useGlobalUserContext } from "../context/GlobalUserContext";
+import { useSocket } from "../context/SocketContext";
 import { toast } from "react-toastify";
 import AxiosInstance from "../configs/AxiosInstance";
+import { clearUserIndexedDBCache } from "../configs/IndexDB";
 
-const NavItem = ({ icon: Icon, label, active, ...props }) => {
+const NavItem = ({ icon: Icon, label, active, badge = 0, ...props }) => {
   return (
     <button
       {...props}
@@ -21,7 +24,17 @@ const NavItem = ({ icon: Icon, label, active, ...props }) => {
         }`}
     >
       <Icon className="text-lg shrink-0" />
-      <span className="text-body-md tracking-wide">{label}</span>
+      <span className="text-body-md tracking-wide flex-1 text-left">{label}</span>
+      {badge > 0 && (
+        <span
+          className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${active
+              ? "bg-white/25 text-white"
+              : "bg-brand-orange text-white shadow-orange-glow"
+            }`}
+        >
+          {badge > 99 ? "99+" : badge}
+        </span>
+      )}
     </button>
   );
 };
@@ -35,11 +48,16 @@ const navigations = [
 
 const SideBar = () => {
 
+  const queryClient = useQueryClient()
   const { userData, setUserData } = useGlobalUserContext()
+  const { isConnected, unreadChatCount } = useSocket()
 
   const logout = async () => {
     try {
+      const uid = userData?.id
       const { data } = await AxiosInstance.post("/auth/logout/")
+      await clearUserIndexedDBCache(uid)
+      queryClient.clear()
       setUserData(null)
       toast.info(data?.message)
     } catch (error) {
@@ -74,7 +92,12 @@ const SideBar = () => {
             className="w-full block"
           >
             {({ isActive }) => (
-              <NavItem icon={items.icon} label={items.label} active={isActive} />
+              <NavItem
+                icon={items.icon}
+                label={items.label}
+                active={isActive}
+                badge={items.path === "/chats" ? unreadChatCount : 0}
+              />
             )}
           </NavLink>
         ))}
@@ -94,8 +117,12 @@ const SideBar = () => {
               alt="profile photo"
               className="w-10 h-10 rounded-full object-cover ring-2 ring-surface-container"
             />
-            {/* Online Indicator[cite: 1] */}
-            <span className="absolute bottom-0 right-0 w-3 h-3 bg-brand-emerald rounded-full border-2 border-panel" />
+            {/* Online Indicator */}
+            <span
+              title={isConnected ? "Online" : "Reconnecting"}
+              className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-panel ${isConnected ? "bg-brand-emerald" : "bg-text-placeholder"
+                }`}
+            />
           </div>
 
           <div className="flex-1">

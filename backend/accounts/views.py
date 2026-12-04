@@ -15,7 +15,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 
-from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from backend.emails import send_welcome_email
@@ -350,6 +350,17 @@ class DeactivateAccountView(APIView):
         response.delete_cookie("access_token", path="/", samesite="Lax")
         response.delete_cookie("refresh_token", path="/", samesite="Lax")
         return response
+
+
+class SocketTokenView(APIView):
+    """Issue a signed JWT so authenticated browser clients can connect to Socket.io."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        token = str(AccessToken.for_user(request.user))
+        return Response({"token": token}, status=status.HTTP_200_OK)
+
 
 @api_view(["POST"])
 def Logout(request):

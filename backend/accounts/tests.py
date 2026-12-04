@@ -301,3 +301,17 @@ class AccountSettingsAPITests(APITestCase):
         self.assertEqual(ok_resp.status_code, status.HTTP_200_OK)
         self.user.refresh_from_db()
         self.assertFalse(self.user.is_active)
+
+    def test_socket_token_requires_auth_and_issues_signed_jwt(self):
+        socket_url = reverse("socket-token")
+        anon_resp = self.client.get(socket_url)
+        self.assertIn(
+            anon_resp.status_code,
+            (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
+        )
+
+        self.client.force_authenticate(user=self.other_user)
+        auth_resp = self.client.get(socket_url)
+        self.assertEqual(auth_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(auth_resp.json().get("token"))
+

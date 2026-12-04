@@ -65,7 +65,6 @@ export const useNotifications = ({
     queryKey: ["notifications-unread-count", workspaceId || "all"],
     queryFn: () => fetchUnreadCount({ workspaceId }),
     enabled: activeEnabled,
-    staleTime: 10 * 1000,
     refetchInterval: activeEnabled && isTabVisible ? POLL_INTERVAL_MS : false,
   });
 
@@ -92,7 +91,6 @@ export const useNotifications = ({
       return allPages.length + 1;
     },
     enabled: Boolean(activeEnabled && isOpen),
-    staleTime: 10 * 1000,
   });
 
   const notifications = (feedQuery.data?.pages || []).flatMap((page) =>

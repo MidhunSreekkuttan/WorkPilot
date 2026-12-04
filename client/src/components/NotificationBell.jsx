@@ -5,12 +5,14 @@ import { IoMdNotificationsOutline } from "react-icons/io";
 import {
   FaBell,
   FaCheckDouble,
+  FaComments,
   FaFolderOpen,
   FaLayerGroup,
   FaRegFileAlt,
   FaSpinner,
   FaTasks,
   FaTrashAlt,
+  FaUserFriends,
 } from "react-icons/fa";
 import { formatRelativeTime } from "../configs/taskHelpers";
 import { useNotifications } from "../coustom-hooks/useNotifications";
@@ -37,6 +39,13 @@ const CATEGORY_META = {
       "bg-brand-cyan/15 text-brand-cyan border border-brand-cyan/30",
     iconWrapClass: "bg-brand-cyan/15 text-brand-cyan",
   },
+  social: {
+    label: "Social",
+    icon: FaUserFriends,
+    badgeClass:
+      "bg-indigo-500/15 text-indigo-400 border border-indigo-500/30",
+    iconWrapClass: "bg-indigo-500/15 text-indigo-400",
+  },
 };
 
 const getNotificationVisual = (item) => {
@@ -45,6 +54,13 @@ const getNotificationVisual = (item) => {
       ...CATEGORY_META.project,
       label: "Files",
       icon: FaRegFileAlt,
+    };
+  }
+  if (item.notification_type === "chat_message_received") {
+    return {
+      ...CATEGORY_META.social,
+      label: "Chat",
+      icon: FaComments,
     };
   }
   return CATEGORY_META[item.category] || CATEGORY_META.task;
@@ -258,6 +274,7 @@ const NotificationBell = ({ workspaceId = null, buttonClassName = "" }) => {
                 <option value="task">Tasks</option>
                 <option value="workspace">Workspaces</option>
                 <option value="project">Projects</option>
+                <option value="social">Social</option>
               </select>
             </div>
           </div>

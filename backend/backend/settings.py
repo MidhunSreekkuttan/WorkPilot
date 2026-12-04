@@ -47,6 +47,8 @@ INSTALLED_APPS = [
     # custom apps
     'accounts',
     'activity',
+    'chats',
+    'friends',
     'notifications',
     'projects',
     'tasks',
@@ -110,21 +112,23 @@ WSGI_APPLICATION = 'backend.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-tmpPostgres = urlparse(os.getenv('DATABASE_URL'))
+is_dev = os.getenv('DJANGO_ENV') == 'development'
+db_url = urlparse(os.getenv("LOCAL_DB") if is_dev else os.getenv('DATABASE_URL'))
+is_local = db_url.hostname in ('localhost', '127.0.0.1', None)
 
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': tmpPostgres.path.lstrip('/') or 'neondb',
-        'USER': tmpPostgres.username,
-        'PASSWORD': tmpPostgres.password,
-        'HOST': tmpPostgres.hostname,
+        'NAME': db_url.path.lstrip('/') or 'neondb',
+        'USER': db_url.username,
+        'PASSWORD': db_url.password,
+        'HOST': db_url.hostname,
         'PORT': 5432,
         'CONN_MAX_AGE': 600,
         'CONN_HEALTH_CHECKS': True,
         'ssl_require': True,
         'OPTIONS': {
-            'sslmode': 'require',
+            'sslmode': 'disable' if is_local else 'require',
         },
     }
 }
@@ -133,6 +137,8 @@ DATABASES = {
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
+    "http://localhost:1000",
+    "http://127.0.0.1:1000",
 ]
 
 CORS_ALLOW_CREDENTIALS = True

@@ -1,392 +1,962 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Helmet } from "react-helmet-async";
-import { FaCheck, FaPlus } from "react-icons/fa";
-import { PrimaryBtn } from "../configs/UseBtn";
-import useForm from "../coustom-hooks/UseForm";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "react-toastify";
+import {
+  FaClock,
+  FaPaperPlane,
+  FaPlus,
+  FaSearch,
+  FaSpinner,
+  FaTimes,
+  FaUserFriends,
+  FaUserPlus,
+} from "react-icons/fa";
+import AxiosInstance from "../configs/AxiosInstance";
+import {
+  acceptFriendRequest,
+  cancelFriendRequest,
+  declineFriendRequest,
+  discoverUsers,
+  fetchFriendRequests,
+  fetchFriends,
+  removeFriend,
+  sendFriendRequest,
+} from "../configs/friendsApi";
+import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../configs/UseBtn";
+import { extractApiError } from "../configs/workspaceHelpers";
+import { useGlobalUserContext } from "../context/GlobalUserContext";
+import { useSocket } from "../context/SocketContext";
+import { useFetchApi, useMutateApi } from "../coustom-hooks/UseCallApi";
+import RefreshDataButton from "../components/RefreshDataButton";
+import DiscoverPeopleTab from "../components/friends/DiscoverPeopleTab";
+import FriendCard from "../components/friends/FriendCard";
+import FriendRequestCard from "../components/friends/FriendRequestCard";
+import { CardSkeletonGrid } from "../components/friends/FriendSharedUI";
+import InviteToWorkspaceModal from "../components/friends/InviteToWorkspaceModal";
 
-const initialTeammates = [
-    {
-        id: "sarah-kim",
-        name: "Sarah Kim",
-        role: "UI/UX Designer",
-        avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80",
-        sharedWorkspace: "Dev Squad",
-        workspaceVariant: "squad",
-        taskLabel: "Task:",
-        taskValue: "Active: #WP-482",
-        online: true,
-    },
-    {
-        id: "david-lee",
-        name: "David Lee",
-        role: "Backend Dev",
-        avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&auto=format&fit=crop&q=80",
-        sharedWorkspace: "Dev Squad",
-        workspaceVariant: "squad",
-        taskLabel: "Active:",
-        taskValue: "#WP-311",
-        online: true,
-    },
-    {
-        id: "sarah-jenkins",
-        name: "Sarah Jenkins",
-        role: "Product Manager",
-        avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=120&auto=format&fit=crop&q=80",
-        sharedWorkspace: "Marketing Hub",
-        workspaceVariant: "marketing",
-        taskLabel: "Task:",
-        taskValue: "Meeting",
-        online: true,
-    },
-    {
-        id: "marcus-chen",
-        name: "Marcus Chen",
-        role: "QA Engineer",
-        avatar: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=120&auto=format&fit=crop&q=80",
-        sharedWorkspace: "Dev Squad",
-        workspaceVariant: "squad",
-        taskLabel: "Task:",
-        taskValue: "Testing PR-12",
-        online: true,
-    },
-    {
-        id: "michael-brown",
-        name: "Michael Brown",
-        role: "Full-Stack Dev",
-        avatar: "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=120&auto=format&fit=crop&q=80",
-        sharedWorkspace: "Dev Squad",
-        workspaceVariant: "squad",
-        taskLabel: "Task:",
-        taskValue: "Debugging",
-        online: true,
-    },
-    {
-        id: "jessica-taylor",
-        name: "Jessica Taylor",
-        role: "Content Lead",
-        avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=120&auto=format&fit=crop&q=80",
-        sharedWorkspace: "Marketing Hub",
-        workspaceVariant: "marketing",
-        taskLabel: "Task:",
-        taskValue: "Editing Blog",
-        online: true,
-    },
-];
+const normalizeTabParam = (rawTab) => {
+  const value = String(rawTab || "friends").toLowerCase();
+  if (value === "requests" || value === "pending") return "requests";
+  if (value === "discover" || value === "find") return "discover";
+  return "friends";
+};
 
-const initialPendingRequests = [
-    {
-        id: "emily-watson",
-        name: "Emily Watson",
-        workspace: "Dev Squad",
-        role: "Frontend Engineer",
-        avatar: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=120&auto=format&fit=crop&q=80",
-    },
-];
-
-const Friends = () => {
-    const [activeTab, setActiveTab] = useState("pending");
-    const [teammates, setTeammates] = useState(initialTeammates);
-    const [pendingRequests, setPendingRequests] = useState(initialPendingRequests);
-    const [inviteSent, setInviteSent] = useState(false);
-    const [openReq, setOpenReq] = useState(false)
-
-    const inviteInputRef = useRef(null);
-
-    const { values, handleChange } = useForm({
-        inviteTarget: "",
-    });
-
-    const handleAcceptRequest = (req) => {
-        setPendingRequests((prev) => prev.filter((item) => item.id !== req.id));
-        setTeammates((prev) => [
-            {
-                id: req.id,
-                name: req.name,
-                role: req.role,
-                avatar: req.avatar,
-                sharedWorkspace: req.workspace,
-                workspaceVariant: "squad",
-                taskLabel: "Task:",
-                taskValue: "Onboarding",
-                online: true,
-            },
-            ...prev,
-        ]);
-    };
-
-    const handleDeclineRequest = (id) => {
-        setPendingRequests((prev) => prev.filter((item) => item.id !== id));
-    };
-
-    const handleInviteSubmit = (e) => {
-        e.preventDefault();
-        if (!values.inviteTarget.trim()) return;
-
-        setInviteSent(true);
-        handleChange({
-            target: { name: "inviteTarget", value: "", type: "text" },
-        });
-
-        setTimeout(() => {
-            setInviteSent(false);
-        }, 2000);
-    };
-
-    const tabs = [
-        { id: "online", label: "Online", count: 14 },
-        { id: "all", label: "All Friends", count: 24 },
-        { id: "pending", label: "Pending Requests", count: 3 },
-    ];
+/**
+ * Isolated debounced search input so typing keystrokes never re-render the
+ * surrounding Friends tabs or grids.
+ */
+const DebouncedSearchInput = memo(
+  ({ placeholder, initialValue = "", onDebouncedChange, className = "" }) => {
+    const [value, setValue] = useState(initialValue);
 
     useEffect(() => {
-
-        if (openReq) {
-            document.body.style.overflow = "hidden"
-            inviteInputRef.current?.focus()
-        } else {
-            document.body.style.overflow = "unset"
-        }
-
-        const closeReq = (e) => {
-            if (e.key === "Escape" && openReq) {
-                setOpenReq(false)
-            }
-        }
-        window.addEventListener('keydown', closeReq)
-
-        return () => {
-            document.body.style.overflow = "unset"
-            window.removeEventListener('keydown', closeReq)
-        }
-    }, [openReq])
+      const timer = setTimeout(() => {
+        onDebouncedChange(value.trim());
+      }, 300);
+      return () => clearTimeout(timer);
+    }, [value, onDebouncedChange]);
 
     return (
-        <>
-            <Helmet>
-                <title>WorkPilot | Friends</title>
-            </Helmet>
+      <div className={`relative ${className}`}>
+        <FaSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted text-xs" />
+        <input
+          type="text"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder={placeholder}
+          className="input-kinetic pl-9 h-9 text-xs"
+        />
+      </div>
+    );
+  }
+);
 
-            <div className="relative min-h-screen surface-level-0 text-text-main flex selection:bg-brand-orange selection:text-white">
-                <div className="flex-1 flex flex-col min-w-0">
-                    <main className="flex-1 px-4 sm:px-8 py-4 max-w-[1440px] w-full mx-auto">
-                        <div className="grid gap-6 items-start">
+DebouncedSearchInput.displayName = "DebouncedSearchInput";
 
-                            {/* LEFT / MAIN DIRECTORY PANEL */}
-                            <section className="xl:col-span-9 bg-panel dark:bg-surface-container rounded-2xl p-5 sm:p-6 border 
-                                border-outline-variant/40 shadow-level-2 flex flex-col gap-5">
+const AddFriendModal = memo(({ isOpen, isPending, serverError, onClose, onSubmit, onClearError }) => {
+  const [identifier, setIdentifier] = useState("");
+  const [localError, setLocalError] = useState("");
+  const inputRef = useRef(null);
 
-                                {/* Header & Filter Tabs */}
-                                <div className="flex flex-wrap justify-between items-center gap-4 sm:gap-7 border-b 
-                                    border-outline-variant/40 pb-3">
-                                    <h1 className="text-headline-sm sm:text-headline-md font-bold text-text-main tracking-tight">
-                                        Friends &amp; Teammates
-                                    </h1>
+  useEffect(() => {
+    if (isOpen) {
+      inputRef.current?.focus();
+    }
+  }, [isOpen]);
 
-                                    <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-                                        {tabs.map((tab) => {
-                                            const isActive = activeTab === tab.id;
-                                            return (
-                                                <button
-                                                    key={tab.id}
-                                                    type="button"
-                                                    onClick={() => setActiveTab(tab.id)}
-                                                    className={`relative pb-3 -mb-3.5 inline-flex items-center gap-2 
-                                                        text-body-md font-medium transition-colors cursor-pointer ${isActive
-                                                            ? "text-brand-orange font-semibold border-b-2 border-brand-orange"
-                                                            : "text-text-muted hover:text-text-main"
-                                                        }`}
-                                                >
-                                                    <span>{tab.label}</span>
-                                                    <span
-                                                        className={`px-2 py-0.5 rounded-md text-xs font-mono font-bold ${isActive
-                                                            ? "bg-brand-orange/20 text-brand-orange"
-                                                            : "bg-card dark:bg-surface-container-highest text-text-muted"
-                                                            }`}
-                                                    >
-                                                        {tab.count}
-                                                    </span>
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
-                                    <PrimaryBtn
-                                        type="button"
-                                        onClick={() => setOpenReq(true)}
-                                        text="Add Friend"
-                                        icon={<FaPlus className="text-xs" />}
-                                        position="left"
-                                        className="flex-1 py-3 rounded-xl text-label-lg shadow-orange-glow"
-                                    />
-                                </div>
+  if (!isOpen) return null;
 
-                                {/* Pending Request Banner[cite: 4] */}
-                                {pendingRequests.map((req) => (
-                                    <div
-                                        key={req.id}
-                                        className="bg-card/60 dark:bg-surface-container-low rounded-xl px-4 sm:px-5 py-3.5 
-                                            border border-outline-variant/40 flex flex-col sm:flex-row sm:items-center
-                                                 justify-between gap-3"
-                                    >
-                                        <p className="text-body-md text-text-main font-semibold">
-                                            Pending Request: {req.name}{" "}
-                                            <span className="text-text-muted font-normal">
-                                                ({req.workspace})
-                                            </span>
-                                        </p>
+  const displayError = localError || serverError;
 
-                                        <div className="flex items-center gap-2.5 self-end sm:self-auto">
-                                            <button
-                                                type="button"
-                                                onClick={() => handleAcceptRequest(req)}
-                                                className="px-3.5 py-1.5 rounded-lg text-label-md font-mono font-semibold
-                                                     bg-brand-emerald/15 text-brand-emerald border border-brand-emerald/40 
-                                                        hover:bg-brand-emerald/25 active:scale-95 transition-all cursor-pointer"
-                                            >
-                                                [ Accept ]
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDeclineRequest(req.id)}
-                                                className="px-3.5 py-1.5 rounded-lg text-label-md font-mono font-semibold
-                                                     bg-error/15 text-error border border-error/40 hover:bg-error/25
-                                                         active:scale-95 transition-all cursor-pointer"
-                                            >
-                                                [ Decline ]
-                                            </button>
-                                        </div>
-                                    </div>
-                                ))}
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const cleaned = identifier.trim();
+    if (!cleaned) {
+      setLocalError("Enter a WorkPilot email address or username.");
+      return;
+    }
+    setLocalError("");
+    onSubmit(cleaned);
+  };
 
-                                {/* Teammates 3-Column Card Grid[cite: 4] */}
-                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                    {teammates.map((member) => (
-                                        <div
-                                            key={member.id}
-                                            className="bg-card/50 dark:bg-surface-container-low rounded-xl p-4 sm:p-5 border 
-                                                border-outline-variant/40 shadow-level-2 card-kinetic-interactive flex flex-col
-                                                     justify-between gap-4"
-                                        >
-                                            {/* Card Top: Avatar + Name + Online Dot */}
-                                            <div className="flex items-start justify-between gap-2">
-                                                <div className="flex items-center gap-3.5 min-w-0">
-                                                    <div className="relative shrink-0">
-                                                        <img
-                                                            src={member.avatar}
-                                                            alt={member.name}
-                                                            className="w-12 h-12 rounded-full object-cover ring-2 
-                                                                ring-surface-container-highest"
-                                                        />
-                                                        {member.online && (
-                                                            <span className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full 
-                                                                bg-brand-emerald border-2 border-panel dark:border-surface-container-low" />
-                                                        )}
-                                                    </div>
+  return (
+    <div
+      onClick={() => {
+        if (!isPending) onClose();
+      }}
+      className="fixed inset-0 z-50 bg-background/80 backdrop-blur-md flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-panel dark:bg-surface-container rounded-2xl p-6 border border-outline-variant/50 shadow-level-3 flex flex-col gap-4 w-full max-w-md"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-headline-sm font-bold text-text-main">
+              Add Friend by Email or Username
+            </h2>
+            <p className="text-body-sm text-text-muted mt-0.5">
+              Send a connection request directly to any active WorkPilot account.
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Close modal"
+            onClick={onClose}
+            className="text-text-muted hover:text-text-main p-1 rounded-lg cursor-pointer"
+          >
+            <FaTimes />
+          </button>
+        </div>
 
-                                                    <div className="min-w-0">
-                                                        <h2 className="text-title-md font-bold text-text-main truncate leading-snug">
-                                                            {member.name}
-                                                        </h2>
-                                                        <p className="text-body-sm text-text-muted truncate">
-                                                            {member.role}
-                                                        </p>
-                                                    </div>
-                                                </div>
+        {displayError && (
+          <div className="p-3 rounded-xl bg-error/10 border border-error/30 text-xs text-error font-medium">
+            {displayError}
+          </div>
+        )}
 
-                                                {member.online && (
-                                                    <span className="w-2.5 h-2.5 rounded-full bg-brand-emerald shrink-0 mt-1.5
-                                                         shadow-[0_0_8px_rgba(16,185,129,0.6)]" />
-                                                )}
-                                            </div>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <input
+            ref={inputRef}
+            type="text"
+            value={identifier}
+            onChange={(e) => {
+              setIdentifier(e.target.value);
+              setLocalError("");
+              onClearError();
+            }}
+            placeholder="teammate@company.com or username..."
+            className="input-kinetic"
+          />
 
-                                            {/* Card Middle: Shared Workspace & Active Task Telemetry */}
-                                            <div className="flex flex-col gap-2.5 text-body-sm pt-1">
-                                                <div className="flex items-center gap-2.5">
-                                                    <span className="text-text-muted w-12 shrink-0">
-                                                        Shared
-                                                    </span>
-                                                    <span
-                                                        className={`px-2.5 py-0.5 rounded-md text-xs font-medium 
-                                                            ${member.workspaceVariant === "marketing"
-                                                                ? "bg-brand-emerald/15 text-brand-emerald border border-brand-emerald/30"
-                                                                : "bg-indigo-500/15 text-indigo-400 border border-indigo-500/30"
-                                                            }`}
-                                                    >
-                                                        {member.sharedWorkspace}
-                                                    </span>
-                                                </div>
+          <div className="flex items-center justify-end gap-2.5">
+            <GhostBtn
+              type="button"
+              disabled={isPending}
+              onClick={onClose}
+              text="Cancel"
+              className="px-4 py-2 rounded-lg"
+            />
+            <PrimaryBtn
+              type="submit"
+              disabled={isPending}
+              text={isPending ? "Sending..." : "Send Request"}
+              icon={
+                isPending ? (
+                  <FaSpinner className="animate-spin text-xs" />
+                ) : (
+                  <FaPaperPlane className="text-xs" />
+                )
+              }
+              position="left"
+              className="px-5 py-2.5 rounded-lg text-xs disabled:opacity-55"
+            />
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+});
 
-                                                <div className="flex items-center gap-2.5">
-                                                    <span className="text-text-muted w-12 shrink-0">
-                                                        {member.taskLabel}
-                                                    </span>
-                                                    <span className="text-amber-500 dark:text-amber-400 font-medium truncate">
-                                                        {member.taskValue}
-                                                    </span>
-                                                </div>
-                                            </div>
+AddFriendModal.displayName = "AddFriendModal";
 
-                                            {/* Card Bottom: Message Action Button */}
-                                            <button
-                                                type="button"
-                                                className="w-full py-2 px-4 rounded-lg bg-panel/70 dark:bg-surface-container
-                                                     border border-outline-variant/40 text-label-md font-mono text-text-main
-                                                         hover:border-brand-orange hover:text-brand-orange 
-                                                            hover:bg-brand-orange/5 active:scale-98 transition-all cursor-pointer"
-                                            >
-                                                [ Message ]
-                                            </button>
-                                        </div>
-                                    ))}
-                                </div>
-                            </section>
+const Friends = () => {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { isAuthenticated } = useGlobalUserContext();
+  const { isUserOnline } = useSocket();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-                        </div>
-                    </main>
+  const activeTab = normalizeTabParam(searchParams.get("tab"));
+
+  const [debouncedFriendsSearch, setDebouncedFriendsSearch] = useState(
+    () => searchParams.get("search-friend") || ""
+  );
+  const [debouncedDiscoverQuery, setDebouncedDiscoverQuery] = useState(
+    () => searchParams.get("search") || ""
+  );
+  const [searchResetCounter, setSearchResetCounter] = useState(0);
+
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [addModalError, setAddModalError] = useState("");
+  const [friendToRemove, setFriendToRemove] = useState(null);
+  const [inviteTargetFriend, setInviteTargetFriend] = useState(null);
+  const [inviteModalError, setInviteModalError] = useState("");
+  const [pendingActionIds, setPendingActionIds] = useState(() => new Set());
+
+  const handleFriendsSearchDebounced = useCallback(
+    (trimmedQuery) => {
+      setDebouncedFriendsSearch(trimmedQuery);
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (trimmedQuery) {
+            next.set("search-friend", trimmedQuery);
+          } else {
+            next.delete("search-friend");
+          }
+          return next;
+        },
+        { replace: true }
+      );
+    },
+    [setSearchParams]
+  );
+
+  const handleDiscoverSearchDebounced = useCallback(
+    (trimmedQuery) => {
+      setDebouncedDiscoverQuery(trimmedQuery);
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (trimmedQuery) {
+            next.set("search", trimmedQuery);
+          } else {
+            next.delete("search");
+          }
+          return next;
+        },
+        { replace: true }
+      );
+    },
+    [setSearchParams]
+  );
+
+  useEffect(() => {
+    const anyModalOpen = Boolean(
+      isAddModalOpen || friendToRemove || inviteTargetFriend
+    );
+    document.body.style.overflow = anyModalOpen ? "hidden" : "";
+
+    const handleEsc = (e) => {
+      if (e.key === "Escape") {
+        setIsAddModalOpen(false);
+        setFriendToRemove(null);
+        setInviteTargetFriend(null);
+      }
+    };
+    window.addEventListener("keydown", handleEsc);
+    return () => {
+      document.body.style.overflow = "";
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, [isAddModalOpen, friendToRemove, inviteTargetFriend]);
+
+  // Queries inherit global staleTime: Infinity
+  const friendsQuery = useFetchApi(
+    ["friends", debouncedFriendsSearch],
+    "/friends/",
+    {
+      enabled: Boolean(isAuthenticated),
+      queryFn: () => fetchFriends(debouncedFriendsSearch),
+    }
+  );
+
+  const requestsQuery = useFetchApi(["friend-requests"], "/friends/requests/", {
+    enabled: Boolean(isAuthenticated),
+    queryFn: fetchFriendRequests,
+  });
+
+  const discoverQuery = useFetchApi(
+    ["friends-discover", debouncedDiscoverQuery],
+    "/friends/discover/",
+    {
+      enabled: Boolean(isAuthenticated && activeTab === "discover"),
+      queryFn: () => discoverUsers(debouncedDiscoverQuery),
+    }
+  );
+
+  const workspacesQuery = useFetchApi(["workspace"], "workspaces/", {
+    enabled: Boolean(isAuthenticated),
+  });
+
+  const friends = useMemo(
+    () => (Array.isArray(friendsQuery.data) ? friendsQuery.data : []),
+    [friendsQuery.data]
+  );
+  const incomingRequests = useMemo(
+    () =>
+      Array.isArray(requestsQuery.data?.incoming)
+        ? requestsQuery.data.incoming
+        : [],
+    [requestsQuery.data]
+  );
+  const outgoingRequests = useMemo(
+    () =>
+      Array.isArray(requestsQuery.data?.outgoing)
+        ? requestsQuery.data.outgoing
+        : [],
+    [requestsQuery.data]
+  );
+  const discoverResults = useMemo(
+    () => (Array.isArray(discoverQuery.data) ? discoverQuery.data : []),
+    [discoverQuery.data]
+  );
+
+  const managedWorkspaces = useMemo(() => {
+    const allWorkspaces = Array.isArray(workspacesQuery.data?.data)
+      ? workspacesQuery.data.data
+      : [];
+    return allWorkspaces.filter((ws) => ws.role === "manager");
+  }, [workspacesQuery.data]);
+
+  const markPending = useCallback((id, active) => {
+    const key = String(id);
+    setPendingActionIds((prev) => {
+      const next = new Set(prev);
+      if (active) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }, []);
+
+  const invalidateSocialQueries = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ["friends"] });
+    queryClient.invalidateQueries({ queryKey: ["friend-requests"] });
+    queryClient.invalidateQueries({ queryKey: ["friends-discover"] });
+    queryClient.invalidateQueries({ queryKey: ["chats"] });
+    queryClient.invalidateQueries({ queryKey: ["notifications-unread-count"] });
+    queryClient.invalidateQueries({ queryKey: ["notifications-feed"] });
+  }, [queryClient]);
+
+  const sendRequestMutation = useMutateApi(
+    ({ payload }) => sendFriendRequest(payload),
+    {
+      onMutate: ({ actionKey }) => {
+        if (actionKey) markPending(actionKey, true);
+      },
+      onSuccess: (data, { onSuccessClose }) => {
+        invalidateSocialQueries();
+        if (data?.auto_accepted) {
+          const peerName =
+            data?.sender?.full_name || data?.receiver?.full_name || "them";
+          toast.success(
+            `Friend request accepted automatically! You and ${peerName} are now connected.`
+          );
+        } else if (data?.already_pending) {
+          toast.info("Friend request is already pending.");
+        } else {
+          toast.success("Friend request sent.");
+        }
+        onSuccessClose?.();
+      },
+      onError: (err, { onErrorInline }) => {
+        const message = extractApiError(
+          err,
+          "Unable to send friend request right now."
+        );
+        onErrorInline?.(message);
+        toast.error(message);
+      },
+      onSettled: (_data, _err, { actionKey }) => {
+        if (actionKey) markPending(actionKey, false);
+      },
+    }
+  );
+
+  const acceptMutation = useMutateApi((requestId) => acceptFriendRequest(requestId), {
+    onMutate: (requestId) => markPending(requestId, true),
+    onSuccess: (data) => {
+      invalidateSocialQueries();
+      toast.success(
+        `You are now connected with ${data?.sender?.full_name || "your teammate"}.`
+      );
+    },
+    onError: (err) => {
+      toast.error(extractApiError(err, "Unable to accept friend request."));
+    },
+    onSettled: (_data, _err, requestId) => markPending(requestId, false),
+  });
+
+  const declineMutation = useMutateApi(
+    (requestId) => declineFriendRequest(requestId),
+    {
+      onMutate: (requestId) => markPending(requestId, true),
+      onSuccess: () => {
+        invalidateSocialQueries();
+        toast.info("Friend request declined.");
+      },
+      onError: (err) => {
+        toast.error(extractApiError(err, "Unable to decline friend request."));
+      },
+      onSettled: (_data, _err, requestId) => markPending(requestId, false),
+    }
+  );
+
+  const cancelMutation = useMutateApi((requestId) => cancelFriendRequest(requestId), {
+    onMutate: (requestId) => markPending(requestId, true),
+    onSuccess: () => {
+      invalidateSocialQueries();
+      toast.info("Friend request cancelled.");
+    },
+    onError: (err) => {
+      toast.error(extractApiError(err, "Unable to cancel friend request."));
+    },
+    onSettled: (_data, _err, requestId) => markPending(requestId, false),
+  });
+
+  const removeFriendMutation = useMutateApi((friend) => removeFriend(friend.id), {
+    onMutate: async (friend) => {
+      await queryClient.cancelQueries({ queryKey: ["friends"] });
+      const previousFriends = queryClient.getQueriesData({
+        queryKey: ["friends"],
+      });
+      queryClient.setQueriesData({ queryKey: ["friends"] }, (oldList) =>
+        Array.isArray(oldList)
+          ? oldList.filter((item) => String(item.id) !== String(friend.id))
+          : oldList
+      );
+      return { previousFriends };
+    },
+    onSuccess: (_res, friend) => {
+      setFriendToRemove(null);
+      invalidateSocialQueries();
+      toast.info(`Removed ${friend.full_name || "friend"} from your connections.`);
+    },
+    onError: (err, _friend, context) => {
+      context?.previousFriends?.forEach(([key, data]) => {
+        queryClient.setQueryData(key, data);
+      });
+      toast.error(extractApiError(err, "Unable to remove friend."));
+    },
+  });
+
+  const inviteWorkspaceMutation = useMutateApi(
+    ({ workspaceId, email, role }) =>
+      AxiosInstance.post(`/workspaces/${workspaceId}/invitations/`, {
+        email,
+        role,
+      }),
+    {
+      onSuccess: (_res, { workspaceName, friendName }) => {
+        setInviteTargetFriend(null);
+        setInviteModalError("");
+        queryClient.invalidateQueries({ queryKey: ["workspace-overview"] });
+        queryClient.invalidateQueries({ queryKey: ["workspace-invitations"] });
+        toast.success(`Invited ${friendName} to ${workspaceName}.`);
+      },
+      onError: (err) => {
+        const msg = extractApiError(
+          err,
+          "Unable to send workspace invitation."
+        );
+        setInviteModalError(msg);
+        toast.error(msg);
+      },
+    }
+  );
+
+  const handleSelectTab = useCallback(
+    (tabId) => {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        if (tabId === "friends") {
+          next.delete("tab");
+        } else {
+          next.set("tab", tabId);
+        }
+        return next;
+      });
+    },
+    [setSearchParams]
+  );
+
+  const handleOpenAddModal = useCallback(() => {
+    setAddModalError("");
+    setIsAddModalOpen(true);
+  }, []);
+
+  const handleAddByIdentifier = useCallback(
+    (identifier) => {
+      setAddModalError("");
+      sendRequestMutation.mutate({
+        actionKey: "modal-invite",
+        payload: { identifier },
+        onSuccessClose: () => {
+          setIsAddModalOpen(false);
+        },
+        onErrorInline: (msg) => setAddModalError(msg),
+      });
+    },
+    [sendRequestMutation]
+  );
+
+  const handleSendDiscoverRequest = useCallback(
+    (receiverId) => {
+      sendRequestMutation.mutate({
+        actionKey: String(receiverId),
+        payload: { receiver_id: receiverId },
+      });
+    },
+    [sendRequestMutation]
+  );
+
+  const handleAcceptRequest = useCallback(
+    (requestId) => acceptMutation.mutate(requestId),
+    [acceptMutation]
+  );
+
+  const handleDeclineRequest = useCallback(
+    (requestId) => declineMutation.mutate(requestId),
+    [declineMutation]
+  );
+
+  const handleCancelRequest = useCallback(
+    (requestId) => cancelMutation.mutate(requestId),
+    [cancelMutation]
+  );
+
+  const handleOpenWorkspaceInvite = useCallback(
+    (friend) => {
+      if (managedWorkspaces.length === 0) return;
+      setInviteModalError("");
+      setInviteTargetFriend(friend);
+    },
+    [managedWorkspaces.length]
+  );
+
+  const handleSubmitWorkspaceInvite = useCallback(
+    ({ friend, workspaceId, role }) => {
+      const targetWs = managedWorkspaces.find(
+        (ws) => String(ws.id) === String(workspaceId)
+      );
+      inviteWorkspaceMutation.mutate({
+        workspaceId,
+        workspaceName: targetWs?.name || "workspace",
+        email: friend.email,
+        friendName: friend.full_name || friend.email,
+        role,
+      });
+    },
+    [managedWorkspaces, inviteWorkspaceMutation]
+  );
+
+  const handleMessageFriend = useCallback(
+    (friend) => {
+      navigate("/chats", { state: { preselectUser: friend } });
+    },
+    [navigate]
+  );
+
+  const handleClearFriendsSearch = useCallback(() => {
+    setSearchResetCounter((c) => c + 1);
+    handleFriendsSearchDebounced("");
+  }, [handleFriendsSearchDebounced]);
+
+  const tabs = useMemo(
+    () => [
+      {
+        id: "friends",
+        label: "My Friends",
+        count: !debouncedFriendsSearch ? friends.length : null,
+        icon: FaUserFriends,
+      },
+      {
+        id: "requests",
+        label: "Requests",
+        count: incomingRequests.length,
+        highlightBadge: incomingRequests.length > 0,
+        icon: FaClock,
+      },
+      {
+        id: "discover",
+        label: "Find People",
+        count: null,
+        icon: FaUserPlus,
+      },
+    ],
+    [debouncedFriendsSearch, friends.length, incomingRequests.length]
+  );
+
+  return (
+    <>
+      <Helmet>
+        <title>WorkPilot | Friends &amp; Connections</title>
+      </Helmet>
+
+      <div className="relative min-h-[calc(100vh-4.5rem)] surface-level-0 text-text-main flex selection:bg-brand-orange selection:text-white">
+        <main className="flex-1 min-w-0 px-4 sm:px-8 py-6 max-w-[1440px] w-full mx-auto">
+          <section className="bg-panel dark:bg-surface-container rounded-2xl p-5 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-6">
+            {/* Top Header & Primary CTA */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-outline-variant/40 pb-4">
+              <div>
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-card/80 dark:bg-surface-container-high border border-outline-variant/40 mb-2">
+                  <FaUserFriends className="text-brand-orange text-xs" />
+                  <span className="text-label-caps text-text-muted font-mono">
+                    CONNECTIONS • WORKPILOT NETWORK
+                  </span>
                 </div>
+                <h1 className="text-headline-sm sm:text-headline-md font-extrabold text-text-main tracking-tight">
+                  Friends &amp; Teammates
+                </h1>
+                <p className="text-body-sm text-text-muted mt-0.5">
+                  Manage your connections, respond to incoming requests, and
+                  discover teammates across workspaces.
+                </p>
+              </div>
 
-                {openReq && (
-                    <div onClick={() => setOpenReq(false)}
-                        className="fixed inset-0 z-50 bg-canvas/50 backdrop-blur-sm flex items-center justify-center p-4">
-
-                        {/* Add by Email or Token Widget */}
-                        <div onClick={e => e.stopPropagation()}
-                            className="bg-panel dark:bg-surface-container rounded-2xl p-5 border border-outline-variant/40
-                                 shadow-level-2 flex flex-col gap-3.5 w-full max-w-[30vw]">
-                            <h2 className="text-title-md font-bold text-text-main">
-                                Add by Email or Token
-                            </h2>
-
-                            <form
-                                onSubmit={handleInviteSubmit}
-                                className="flex flex-col gap-3"
-                            >
-                                <input
-                                    ref={inviteInputRef}
-                                    type="text"
-                                    name="inviteTarget"
-                                    value={values.inviteTarget}
-                                    onChange={handleChange}
-                                    placeholder="Enter email or token..."
-                                    className="input-kinetic bg-surface-container-lowest"
-                                />
-
-                                <PrimaryBtn
-                                    type="submit"
-                                    text={inviteSent ? "Invite Sent!" : "[ Send Invite ]"}
-                                    icon={inviteSent && <FaCheck className="text-xs" />}
-                                    position="left"
-                                    className="w-full py-2.5 rounded-lg text-label-md font-mono"
-                                />
-                            </form>
-                        </div>
-
-                    </div>
-                )}
-
+              <div className="flex flex-wrap items-center gap-3 self-start md:self-auto shrink-0">
+                <RefreshDataButton
+                  queryKeys={[
+                    ["friends"],
+                    ["friend-requests"],
+                    ["friends-discover"],
+                  ]}
+                />
+                <PrimaryBtn
+                  type="button"
+                  onClick={handleOpenAddModal}
+                  text="Add Friend"
+                  icon={<FaPlus className="text-xs" />}
+                  position="left"
+                  className="px-4 py-2.5 rounded-xl text-label-md shadow-orange-glow shrink-0"
+                />
+              </div>
             </div>
 
-        </>
-    );
-}
+            {/* Responsive URL-Synced Tabs */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-outline-variant/30 pb-1">
+              <nav
+                aria-label="Friends sections"
+                className="flex items-center gap-4 sm:gap-6 overflow-x-auto no-scrollbar"
+              >
+                {tabs.map((tab) => {
+                  const Icon = tab.icon;
+                  const isActive = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => handleSelectTab(tab.id)}
+                      className={`relative pb-3 inline-flex items-center gap-2 text-body-md font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                        isActive
+                          ? "text-brand-orange font-semibold border-b-2 border-brand-orange"
+                          : "text-text-muted hover:text-text-main"
+                      }`}
+                    >
+                      <Icon className="text-xs shrink-0" />
+                      <span>{tab.label}</span>
+                      {tab.count !== null && tab.count !== undefined && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-bold ${
+                            isActive || tab.highlightBadge
+                              ? "bg-brand-orange/20 text-brand-orange"
+                              : "bg-card dark:bg-surface-container-highest text-text-muted"
+                          }`}
+                        >
+                          {tab.count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
 
-export default Friends
+              {activeTab === "friends" && (
+                <DebouncedSearchInput
+                  key={`friends-search-${searchResetCounter}`}
+                  initialValue={debouncedFriendsSearch}
+                  onDebouncedChange={handleFriendsSearchDebounced}
+                  placeholder="Search friends by name or email..."
+                  className="w-full sm:w-72 mb-2 sm:mb-1"
+                />
+              )}
+
+              {activeTab === "discover" && (
+                <DebouncedSearchInput
+                  key="discover-search"
+                  initialValue={debouncedDiscoverQuery}
+                  onDebouncedChange={handleDiscoverSearchDebounced}
+                  placeholder="Search people by name, username, or email..."
+                  className="w-full sm:w-80 mb-2 sm:mb-1"
+                />
+              )}
+            </div>
+
+            {/* TAB 1: MY FRIENDS */}
+            {activeTab === "friends" && (
+              <>
+                {friendsQuery.isLoading && !friendsQuery.data ? (
+                  <CardSkeletonGrid count={6} />
+                ) : friendsQuery.isError && friends.length === 0 ? (
+                  <div className="py-12 text-center flex flex-col items-center gap-3">
+                    <p className="text-body-md text-text-muted">
+                      {extractApiError(
+                        friendsQuery.error,
+                        "Unable to load your friends list."
+                      )}
+                    </p>
+                    <SecondaryBtn
+                      type="button"
+                      onClick={() => friendsQuery.refetch()}
+                      text="Retry"
+                      className="px-4 py-2 rounded-lg text-xs"
+                    />
+                  </div>
+                ) : friends.length === 0 ? (
+                  <div className="py-14 px-6 text-center rounded-2xl border border-dashed border-outline-variant/50 bg-card/30 dark:bg-surface-container-low flex flex-col items-center gap-3">
+                    <div className="w-12 h-12 rounded-2xl bg-brand-orange/15 text-brand-orange border border-brand-orange/30 flex items-center justify-center">
+                      <FaUserFriends className="text-xl" />
+                    </div>
+                    <h2 className="text-title-md font-bold text-text-main">
+                      {debouncedFriendsSearch
+                        ? "No matching friends found"
+                        : "No connections yet"}
+                    </h2>
+                    <p className="text-body-sm text-text-muted max-w-[40vw]">
+                      {debouncedFriendsSearch
+                        ? "Try a different name, username, or email search."
+                        : "Find teammates from your shared workspaces or add collaborators directly to start building your network."}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-2.5 mt-1">
+                      {debouncedFriendsSearch ? (
+                        <SecondaryBtn
+                          type="button"
+                          onClick={handleClearFriendsSearch}
+                          text="Clear Search"
+                          className="px-4 py-2 rounded-lg text-xs"
+                        />
+                      ) : (
+                        <PrimaryBtn
+                          type="button"
+                          onClick={() => handleSelectTab("discover")}
+                          text="Find People"
+                          icon={<FaUserPlus className="text-xs" />}
+                          position="left"
+                          className="px-4 py-2 rounded-lg text-xs"
+                        />
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {friends.map((friend) => (
+                      <FriendCard
+                        key={friend.id}
+                        friend={friend}
+                        isOnline={isUserOnline(friend.id)}
+                        hasManagedWorkspaces={managedWorkspaces.length > 0}
+                        onMessage={handleMessageFriend}
+                        onInvite={handleOpenWorkspaceInvite}
+                        onRemove={setFriendToRemove}
+                      />
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* TAB 2: REQUESTS (INCOMING + SENT) */}
+            {activeTab === "requests" && (
+              <>
+                {requestsQuery.isLoading && !requestsQuery.data ? (
+                  <CardSkeletonGrid count={3} />
+                ) : requestsQuery.isError && !requestsQuery.data ? (
+                  <div className="py-12 text-center flex flex-col items-center gap-3">
+                    <p className="text-body-md text-text-muted">
+                      {extractApiError(
+                        requestsQuery.error,
+                        "Unable to load friend requests."
+                      )}
+                    </p>
+                    <SecondaryBtn
+                      type="button"
+                      onClick={() => requestsQuery.refetch()}
+                      text="Retry"
+                      className="px-4 py-2 rounded-lg text-xs"
+                    />
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-7">
+                    <div className="flex flex-col gap-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="text-title-md font-bold text-text-main">
+                          Incoming Requests ({incomingRequests.length})
+                        </h2>
+                      </div>
+
+                      {incomingRequests.length === 0 ? (
+                        <div className="py-8 px-5 text-center rounded-xl border border-dashed border-outline-variant/50 bg-card/30 dark:bg-surface-container-low">
+                          <p className="text-body-sm text-text-muted">
+                            No incoming friend requests right now.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-3">
+                          {incomingRequests.map((req) => (
+                            <FriendRequestCard
+                              key={req.id}
+                              req={req}
+                              variant="incoming"
+                              isOnline={isUserOnline(req.sender?.id)}
+                              isBusy={pendingActionIds.has(String(req.id))}
+                              isAcceptPending={acceptMutation.isPending}
+                              onAccept={handleAcceptRequest}
+                              onDecline={handleDeclineRequest}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-col gap-3">
+                      <h2 className="text-title-md font-bold text-text-main">
+                        Sent Requests ({outgoingRequests.length})
+                      </h2>
+
+                      {outgoingRequests.length === 0 ? (
+                        <div className="py-8 px-5 text-center rounded-xl border border-dashed border-outline-variant/50 bg-card/30 dark:bg-surface-container-low">
+                          <p className="text-body-sm text-text-muted">
+                            You have no pending outgoing requests.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-3">
+                          {outgoingRequests.map((req) => (
+                            <FriendRequestCard
+                              key={req.id}
+                              req={req}
+                              variant="outgoing"
+                              isOnline={isUserOnline(req.receiver?.id)}
+                              isBusy={pendingActionIds.has(String(req.id))}
+                              onCancel={handleCancelRequest}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* TAB 3: FIND PEOPLE */}
+            {activeTab === "discover" && (
+              <DiscoverPeopleTab
+                debouncedDiscoverQuery={debouncedDiscoverQuery}
+                isLoading={discoverQuery.isLoading && !discoverQuery.data}
+                isError={discoverQuery.isError && !discoverQuery.data}
+                error={discoverQuery.error}
+                discoverResults={discoverResults}
+                onRetry={discoverQuery.refetch}
+                isUserOnline={isUserOnline}
+                pendingActionIds={pendingActionIds}
+                onAccept={handleAcceptRequest}
+                onDecline={handleDeclineRequest}
+                onCancel={handleCancelRequest}
+                onSendRequest={handleSendDiscoverRequest}
+              />
+            )}
+          </section>
+        </main>
+
+        <AddFriendModal
+          key={isAddModalOpen ? "add-friend-open" : "add-friend-closed"}
+          isOpen={isAddModalOpen}
+          isPending={sendRequestMutation.isPending}
+          serverError={addModalError}
+          onClose={() => setIsAddModalOpen(false)}
+          onSubmit={handleAddByIdentifier}
+          onClearError={() => setAddModalError("")}
+        />
+
+        {/* MODAL 2: CONFIRM REMOVE FRIEND */}
+        {friendToRemove && (
+          <div
+            onClick={() => {
+              if (!removeFriendMutation.isPending) setFriendToRemove(null);
+            }}
+            className="fixed inset-0 z-50 bg-background/80 backdrop-blur-md flex items-center justify-center p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-panel dark:bg-surface-container rounded-2xl p-6 border border-outline-variant/50 shadow-level-3 flex flex-col gap-4 w-full max-w-md"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-headline-sm font-bold text-text-main">
+                    Remove Friend
+                  </h2>
+                  <p className="text-body-sm text-text-muted mt-1">
+                    Remove{" "}
+                    <strong className="text-text-main">
+                      {friendToRemove.full_name}
+                    </strong>{" "}
+                    from your connections? Shared workspace memberships will not
+                    be affected.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close modal"
+                  onClick={() => setFriendToRemove(null)}
+                  className="text-text-muted hover:text-text-main p-1 rounded-lg cursor-pointer"
+                >
+                  <FaTimes />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-outline-variant/30">
+                <GhostBtn
+                  type="button"
+                  disabled={removeFriendMutation.isPending}
+                  onClick={() => setFriendToRemove(null)}
+                  text="Cancel"
+                  className="px-4 py-2 rounded-lg"
+                />
+                <button
+                  type="button"
+                  disabled={removeFriendMutation.isPending}
+                  onClick={() => removeFriendMutation.mutate(friendToRemove)}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-error text-white text-xs font-semibold hover:opacity-90 disabled:opacity-55 cursor-pointer"
+                >
+                  {removeFriendMutation.isPending && (
+                    <FaSpinner className="animate-spin text-xs" />
+                  )}
+                  <span>
+                    {removeFriendMutation.isPending ? "Removing..." : "Remove Friend"}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <InviteToWorkspaceModal
+          key={inviteTargetFriend?.id || "invite-closed"}
+          friend={inviteTargetFriend}
+          managedWorkspaces={managedWorkspaces}
+          isPending={inviteWorkspaceMutation.isPending}
+          serverError={inviteModalError}
+          onClose={() => setInviteTargetFriend(null)}
+          onSubmit={handleSubmitWorkspaceInvite}
+          onClearError={() => setInviteModalError("")}
+        />
+      </div>
+    </>
+  );
+};
+
+export default Friends;

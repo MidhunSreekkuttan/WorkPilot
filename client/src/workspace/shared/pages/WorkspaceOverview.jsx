@@ -24,6 +24,7 @@ import {
 } from "react-icons/fa";
 import CreateWorkSpace from "../../../components/CreateWorkSpace";
 import JoinWorkSpace from "../../../components/JoinWorkSpace";
+import RefreshDataButton from "../../../components/RefreshDataButton";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
 import {
   extractApiError,
@@ -31,9 +32,10 @@ import {
 } from "../../../configs/workspaceHelpers";
 import { useQueryClient } from "@tanstack/react-query";
 import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
+import { useSocket } from "../../../context/SocketContext";
 import AxiosInstance from "../../../configs/AxiosInstance";
 import { toast } from "react-toastify";
-import LoadingScreen from "../../../components/LoadingScreen";
+import WorkspaceSkeleton from "../components/WorkspaceLoaders";
 
 const formatRelativeTime = (dateValue) => {
   if (!dateValue) return "No activity yet"
@@ -151,6 +153,7 @@ const WorkspaceQuickActions = ({
 
 const WorkspaceOverview = () => {
   const navigate = useNavigate();
+  const { isUserOnline } = useSocket();
 
   const [activeModal, setActiveModal] = useState(null); // null | "create" | "join"
   const [workspaceToDelete, setWorkspaceToDelete] = useState(null);
@@ -247,10 +250,7 @@ const WorkspaceOverview = () => {
 
   const { data: dashboardResponse, isLoading, isError, refetch } = useFetchApi(
     ["workspace-dashboard"],
-    "/workspaces/dashboard/",
-    {
-      staleTime: 30 * 1000,
-    }
+    "/workspaces/dashboard/"
   )
 
   const apiWorkspaces = Array.isArray(dashboardResponse?.data) ? dashboardResponse?.data : []
@@ -259,6 +259,17 @@ const WorkspaceOverview = () => {
   const workspaces = apiWorkspaces.map((workspace) => {
     const workspaceId = String(workspace.id)
     const { avatarColor, iconStyle, barColor } = getWorkspaceAccent(workspace.avatar_color)
+    const members = Array.isArray(workspace.members)
+      ? workspace.members.map((member, index) => ({
+          id: member?.id || `${workspaceId}-member-${index}`,
+          fullName: member?.full_name || "Member",
+          avatarUrl: member?.avatar_url || "",
+        }))
+      : [];
+    const memberUserIds = Array.isArray(workspace.member_user_ids)
+      ? workspace.member_user_ids.map(String)
+      : members.map((m) => String(m.id));
+    const onlineCount = memberUserIds.filter((uid) => isUserOnline(uid)).length;
 
     return {
       id: workspaceId,
@@ -278,19 +289,13 @@ const WorkspaceOverview = () => {
 
       projectsCount: Number(workspace.projects_count) || 0,
       activeTasksCount: Number(workspace.active_tasks_count) || 0,
-      onlineCount: Number(workspace.online_count) || 0,
+      onlineCount,
 
       lastActive: formatRelativeTime(workspace.last_active),
 
       extraMembers: Math.max(0, Number(workspace.extra_members) || 0),
 
-      members: Array.isArray(workspace.members)
-        ? workspace.members.map((member, index) => ({
-            id: member?.id || `${workspaceId}-member-${index}`,
-            fullName: member?.full_name || "Member",
-            avatarUrl: member?.avatar_url || "",
-          }))
-        : [],
+      members,
     }
   })
 
@@ -406,7 +411,14 @@ const WorkspaceOverview = () => {
   ];
 
   // Loading state.
-  if (isLoading) return <LoadingScreen message="Loading your workspaces..." />
+  if (isLoading) {
+    return (
+      <WorkspaceSkeleton
+        variant="overview"
+        message="Loading your workspaces..."
+      />
+    );
+  }
 
   // API error state.
   if (isError || !dashboardResponse) {
@@ -489,6 +501,9 @@ const WorkspaceOverview = () => {
 
             {/* Action Triggers */}
             <div className="relative z-10 flex flex-wrap items-center gap-3 shrink-0">
+              <RefreshDataButton
+                queryKeys={[["workspace-dashboard"], ["workspace"]]}
+              />
               <SecondaryBtn
                 type="button"
                 onClick={() => setActiveModal("join")}

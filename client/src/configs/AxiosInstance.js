@@ -1,4 +1,5 @@
 import axios from "axios";
+import { clearUserIndexedDBCache, getIndexedDBActiveUser } from "./IndexDB";
 
 const AxiosInstance = axios.create({
     baseURL: "/api",
@@ -41,6 +42,13 @@ AxiosInstance.interceptors.response.use((response) => response, async (error) =>
             await AxiosInstance.post("/auth/token/refresh/");
             return AxiosInstance(originalRequest)
         } catch (refreshError) {
+            const hadActiveSession =
+                Boolean(getIndexedDBActiveUser()) ||
+                !requestUrl.includes("/auth/authUser/");
+            void clearUserIndexedDBCache();
+            if (hadActiveSession && typeof window !== "undefined") {
+                window.dispatchEvent(new CustomEvent("auth:session-expired"));
+            }
             return Promise.reject(refreshError)
         }
     }

@@ -18,8 +18,9 @@ import {
   FaTimes,
   FaTrashAlt,
 } from "react-icons/fa";
-import LoadingScreen from "../../../components/LoadingScreen";
 import AxiosInstance from "../../../configs/AxiosInstance";
+import WorkspaceSkeleton from "../components/WorkspaceLoaders";
+import RefreshDataButton from "../../../components/RefreshDataButton";
 import {
   formatDateTime,
   formatFileSize,
@@ -89,7 +90,6 @@ const WorkspaceFiles = () => {
     `/workspaces/${workspaceId}/files/`,
     {
       enabled: Boolean(workspaceId),
-      staleTime: 30 * 1000,
     }
   );
 
@@ -164,8 +164,13 @@ const WorkspaceFiles = () => {
     deleteFileMutation.isPending,
   ]);
 
-  if (isLoading) {
-    return <LoadingScreen message="Loading workspace files..." />;
+  if (isLoading && !filesResponse) {
+    return (
+      <WorkspaceSkeleton
+        variant="files"
+        message="Loading workspace files..."
+      />
+    );
   }
 
   if (isError || !filesResponse?.data) {
@@ -278,14 +283,19 @@ const WorkspaceFiles = () => {
               </div>
             </div>
 
-            <PrimaryBtn
-              type="button"
-              onClick={() => setIsUploadModalOpen(true)}
-              text="Upload Document"
-              icon={<FaCloudUploadAlt className="text-base" />}
-              position="left"
-              className="px-5 py-3 rounded-xl text-label-lg shadow-orange-glow shrink-0"
-            />
+            <div className="flex flex-wrap items-center gap-3">
+              <RefreshDataButton
+                queryKeys={[["workspace-files", workspaceId]]}
+              />
+              <PrimaryBtn
+                type="button"
+                onClick={() => setIsUploadModalOpen(true)}
+                text="Upload Document"
+                icon={<FaCloudUploadAlt className="text-base" />}
+                position="left"
+                className="px-5 py-3 rounded-xl text-label-lg shadow-orange-glow shrink-0"
+              />
+            </div>
           </section>
 
           {/* Search & File-Type Filter Bar */}

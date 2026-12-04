@@ -3,6 +3,7 @@ import { lazy } from "react"
 
 import WorkSpaceLayout from "../layouts/WorkSpaceLayout"
 import ProtectedRoute from "../workspace/shared/components/ProtectedRoute"
+import WorkspaceSkeleton from "../workspace/shared/components/WorkspaceLoaders"
 import LazyLoad from "../configs/LazyLoad"
 
 {/* Shared pages */ }
@@ -26,7 +27,7 @@ const WorkSpaceRoutes = () => {
             <Route path="/work-space" element={<WorkSpaceLayout />}>
                 {/* Shared pages */}
                 <Route index element={
-                    <LazyLoad>
+                    <LazyLoad fallback={<WorkspaceSkeleton variant="overview" message="Loading your workspaces..." />}>
                         <WorkspaceOverview />
                     </LazyLoad>
                 } />
@@ -34,22 +35,22 @@ const WorkSpaceRoutes = () => {
                 <Route path=":workspaceId">
 
                     <Route index element={
-                        <LazyLoad>
+                        <LazyLoad fallback={<WorkspaceSkeleton variant="workspace" message="Loading workspace overview..." />}>
                             <Workspace />
                         </LazyLoad>
                     } />
                     <Route path="projects" element={
-                        <LazyLoad>
+                        <LazyLoad fallback={<WorkspaceSkeleton variant="projects" message="Loading workspace projects..." />}>
                             <WorkspaceProjects />
                         </LazyLoad>
                     } />
                     <Route path="projects/:projectId" element={
-                        <LazyLoad>
+                        <LazyLoad fallback={<WorkspaceSkeleton variant="project-detail" message="Loading project details & audit trail..." />}>
                             <ProjectDetails />
                         </LazyLoad>
                     } />
                     <Route path="files" element={
-                        <LazyLoad>
+                        <LazyLoad fallback={<WorkspaceSkeleton variant="files" message="Loading workspace files..." />}>
                             <WorkspaceFiles />
                         </LazyLoad>
                     } />
@@ -58,17 +59,17 @@ const WorkSpaceRoutes = () => {
                     <Route element={<ProtectedRoute allowedRoles={["manager"]} />}>
 
                         <Route path="tasks" element={
-                            <LazyLoad>
+                            <LazyLoad fallback={<WorkspaceSkeleton variant="tasks" message="Loading workspace tasks..." />}>
                                 <ManageTasks />
                             </LazyLoad>
                         } />
                         <Route path="members" element={
-                            <LazyLoad>
+                            <LazyLoad fallback={<WorkspaceSkeleton variant="members" message="Loading workspace members..." />}>
                                 <ManageMembers />
                             </LazyLoad>
                         } />
                         <Route path="settings" element={
-                            <LazyLoad>
+                            <LazyLoad fallback={<WorkspaceSkeleton variant="settings" message="Loading workspace settings..." />}>
                                 <WorkspaceSettings />
                             </LazyLoad>
                         } />
@@ -79,7 +80,7 @@ const WorkSpaceRoutes = () => {
                     <Route element={<ProtectedRoute allowedRoles={["member"]} />}>
 
                         <Route path="my-tasks" element={
-                            <LazyLoad>
+                            <LazyLoad fallback={<WorkspaceSkeleton variant="tasks" message="Loading your assigned tasks..." />}>
                                 <MyTasks />
                             </LazyLoad>
                         } />

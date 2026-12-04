@@ -15,8 +15,8 @@ import {
   FaTrashAlt,
   FaUsers,
 } from "react-icons/fa";
-import LoadingScreen from "../../../components/LoadingScreen";
 import AxiosInstance from "../../../configs/AxiosInstance";
+import WorkspaceSkeleton from "../../shared/components/WorkspaceLoaders";
 import { formatDateOnly, formatDateTime, getInitials } from "../../../configs/taskHelpers";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
 import {
@@ -61,7 +61,6 @@ const WorkspaceSettings = () => {
     `/workspaces/${workspaceId}/`,
     {
       enabled: Boolean(workspaceId),
-      staleTime: 30 * 1000,
     }
   );
 
@@ -129,8 +128,13 @@ const WorkspaceSettings = () => {
     };
   }, [isDeleteModalOpen, deleteWorkspaceMutation.isPending]);
 
-  if (isLoading) {
-    return <LoadingScreen message="Loading workspace settings..." />;
+  if (isLoading && !workspaceResponse) {
+    return (
+      <WorkspaceSkeleton
+        variant="settings"
+        message="Loading workspace settings..."
+      />
+    );
   }
 
   if (isError || !workspaceResponse?.data) {

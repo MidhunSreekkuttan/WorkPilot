@@ -209,11 +209,7 @@ class WorkspaceMembersView(APIView):
             key=lambda m: (0 if m.role == WorkspaceMembership.Role.MANAGER else 1, m.joined_at)
         )
         
-        serializer = WorkspaceMemberSerializer(
-            members,
-            many=True,
-            context={"online_threshold": timezone.now() - timedelta(minutes=5)},
-        )
+        serializer = WorkspaceMemberSerializer(members, many=True)
         
         return Response(serializer.data)
 
@@ -295,10 +291,7 @@ class WorkspaceMemberDetailView(APIView):
                 email_context_label=membership.workspace.name,
             )
 
-        serializer = WorkspaceMemberSerializer(
-            target_membership,
-            context={"online_threshold": timezone.now() - timedelta(minutes=5)},
-        )
+        serializer = WorkspaceMemberSerializer(target_membership)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     @transaction.atomic
