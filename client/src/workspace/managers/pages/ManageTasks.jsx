@@ -90,11 +90,11 @@ const ManageTasks = () => {
       name: p.name || "Untitled Project",
       members: Array.isArray(p.members)
         ? p.members.map((m) => ({
-            membershipId: String(m.membership_id || m.id),
-            fullName: m.full_name || "Member",
-            jobTitle: m.job_title || "",
-            workspaceRole: m.workspace_role || "member",
-          }))
+          membershipId: String(m.membership_id || m.id),
+          fullName: m.full_name || "Member",
+          jobTitle: m.job_title || "",
+          workspaceRole: m.workspace_role || "member",
+        }))
         : [],
     }));
   }, [projectsResponse]);
@@ -160,7 +160,7 @@ const ManageTasks = () => {
         if (variables.showSuccessToast) {
           toast.success(
             variables.successMessage ||
-              `Task ${response?.data?.short_code || ""} updated.`
+            `Task ${response?.data?.short_code || ""} updated.`
           );
         }
       },
@@ -417,11 +417,10 @@ const ManageTasks = () => {
                   <button
                     type="button"
                     onClick={() => setViewMode("kanban")}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-label-md transition-all cursor-pointer ${
-                      viewMode === "kanban"
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-label-md transition-all cursor-pointer ${viewMode === "kanban"
                         ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
                         : "text-text-muted hover:text-text-main"
-                    }`}
+                      }`}
                   >
                     <FaColumns className="text-xs" />
                     <span>Kanban</span>
@@ -429,11 +428,10 @@ const ManageTasks = () => {
                   <button
                     type="button"
                     onClick={() => setViewMode("table")}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-label-md transition-all cursor-pointer ${
-                      viewMode === "table"
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-label-md transition-all cursor-pointer ${viewMode === "table"
                         ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
                         : "text-text-muted hover:text-text-main"
-                    }`}
+                      }`}
                   >
                     <FaListUl className="text-xs" />
                     <span>Table</span>

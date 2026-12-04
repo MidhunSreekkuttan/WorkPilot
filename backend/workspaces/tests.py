@@ -679,3 +679,230 @@ class WorkspaceOverviewAndTasksTests(APITestCase):
             status.HTTP_204_NO_CONTENT,
         )
         self.assertFalse(WorkspaceFile.objects.filter(id=mgr_file_id).exists())
+
+
+class WorkspaceHomeDashboardTests(APITestCase):
+    def setUp(self):
+        self.manager_user = User.objects.create_user(
+            email="dash-mgr@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="Sarah",
+            last_name="Kim",
+        )
+        self.member_user = User.objects.create_user(
+            email="dash-mem@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="Alex",
+            last_name="Chen",
+        )
+        self.outsider_user = User.objects.create_user(
+            email="dash-out@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="New",
+            last_name="User",
+        )
+
+        self.ws1 = Workspace.objects.create(
+            name="Core Engineering",
+            slug="core-engineering--1111aaaa",
+            description="Platform engineering hub",
+            avatar_color="#ff6a00",
+            created_by=self.manager_user,
+        )
+        self.mgr_ws1 = WorkspaceMembership.objects.create(
+            workspace=self.ws1,
+            user=self.manager_user,
+            role=WorkspaceMembership.Role.MANAGER,
+            is_pinned=True,
+        )
+        self.mem_ws1 = WorkspaceMembership.objects.create(
+            workspace=self.ws1,
+            user=self.member_user,
+            role=WorkspaceMembership.Role.MEMBER,
+        )
+
+        self.unjoined_ws = Workspace.objects.create(
+            name="Secret Exec Hub",
+            slug="secret-exec--2222bbbb",
+            created_by=self.outsider_user,
+        )
+        self.out_exec = WorkspaceMembership.objects.create(
+            workspace=self.unjoined_ws,
+            user=self.outsider_user,
+            role=WorkspaceMembership.Role.MANAGER,
+        )
+
+        self.active_proj = Project.objects.create(
+            workspace=self.ws1,
+            name="Edge API",
+            status=Project.Status.ACTIVE,
+            created_by=self.manager_user,
+        )
+        ProjectMembership.objects.create(
+            project=self.active_proj,
+            membership=self.mgr_ws1,
+            added_by=self.manager_user,
+        )
+        ProjectMembership.objects.create(
+            project=self.active_proj,
+            membership=self.mem_ws1,
+            added_by=self.manager_user,
+        )
+
+        self.restricted_proj = Project.objects.create(
+            workspace=self.ws1,
+            name="Internal Ops",
+            status=Project.Status.DRAFT,
+            created_by=self.manager_user,
+        )
+        ProjectMembership.objects.create(
+            project=self.restricted_proj,
+            membership=self.mgr_ws1,
+            added_by=self.manager_user,
+        )
+
+        self.secret_proj = Project.objects.create(
+            workspace=self.unjoined_ws,
+            name="Board M&A",
+            status=Project.Status.ACTIVE,
+            created_by=self.outsider_user,
+        )
+        ProjectMembership.objects.create(
+            project=self.secret_proj,
+            membership=self.out_exec,
+            added_by=self.outsider_user,
+        )
+
+        Task.objects.create(
+            project=self.active_proj,
+            title="Implement JWT rotation",
+            assigned_to=self.mem_ws1,
+            created_by=self.manager_user,
+            status=Task.Status.IN_PROGRESS,
+        )
+        Task.objects.create(
+            project=self.active_proj,
+            title="Write smoke tests",
+            assigned_to=self.mem_ws1,
+            created_by=self.manager_user,
+            status=Task.Status.COMPLETED,
+            completed_at=timezone.now(),
+        )
+        Task.objects.create(
+            project=self.restricted_proj,
+            title="Prepare audit deck",
+            assigned_to=self.mgr_ws1,
+            created_by=self.manager_user,
+            status=Task.Status.IN_PROGRESS,
+        )
+        Task.objects.create(
+            project=self.secret_proj,
+            title="Confidential acquisition task",
+            assigned_to=self.out_exec,
+            created_by=self.outsider_user,
+            status=Task.Status.COMPLETED,
+        )
+
+        ActivityLog.objects.create(
+            workspace=self.ws1,
+            actor=self.manager_user,
+            action="task.create",
+            target_type="task",
+            summary='Created task "Implement JWT rotation"',
+        )
+        ActivityLog.objects.create(
+            workspace=self.unjoined_ws,
+            actor=self.outsider_user,
+            action="task.completed",
+            target_type="task",
+            summary='Completed secret task',
+        )
+
+        self.home_url = reverse("workspace-dashboard-home")
+        self.list_url = reverse("workspace-dashboard")
+
+    def test_unauthenticated_home_dashboard_rejected(self):
+        response = self.client.get(self.home_url)
+        self.assertIn(
+            response.status_code,
+            (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
+        )
+
+    def test_manager_home_dashboard_returns_real_scoped_counts_and_activities(self):
+        self.client.force_authenticate(user=self.manager_user)
+        response = self.client.get(self.home_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        payload = response.json()
+        stats = payload["stats"]
+        self.assertEqual(stats["total_workspaces"], 1)
+        self.assertEqual(stats["active_projects"], 1)
+        self.assertEqual(stats["total_projects"], 2)
+        self.assertEqual(stats["tasks_in_progress"], 2)
+        self.assertEqual(stats["completed_tasks"], 1)
+        self.assertEqual(stats["open_tasks"], 2)
+
+        self.assertEqual(len(payload["workspaces"]), 1)
+        ws_card = payload["workspaces"][0]
+        self.assertEqual(ws_card["name"], "Core Engineering")
+        self.assertTrue(ws_card["is_pinned"])
+        self.assertEqual(ws_card["progress"], 33)
+        self.assertEqual(ws_card["member_count"], 2)
+        self.assertEqual(ws_card["extra_members"], 0)
+        self.assertEqual(
+            set(ws_card["member_user_ids"]),
+            {str(self.manager_user.id), str(self.member_user.id)},
+        )
+
+        self.assertEqual(len(payload["recent_activities"]), 1)
+        self.assertEqual(
+            payload["recent_activities"][0]["workspace_name"],
+            "Core Engineering",
+        )
+        self.assertEqual(
+            payload["recent_activities"][0]["summary"],
+            'Created task "Implement JWT rotation"',
+        )
+
+        # Verify legacy dashboard array endpoint still returns an array cleanly.
+        legacy_resp = self.client.get(self.list_url)
+        self.assertEqual(legacy_resp.status_code, status.HTTP_200_OK)
+        self.assertIsInstance(legacy_resp.json(), list)
+        self.assertEqual(len(legacy_resp.json()), 1)
+
+    def test_member_home_dashboard_scopes_tasks_to_member_projects(self):
+        self.client.force_authenticate(user=self.member_user)
+        response = self.client.get(self.home_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        stats = response.json()["stats"]
+        self.assertEqual(stats["total_workspaces"], 1)
+        self.assertEqual(stats["active_projects"], 1)
+        # Restricted internal ops task is excluded for non-project member.
+        self.assertEqual(stats["tasks_in_progress"], 1)
+        self.assertEqual(stats["completed_tasks"], 1)
+
+    def test_empty_user_receives_safe_zero_defaults(self):
+        brand_new_user = User.objects.create_user(
+            email="empty@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="Empty",
+        )
+        self.client.force_authenticate(user=brand_new_user)
+        response = self.client.get(self.home_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        payload = response.json()
+        self.assertEqual(payload["workspaces"], [])
+        self.assertEqual(payload["recent_activities"], [])
+        self.assertEqual(
+            payload["stats"],
+            {
+                "total_workspaces": 0,
+                "active_projects": 0,
+                "total_projects": 0,
+                "tasks_in_progress": 0,
+                "completed_tasks": 0,
+                "open_tasks": 0,
+            },
+        )

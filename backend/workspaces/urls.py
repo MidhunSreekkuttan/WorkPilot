@@ -13,13 +13,14 @@ from .views import (
     WorkspaceFileDownloadView,
 )
 
-from .dashboard_views import WorkspaceDashboardView
+from .dashboard_views import WorkspaceDashboardView, WorkspaceHomeDashboardView
 from .overview_views import WorkspaceOverviewView
 from tasks.views import WorkspaceTaskListView
 
 urlpatterns = [
-    # New workspace dashboard API
-    path("dashboard/", WorkspaceDashboardView.as_view(), name="workspace-dashboard") ,
+    # Workspace dashboard APIs
+    path("dashboard/", WorkspaceDashboardView.as_view(), name="workspace-dashboard"),
+    path("dashboard/home/", WorkspaceHomeDashboardView.as_view(), name="workspace-dashboard-home"),
     # Workspace collection
     path("", WorkspaceListCreateView.as_view(),name="workspace-list-create"),
     

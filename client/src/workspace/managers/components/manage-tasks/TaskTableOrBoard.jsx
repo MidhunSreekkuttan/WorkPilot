@@ -39,7 +39,7 @@ const TaskTableOrBoard = memo(
           <h2 className="text-title-md font-bold text-text-main">
             No projects exist in this workspace yet
           </h2>
-          <p className="text-body-sm text-text-muted max-w-md">
+          <p className="text-body-sm text-text-muted max-w-[40vw]">
             Create a project board first so tasks can be assigned to a project
             and contributors.
           </p>

@@ -38,6 +38,7 @@ export const syncWorkspaceCaches = async (queryClient, workspace, role) => {
   }
 
   const invalidations = [
+    queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
     queryClient.invalidateQueries({ queryKey: ["workspace"] }),
     queryClient.invalidateQueries({ queryKey: ["workspace-dashboard"] }),
   ];
@@ -78,6 +79,7 @@ export const removeWorkspaceFromCaches = async (queryClient, workspaceId) => {
   });
 
   await Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
     queryClient.invalidateQueries({ queryKey: ["workspace"] }),
     queryClient.invalidateQueries({ queryKey: ["workspace-dashboard"] }),
   ]);

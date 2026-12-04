@@ -253,6 +253,7 @@ export const invalidateAllTaskQueries = (
   queryClient.invalidateQueries({ queryKey: ["workspace-overview", wId] });
   queryClient.invalidateQueries({ queryKey: ["workspace-projects", wId] });
   queryClient.invalidateQueries({ queryKey: ["workspace-dashboard"] });
+  queryClient.invalidateQueries({ queryKey: ["dashboard"] });
 
   if (projectId) {
     const pId = String(projectId);

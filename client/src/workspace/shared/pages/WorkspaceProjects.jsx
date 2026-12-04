@@ -225,6 +225,9 @@ const WorkspaceProjects = () => {
         queryClient.invalidateQueries({
           queryKey: ["workspace-dashboard"],
         });
+        queryClient.invalidateQueries({
+          queryKey: ["dashboard"],
+        });
       },
       onError: (err) => {
         toast.error(extractApiError(err, "Unable to create project."));
@@ -401,12 +404,12 @@ const WorkspaceProjects = () => {
       </Helmet>
 
       <div className="min-h-[calc(100vh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
-        <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-8 py-6 flex flex-col gap-6">
+        <main className="w-full mx-auto px-4 sm:px-8 py-6 flex flex-col gap-6">
           {/* =========================================================
                         1. PORTFOLIO HEADER & CONTROLS BAR
                        ========================================================= */}
           <section className="bg-panel dark:bg-surface-container rounded-2xl p-5 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-5">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between">
               <div className="flex items-start gap-3.5">
                 <div className="w-11 h-11 rounded-xl bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center shrink-0 mt-0.5">
                   <FaFolderOpen className="text-lg" />
