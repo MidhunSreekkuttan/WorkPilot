@@ -14,7 +14,10 @@ import {
     FaTerminal,
 } from "react-icons/fa";
 import AxiosInstance from "../../../configs/AxiosInstance";
-import { invalidateAllTaskQueries } from "../../../configs/taskHelpers";
+import {
+    getTaskInvalidationKeys,
+    invalidateAllTaskQueries,
+} from "../../../configs/taskHelpers";
 import { PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
 import { extractApiError } from "../../../configs/workspaceHelpers";
 import { useSocket } from "../../../context/SocketContext";
@@ -207,6 +210,11 @@ const Workspace = () => {
                 { status: nextStatus }
             ),
         {
+            invalidateKeys: (_data, variables) =>
+                getTaskInvalidationKeys(workspaceId, variables.projectId, {
+                    taskId: variables.taskId,
+                    includeNotifications: true,
+                }),
             onMutate: async ({ taskId, nextStatus }) => {
                 const queryKey = ["workspace-overview", workspaceId];
                 await queryClient.cancelQueries({ queryKey });
@@ -302,13 +310,18 @@ const Workspace = () => {
                 }
                 toast.error(extractApiError(err, "Unable to update task status."));
             },
-            onSettled: (_data, _error, variables) => {
+            onSettled: (_data, error, variables) => {
                 setPendingTaskIds((prev) => {
                     const updated = new Set(prev);
                     updated.delete(String(variables.taskId));
                     return updated;
                 });
-                invalidateAllTaskQueries(queryClient, workspaceId, variables.projectId);
+                if (error) {
+                    invalidateAllTaskQueries(queryClient, workspaceId, variables.projectId, {
+                        taskId: variables.taskId,
+                        includeNotifications: true,
+                    });
+                }
             },
         }
     );
@@ -320,10 +333,13 @@ const Workspace = () => {
                 payload
             ),
         {
-            onSuccess: (_response, variables) => {
+            invalidateKeys: (_data, variables) =>
+                getTaskInvalidationKeys(workspaceId, variables.projectId, {
+                    includeNotifications: true,
+                }),
+            onSuccess: () => {
                 toast.success("Task created and assigned.");
                 setIsAssignModalOpen(false);
-                invalidateAllTaskQueries(queryClient, workspaceId, variables.projectId);
             },
             onError: (err) => {
                 toast.error(extractApiError(err, "Unable to create task."));

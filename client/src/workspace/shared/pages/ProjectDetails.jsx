@@ -6,10 +6,9 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import AxiosInstance from "../../../configs/AxiosInstance";
-import { invalidateAllTaskQueries } from "../../../configs/taskHelpers";
+import { getTaskInvalidationKeys } from "../../../configs/taskHelpers";
 import { PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
 import { extractApiError } from "../../../configs/workspaceHelpers";
 import { useGlobalUserContext } from "../../../context/GlobalUserContext";
@@ -38,7 +37,6 @@ const ProjectDetails = () => {
   const { workspaceId, projectId } = useParams();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const queryClient = useQueryClient();
   const { userData } = useGlobalUserContext();
   const { isUserOnline } = useSocket();
   const outletContext = useOutletContext() || {};
@@ -122,12 +120,12 @@ const ProjectDetails = () => {
       }
     );
 
-  const invalidateProjectQueries = useCallback(() => {
-    invalidateAllTaskQueries(queryClient, workspaceId, projectId);
-    queryClient.invalidateQueries({
-      queryKey: ["workspace-members", workspaceId],
-    });
-  }, [queryClient, workspaceId, projectId]);
+  const projectMutationInvalidateKeys = () => [
+    ...getTaskInvalidationKeys(workspaceId, projectId, {
+      includeNotifications: true,
+    }),
+    ["workspace-members", workspaceId],
+  ];
 
   const assignTaskMutation = useMutateApi(
     (payload) =>
@@ -136,10 +134,10 @@ const ProjectDetails = () => {
         payload
       ),
     {
+      invalidateKeys: projectMutationInvalidateKeys,
       onSuccess: () => {
         toast.success("Task assigned to project.");
         setIsAssignModalOpen(false);
-        invalidateProjectQueries();
       },
       onError: (err) => {
         toast.error(extractApiError(err, "Unable to create task."));
@@ -154,10 +152,10 @@ const ProjectDetails = () => {
         { membership_id: membershipId }
       ),
     {
+      invalidateKeys: projectMutationInvalidateKeys,
       onSuccess: () => {
         toast.success("Contributor added to project.");
         setIsMemberModalOpen(false);
-        invalidateProjectQueries();
       },
       onError: (err) => {
         toast.error(extractApiError(err, "Unable to add contributor."));
@@ -171,10 +169,10 @@ const ProjectDetails = () => {
         `/workspaces/${workspaceId}/projects/${projectId}/members/${membershipId}/`
       ),
     {
+      invalidateKeys: projectMutationInvalidateKeys,
       onSuccess: () => {
         toast.success("Contributor removed from project.");
         setContributorToRemove(null);
-        invalidateProjectQueries();
       },
       onError: (err) => {
         toast.error(extractApiError(err, "Unable to remove contributor."));

@@ -13,6 +13,7 @@ import AxiosInstance from "../configs/AxiosInstance";
 import { GhostBtn, SecondaryBtn } from "../configs/UseBtn";
 import {
   extractApiError,
+  getWorkspaceInvalidationKeys,
   syncWorkspaceCaches,
 } from "../configs/workspaceHelpers";
 import { useMutateApi } from "../coustom-hooks/UseCallApi";
@@ -135,11 +136,20 @@ const JoinWorkSpace = ({ setActiveModal }) => {
   const acceptInviteMutation = useMutateApi(
     (token) => AxiosInstance.post("/workspace-invitations/accept/", { token }),
     {
+      invalidateKeys: (response) => [
+        ...getWorkspaceInvalidationKeys(response?.data?.workspace?.id, {
+          includeNotifications: true,
+          includeSocial: true,
+        }),
+        ["workspace-invitations"],
+      ],
       onSuccess: async (response) => {
         const payload = response?.data || {};
         const joinedWorkspace = payload.workspace;
 
-        await syncWorkspaceCaches(queryClient, joinedWorkspace, payload.role);
+        await syncWorkspaceCaches(queryClient, joinedWorkspace, payload.role, {
+          skipInvalidate: true,
+        });
         setJoinStatus("connecting");
         toast.success(
           payload.message || "You successfully joined the workspace."

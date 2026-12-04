@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { useGoogleLogin } from "@react-oauth/google";
 import AxiosInstance from "../configs/AxiosInstance";
+import { setIndexedDBActiveUser } from "../configs/IndexDB";
 import { toast } from "react-toastify";
 import {
     FaArrowRight,
@@ -74,6 +76,7 @@ const GoogleIcon = () => (
 const Login = () => {
 
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
 
     const { isAuthenticated, setUserData } = useGlobalUserContext()
 
@@ -109,6 +112,8 @@ const Login = () => {
                 access_token: tokenResponse.access_token,
             })
 
+            queryClient.clear()
+            setIndexedDBActiveUser(data?.user?.id ?? null)
             setUserData(data?.user)
 
             navigate("/dashboard", { replace: true });
@@ -189,6 +194,8 @@ const Login = () => {
                     password: values.password
                 })
 
+                queryClient.clear()
+                setIndexedDBActiveUser(data?.user?.id ?? null)
                 setUserData(data?.user)
 
                 toast.success(data?.message);

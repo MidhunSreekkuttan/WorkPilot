@@ -158,8 +158,14 @@ export const SocketContextProvider = ({ children }) => {
         const fromOther = String(msg.sender_id) !== currentUserId;
         if (fromOther) {
           setUnreadChatCount((prev) => prev + 1);
-          queryClient.invalidateQueries({ queryKey: ["notifications-unread-count"] });
-          queryClient.invalidateQueries({ queryKey: ["notifications-feed"] });
+          queryClient.invalidateQueries({
+            queryKey: ["notifications-unread-count"],
+            refetchType: "all",
+          });
+          queryClient.invalidateQueries({
+            queryKey: ["notifications-feed"],
+            refetchType: "all",
+          });
         }
 
         const convId = msg.conversation_id ? String(msg.conversation_id) : "";
@@ -203,7 +209,10 @@ export const SocketContextProvider = ({ children }) => {
             return updated;
           });
           if (!foundInList) {
-            queryClient.invalidateQueries({ queryKey: ["chats", "conversations"] });
+            queryClient.invalidateQueries({
+              queryKey: ["chats", "conversations"],
+              refetchType: "all",
+            });
           }
         }
       });

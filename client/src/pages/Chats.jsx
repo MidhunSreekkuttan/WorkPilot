@@ -135,6 +135,14 @@ const Chats = () => {
       try {
         const conv = await openConversation(targetUserId);
         upsertConversation(conv);
+        queryClient.invalidateQueries({
+          queryKey: ["chats", "conversations"],
+          refetchType: "all",
+        });
+        queryClient.invalidateQueries({
+          queryKey: ["friends"],
+          refetchType: "all",
+        });
         setSelectedConversationId(String(conv.id));
       } catch (err) {
         toast.error(
@@ -144,7 +152,7 @@ const Chats = () => {
         setOpeningUserId(null);
       }
     },
-    [upsertConversation]
+    [upsertConversation, queryClient]
   );
 
   const isLoadingDirectory =
@@ -329,7 +337,10 @@ const Chats = () => {
             : prev
         );
       } else {
-        queryClient.invalidateQueries({ queryKey: ["chats", "conversations"] });
+        queryClient.invalidateQueries({
+          queryKey: ["chats", "conversations"],
+          refetchType: "all",
+        });
       }
 
       if (!isFromMe && isViewingThisConv) {
@@ -611,6 +622,11 @@ const Chats = () => {
                 )
               : prev
           );
+          queryClient.invalidateQueries({
+            queryKey: ["chats", "conversations"],
+            refetchType: "all",
+          });
+          refreshUnreadRef.current();
         }
         return true;
       } catch (err) {

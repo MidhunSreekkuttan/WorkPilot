@@ -19,7 +19,7 @@ const queryClient = new QueryClient({
       staleTime: Infinity,
       gcTime: 1000 * 60 * 60 * 24,
       refetchOnWindowFocus: false,
-      refetchOnMount: false,
+      refetchOnMount: true,
       refetchOnReconnect: false,
       retry: 1,
     },

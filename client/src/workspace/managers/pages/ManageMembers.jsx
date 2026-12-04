@@ -158,18 +158,30 @@ const ManageMembers = () => {
     };
   }, [isInviteModalOpen, generatedTokenInfo, memberToRemove]);
 
+  const memberInvalidationKeys = [
+    ["workspace-members", workspaceId],
+    ["workspace-overview", workspaceId],
+    ["workspace-detail", workspaceId],
+    ["workspace-projects", workspaceId],
+    ["workspace-tasks", workspaceId],
+    ["my-tasks", workspaceId],
+    ["workspace-files", workspaceId],
+    ["workspace-invitations", workspaceId],
+    ["project-details", workspaceId],
+    ["project-tasks", workspaceId],
+    ["workspace"],
+    ["workspace-dashboard"],
+    ["dashboard"],
+    ["friends"],
+    ["friends-discover"],
+    ["chats"],
+    ["notifications-unread-count"],
+    ["notifications-feed"],
+  ];
+
   const invalidateWorkspaceMemberQueries = () => {
-    queryClient.invalidateQueries({
-      queryKey: ["workspace-members", workspaceId],
-    });
-    queryClient.invalidateQueries({
-      queryKey: ["workspace-overview", workspaceId],
-    });
-    queryClient.invalidateQueries({
-      queryKey: ["workspace-projects", workspaceId],
-    });
-    queryClient.invalidateQueries({
-      queryKey: ["workspace-dashboard"],
+    memberInvalidationKeys.forEach((queryKey) => {
+      queryClient.invalidateQueries({ queryKey, refetchType: "all" });
     });
   };
 
@@ -180,6 +192,7 @@ const ManageMembers = () => {
         { role: nextRole }
       ),
     {
+      invalidateKeys: memberInvalidationKeys,
       onMutate: async ({ memberId, nextRole }) => {
         const queryKey = ["workspace-members", workspaceId];
         await queryClient.cancelQueries({ queryKey });
@@ -211,13 +224,15 @@ const ManageMembers = () => {
         }
         toast.error(extractApiError(err, "Unable to update member role."));
       },
-      onSettled: (_data, _error, variables) => {
+      onSettled: (_data, error, variables) => {
         setPendingMemberIds((prev) => {
           const next = new Set(prev);
           next.delete(String(variables.memberId));
           return next;
         });
-        invalidateWorkspaceMemberQueries();
+        if (error) {
+          invalidateWorkspaceMemberQueries();
+        }
       },
     }
   );
@@ -228,10 +243,10 @@ const ManageMembers = () => {
         `/workspaces/${workspaceId}/members/${memberId}/`
       ),
     {
+      invalidateKeys: memberInvalidationKeys,
       onSuccess: () => {
         toast.success("Member removed from workspace.");
         setMemberToRemove(null);
-        invalidateWorkspaceMemberQueries();
       },
       onError: (err) => {
         toast.error(extractApiError(err, "Unable to remove workspace member."));
@@ -250,16 +265,20 @@ const ManageMembers = () => {
     (payload) =>
       AxiosInstance.post(`/workspaces/${workspaceId}/invitations/`, payload),
     {
+      invalidateKeys: [
+        ["workspace-invitations", workspaceId],
+        ["workspace-overview", workspaceId],
+        ["workspace-detail", workspaceId],
+        ["workspace-members", workspaceId],
+        ["workspace-dashboard"],
+        ["dashboard"],
+        ["notifications-unread-count"],
+        ["notifications-feed"],
+      ],
       onSuccess: (response) => {
         const data = response?.data || {};
         handleChange({
           target: { name: "inviteEmail", value: "", type: "text" },
-        });
-        queryClient.invalidateQueries({
-          queryKey: ["workspace-invitations", workspaceId],
-        });
-        queryClient.invalidateQueries({
-          queryKey: ["workspace-overview", workspaceId],
         });
 
         if (data.token) {
@@ -290,11 +309,14 @@ const ManageMembers = () => {
         `/workspaces/${workspaceId}/invitations/${invitationId}/`
       ),
     {
+      invalidateKeys: [
+        ["workspace-invitations", workspaceId],
+        ["workspace-overview", workspaceId],
+        ["workspace-dashboard"],
+        ["dashboard"],
+      ],
       onSuccess: () => {
         toast.success("Invitation revoked.");
-        queryClient.invalidateQueries({
-          queryKey: ["workspace-invitations", workspaceId],
-        });
       },
       onError: (err) => {
         toast.error(extractApiError(err, "Unable to revoke invitation."));

@@ -28,6 +28,7 @@ import RefreshDataButton from "../../../components/RefreshDataButton";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
 import {
   extractApiError,
+  getWorkspaceInvalidationKeys,
   removeWorkspaceFromCaches,
 } from "../../../configs/workspaceHelpers";
 import { useQueryClient } from "@tanstack/react-query";
@@ -166,8 +167,15 @@ const WorkspaceOverview = () => {
   const deleteWorkspaceMutation = useMutateApi(
     (workspace) => AxiosInstance.delete(`/workspaces/${workspace.id}/`),
     {
+      invalidateKeys: () =>
+        getWorkspaceInvalidationKeys(null, {
+          includeNotifications: true,
+          includeSocial: true,
+        }),
       onSuccess: async (_response, workspace) => {
-        await removeWorkspaceFromCaches(queryClient, workspace.id);
+        await removeWorkspaceFromCaches(queryClient, workspace.id, {
+          skipInvalidate: true,
+        });
         setWorkspaceToDelete(null);
         toast.success(`Workspace "${workspace.name}" deleted.`);
       },
@@ -184,6 +192,13 @@ const WorkspaceOverview = () => {
       { is_pinned: isPinned }
     ),
     {
+      invalidateKeys: (_data, { workspaceId }) => [
+        ["workspace-dashboard"],
+        ["dashboard"],
+        ["workspace"],
+        ["workspace-overview", String(workspaceId)],
+        ["workspace-detail", String(workspaceId)],
+      ],
       // Optimistically update the UI before the server responds.
       onMutate: async ({ workspaceId, isPinned }) => {
         const queryKey = ["workspace-dashboard"]
@@ -234,8 +249,8 @@ const WorkspaceOverview = () => {
         toast.error(error?.response?.data?.detail || "Unable to update workspace pin.")
       },
 
-      // Confirm the final state with the backend.
-      onSettled: (_data, _error, variables) => {
+      // Confirm the final state with the backend if rollback occurred.
+      onSettled: (_data, error, variables) => {
         // Release only this workspace's pending state.
         setPendingPinIds((previous) => {
           const update = new Set(previous)
@@ -243,7 +258,14 @@ const WorkspaceOverview = () => {
           return update
         })
 
-        queryClient.invalidateQueries({ queryKey: ["workspace-dashboard"] })
+        if (error) {
+          const targetId = String(variables.workspaceId)
+          queryClient.invalidateQueries({ queryKey: ["workspace-dashboard"], refetchType: "all" })
+          queryClient.invalidateQueries({ queryKey: ["dashboard"], refetchType: "all" })
+          queryClient.invalidateQueries({ queryKey: ["workspace"], refetchType: "all" })
+          queryClient.invalidateQueries({ queryKey: ["workspace-overview", targetId], refetchType: "all" })
+          queryClient.invalidateQueries({ queryKey: ["workspace-detail", targetId], refetchType: "all" })
+        }
       }
     }
   )

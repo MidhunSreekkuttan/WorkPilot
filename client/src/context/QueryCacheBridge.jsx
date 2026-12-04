@@ -64,6 +64,10 @@ const QueryCacheBridge = () => {
                 });
 
                 const existingUpdatedAt = existing?.state?.dataUpdatedAt || 0;
+                if (existing?.state?.isInvalidated) {
+                    void removePersistedQueryFromDB(activeUserId, entry.queryKey);
+                    continue;
+                }
                 if (existing?.state?.data !== undefined && existingUpdatedAt >= entry.updatedAt) {
                     continue;
                 }
@@ -93,10 +97,18 @@ const QueryCacheBridge = () => {
             if (!queryKey || isSensitiveQueryKey(queryKey)) return;
 
             if (event.type === "updated") {
-                const { status, data, dataUpdatedAt } = event.query.state;
+                const actionType = event?.action?.type;
+                const { status, data, dataUpdatedAt, isInvalidated } = event.query.state;
+                const serializedKey = JSON.stringify(queryKey);
+
+                if (actionType === "invalidate" || isInvalidated) {
+                    hydratedTimestampsRef.current.delete(serializedKey);
+                    void removePersistedQueryFromDB(uid, queryKey);
+                    return;
+                }
+
                 if (status !== "success" || data === undefined) return;
 
-                const serializedKey = JSON.stringify(queryKey);
                 if (hydratedTimestampsRef.current.get(serializedKey) === dataUpdatedAt) {
                     hydratedTimestampsRef.current.delete(serializedKey);
                     return;
@@ -118,4 +130,3 @@ const QueryCacheBridge = () => {
 };
 
 export default QueryCacheBridge;
-

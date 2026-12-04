@@ -87,11 +87,12 @@ const RefreshDataButton = ({
                     targets.map((key) =>
                         queryClient.invalidateQueries({
                             queryKey: Array.isArray(key) ? key : [key],
+                            refetchType: "all",
                         })
                     )
                 );
             } else {
-                await queryClient.invalidateQueries();
+                await queryClient.invalidateQueries({ refetchType: "all" });
             }
             if (typeof onRefresh === "function") {
                 await onRefresh();

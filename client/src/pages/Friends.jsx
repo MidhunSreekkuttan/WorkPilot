@@ -332,23 +332,24 @@ const Friends = () => {
     });
   }, []);
 
-  const invalidateSocialQueries = useCallback(() => {
-    queryClient.invalidateQueries({ queryKey: ["friends"] });
-    queryClient.invalidateQueries({ queryKey: ["friend-requests"] });
-    queryClient.invalidateQueries({ queryKey: ["friends-discover"] });
-    queryClient.invalidateQueries({ queryKey: ["chats"] });
-    queryClient.invalidateQueries({ queryKey: ["notifications-unread-count"] });
-    queryClient.invalidateQueries({ queryKey: ["notifications-feed"] });
-  }, [queryClient]);
+  const socialInvalidateKeys = [
+    ["friends"],
+    ["friend-requests"],
+    ["friends-discover"],
+    ["chats"],
+    ["dashboard"],
+    ["notifications-unread-count"],
+    ["notifications-feed"],
+  ];
 
   const sendRequestMutation = useMutateApi(
     ({ payload }) => sendFriendRequest(payload),
     {
+      invalidateKeys: socialInvalidateKeys,
       onMutate: ({ actionKey }) => {
         if (actionKey) markPending(actionKey, true);
       },
       onSuccess: (data, { onSuccessClose }) => {
-        invalidateSocialQueries();
         if (data?.auto_accepted) {
           const peerName =
             data?.sender?.full_name || data?.receiver?.full_name || "them";
@@ -377,9 +378,9 @@ const Friends = () => {
   );
 
   const acceptMutation = useMutateApi((requestId) => acceptFriendRequest(requestId), {
+    invalidateKeys: socialInvalidateKeys,
     onMutate: (requestId) => markPending(requestId, true),
     onSuccess: (data) => {
-      invalidateSocialQueries();
       toast.success(
         `You are now connected with ${data?.sender?.full_name || "your teammate"}.`
       );
@@ -393,9 +394,9 @@ const Friends = () => {
   const declineMutation = useMutateApi(
     (requestId) => declineFriendRequest(requestId),
     {
+      invalidateKeys: socialInvalidateKeys,
       onMutate: (requestId) => markPending(requestId, true),
       onSuccess: () => {
-        invalidateSocialQueries();
         toast.info("Friend request declined.");
       },
       onError: (err) => {
@@ -406,9 +407,9 @@ const Friends = () => {
   );
 
   const cancelMutation = useMutateApi((requestId) => cancelFriendRequest(requestId), {
+    invalidateKeys: socialInvalidateKeys,
     onMutate: (requestId) => markPending(requestId, true),
     onSuccess: () => {
-      invalidateSocialQueries();
       toast.info("Friend request cancelled.");
     },
     onError: (err) => {
@@ -418,6 +419,7 @@ const Friends = () => {
   });
 
   const removeFriendMutation = useMutateApi((friend) => removeFriend(friend.id), {
+    invalidateKeys: socialInvalidateKeys,
     onMutate: async (friend) => {
       await queryClient.cancelQueries({ queryKey: ["friends"] });
       const previousFriends = queryClient.getQueriesData({
@@ -432,7 +434,6 @@ const Friends = () => {
     },
     onSuccess: (_res, friend) => {
       setFriendToRemove(null);
-      invalidateSocialQueries();
       toast.info(`Removed ${friend.full_name || "friend"} from your connections.`);
     },
     onError: (err, _friend, context) => {
@@ -450,11 +451,27 @@ const Friends = () => {
         role,
       }),
     {
+      invalidateKeys: (_res, { workspaceId }) => {
+        const targetId = workspaceId ? String(workspaceId) : null;
+        return [
+          targetId
+            ? ["workspace-overview", targetId]
+            : ["workspace-overview"],
+          targetId
+            ? ["workspace-invitations", targetId]
+            : ["workspace-invitations"],
+          targetId
+            ? ["workspace-members", targetId]
+            : ["workspace-members"],
+          ["workspace-dashboard"],
+          ["dashboard"],
+          ["notifications-unread-count"],
+          ["notifications-feed"],
+        ];
+      },
       onSuccess: (_res, { workspaceName, friendName }) => {
         setInviteTargetFriend(null);
         setInviteModalError("");
-        queryClient.invalidateQueries({ queryKey: ["workspace-overview"] });
-        queryClient.invalidateQueries({ queryKey: ["workspace-invitations"] });
         toast.success(`Invited ${friendName} to ${workspaceName}.`);
       },
       onError: (err) => {

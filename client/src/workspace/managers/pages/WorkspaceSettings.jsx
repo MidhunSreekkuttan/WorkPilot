@@ -21,6 +21,7 @@ import { formatDateOnly, formatDateTime, getInitials } from "../../../configs/ta
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
 import {
   extractApiError,
+  getWorkspaceInvalidationKeys,
   removeWorkspaceFromCaches,
   syncWorkspaceCaches,
 } from "../../../configs/workspaceHelpers";
@@ -67,6 +68,11 @@ const WorkspaceSettings = () => {
   const updateSettingsMutation = useMutateApi(
     (payload) => AxiosInstance.patch(`/workspaces/${workspaceId}/`, payload),
     {
+      invalidateKeys: () =>
+        getWorkspaceInvalidationKeys(workspaceId, {
+          includeNotifications: true,
+          includeSocial: true,
+        }),
       onSuccess: async (response) => {
         const updatedWorkspace = response?.data;
         if (updatedWorkspace) {
@@ -77,12 +83,10 @@ const WorkspaceSettings = () => {
           await syncWorkspaceCaches(
             queryClient,
             updatedWorkspace,
-            updatedWorkspace.role || outletContext.role
+            updatedWorkspace.role || outletContext.role,
+            { skipInvalidate: true }
           );
         }
-        queryClient.invalidateQueries({
-          queryKey: ["workspace-detail", workspaceId],
-        });
         setDraft(null);
         toast.success("Workspace configuration saved.");
       },
@@ -97,16 +101,19 @@ const WorkspaceSettings = () => {
   const deleteWorkspaceMutation = useMutateApi(
     () => AxiosInstance.delete(`/workspaces/${workspaceId}/`),
     {
+      invalidateKeys: () =>
+        getWorkspaceInvalidationKeys(null, {
+          includeNotifications: true,
+          includeSocial: true,
+        }),
       onSuccess: async () => {
         const deletedName = workspaceResponse?.data?.name || "Workspace";
         setIsDeleteModalOpen(false);
-        await removeWorkspaceFromCaches(queryClient, workspaceId);
-        queryClient.removeQueries({
-          queryKey: ["workspace-detail", workspaceId],
-          exact: true,
-        });
         toast.success(`Workspace "${deletedName}" deleted.`);
         navigate("/work-space", { replace: true });
+        await removeWorkspaceFromCaches(queryClient, workspaceId, {
+          skipInvalidate: true,
+        });
       },
       onError: (err) => {
         toast.error(extractApiError(err, "Unable to delete workspace."));
@@ -362,11 +369,10 @@ const WorkspaceSettings = () => {
                         aria-label={`Select ${item.label} accent color`}
                         onClick={() => updateField("avatarColor", item.hex)}
                         style={{ backgroundColor: item.hex }}
-                        className={`w-7 h-7 rounded-full ring-offset-2 ring-offset-panel dark:ring-offset-surface-container focus:outline-none cursor-pointer transition-all ${
-                          formValues.avatarColor === item.hex
-                            ? "ring-2 ring-brand-orange scale-110"
-                            : "opacity-80 hover:opacity-100"
-                        }`}
+                        className={`w-7 h-7 rounded-full ring-offset-2 ring-offset-panel dark:ring-offset-surface-container focus:outline-none cursor-pointer transition-all ${formValues.avatarColor === item.hex
+                          ? "ring-2 ring-brand-orange scale-110"
+                          : "opacity-80 hover:opacity-100"
+                          }`}
                       />
                     ))}
                   </div>
@@ -385,11 +391,10 @@ const WorkspaceSettings = () => {
                       type="button"
                       disabled={updateSettingsMutation.isPending}
                       onClick={() => updateField("teamSize", size.value)}
-                      className={`py-2.5 px-3 rounded-xl text-label-md text-center border transition-colors cursor-pointer ${
-                        formValues.teamSize === size.value
-                          ? "bg-brand-orange/15 text-brand-orange border-brand-orange/40 font-semibold"
-                          : "bg-surface-container-lowest text-text-muted border-outline-variant/40 hover:text-text-main"
-                      }`}
+                      className={`py-2.5 px-3 rounded-xl text-label-md text-center border transition-colors cursor-pointer ${formValues.teamSize === size.value
+                        ? "bg-brand-orange/15 text-brand-orange border-brand-orange/40 font-semibold"
+                        : "bg-surface-container-lowest text-text-muted border-outline-variant/40 hover:text-text-main"
+                        }`}
                     >
                       {size.label}
                     </button>

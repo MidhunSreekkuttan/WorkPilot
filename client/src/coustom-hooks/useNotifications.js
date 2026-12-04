@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   useInfiniteQuery,
-  useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useMutateApi } from "./UseCallApi";
 import {
   deleteNotification,
   fetchNotifications,
@@ -97,8 +97,14 @@ export const useNotifications = ({
     Array.isArray(page?.results) ? page.results : []
   );
 
-  const markReadMutation = useMutation({
-    mutationFn: (notification) => markNotificationRead(notification.id),
+  const markReadMutation = useMutateApi(
+    (notification) => markNotificationRead(notification.id),
+    {
+      invalidateKeys: [
+        ["notifications-unread-count"],
+        ["notifications-feed"],
+        ["dashboard"],
+      ],
     onMutate: async (notification) => {
       await Promise.all([
         queryClient.cancelQueries({ queryKey: ["notifications-feed"] }),
@@ -160,16 +166,25 @@ export const useNotifications = ({
         queryClient.setQueryData(key, data);
       });
     },
-    onSettled: () => {
+    onSettled: (_data, error) => {
+      if (!error) return;
       queryClient.invalidateQueries({
         queryKey: ["notifications-unread-count"],
+        refetchType: "all",
       });
-      queryClient.invalidateQueries({ queryKey: ["notifications-feed"] });
+      queryClient.invalidateQueries({ queryKey: ["notifications-feed"], refetchType: "all" });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"], refetchType: "all" });
     },
   });
 
-  const markAllReadMutation = useMutation({
-    mutationFn: () => markAllNotificationsRead({ workspaceId }),
+  const markAllReadMutation = useMutateApi(
+    () => markAllNotificationsRead({ workspaceId }),
+    {
+      invalidateKeys: [
+        ["notifications-unread-count"],
+        ["notifications-feed"],
+        ["dashboard"],
+      ],
     onMutate: async () => {
       await Promise.all([
         queryClient.cancelQueries({ queryKey: ["notifications-feed"] }),
@@ -223,16 +238,25 @@ export const useNotifications = ({
         queryClient.setQueryData(key, data);
       });
     },
-    onSettled: () => {
+    onSettled: (_data, error) => {
+      if (!error) return;
       queryClient.invalidateQueries({
         queryKey: ["notifications-unread-count"],
+        refetchType: "all",
       });
-      queryClient.invalidateQueries({ queryKey: ["notifications-feed"] });
+      queryClient.invalidateQueries({ queryKey: ["notifications-feed"], refetchType: "all" });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"], refetchType: "all" });
     },
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: (notification) => deleteNotification(notification.id),
+  const deleteMutation = useMutateApi(
+    (notification) => deleteNotification(notification.id),
+    {
+      invalidateKeys: [
+        ["notifications-unread-count"],
+        ["notifications-feed"],
+        ["dashboard"],
+      ],
     onMutate: async (notification) => {
       await Promise.all([
         queryClient.cancelQueries({ queryKey: ["notifications-feed"] }),
@@ -291,11 +315,14 @@ export const useNotifications = ({
         queryClient.setQueryData(key, data);
       });
     },
-    onSettled: () => {
+    onSettled: (_data, error) => {
+      if (!error) return;
       queryClient.invalidateQueries({
         queryKey: ["notifications-unread-count"],
+        refetchType: "all",
       });
-      queryClient.invalidateQueries({ queryKey: ["notifications-feed"] });
+      queryClient.invalidateQueries({ queryKey: ["notifications-feed"], refetchType: "all" });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"], refetchType: "all" });
     },
   });
 

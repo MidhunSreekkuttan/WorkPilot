@@ -49,6 +49,7 @@ const SecuritySettings = () => {
   const changePasswordMutation = useMutateApi(
     (payload) => AxiosInstance.post("/auth/password/change/", payload),
     {
+      invalidateKeys: [["user-profile"]],
       onSuccess: (response) => {
         if (response?.data?.user) {
           setUserData(response.data.user);

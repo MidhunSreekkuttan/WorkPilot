@@ -21,7 +21,7 @@ import {
 import AxiosInstance from "../../../configs/AxiosInstance";
 import {
   adaptTaskRecord,
-  invalidateAllTaskQueries,
+  getTaskInvalidationKeys,
 } from "../../../configs/taskHelpers";
 import { PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
 import { extractApiError } from "../../../configs/workspaceHelpers";
@@ -137,10 +137,13 @@ const ManageTasks = () => {
         payload
       ),
     {
-      onSuccess: (_response, variables) => {
+      invalidateKeys: (_data, variables) =>
+        getTaskInvalidationKeys(workspaceId, variables.projectId, {
+          includeNotifications: true,
+        }),
+      onSuccess: () => {
         toast.success("Task created and assigned.");
         setIsCreateModalOpen(false);
-        invalidateAllTaskQueries(queryClient, workspaceId, variables.projectId);
       },
       onError: (err) => {
         toast.error(extractApiError(err, "Unable to create task."));
@@ -155,8 +158,18 @@ const ManageTasks = () => {
         payload
       ),
     {
+      invalidateKeys: (_data, variables) => {
+        const nextProjectId = variables.payload?.project;
+        const targetProjectId =
+          nextProjectId && String(nextProjectId) !== String(variables.projectId)
+            ? null
+            : variables.projectId;
+        return getTaskInvalidationKeys(workspaceId, targetProjectId, {
+          taskId: variables.taskId,
+          includeNotifications: true,
+        });
+      },
       onSuccess: (response, variables) => {
-        invalidateAllTaskQueries(queryClient, workspaceId, variables.projectId);
         if (variables.showSuccessToast) {
           toast.success(
             variables.successMessage ||
@@ -183,13 +196,25 @@ const ManageTasks = () => {
         `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/`
       ),
     {
+      invalidateKeys: (_data, variables) =>
+        getTaskInvalidationKeys(workspaceId, variables.projectId, {
+          includeNotifications: true,
+        }),
       onSuccess: (_response, variables) => {
         toast.success("Task deleted.");
         if (selectedTaskId === String(variables.taskId)) {
           setSelectedTaskId(null);
         }
         setTaskToDelete(null);
-        invalidateAllTaskQueries(queryClient, workspaceId, variables.projectId);
+        const wId = String(workspaceId);
+        const pId = String(variables.projectId);
+        const tId = String(variables.taskId);
+        queryClient.removeQueries({
+          queryKey: ["task-comments", wId, pId, tId],
+        });
+        queryClient.removeQueries({
+          queryKey: ["task-attachments", wId, pId, tId],
+        });
       },
       onError: (err) => {
         toast.error(extractApiError(err, "Unable to delete task."));

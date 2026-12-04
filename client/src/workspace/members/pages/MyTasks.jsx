@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import {
   FaBolt,
@@ -33,7 +32,7 @@ import {
   getNextStatusActionLabel,
   getTaskPriorityStyle,
   getTaskStatusStyle,
-  invalidateAllTaskQueries,
+  getTaskInvalidationKeys,
 } from "../../../configs/taskHelpers";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
 import { extractApiError } from "../../../configs/workspaceHelpers";
@@ -48,7 +47,6 @@ const MyTasks = () => {
   const { workspaceId } = useParams();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const queryClient = useQueryClient();
   const { userData } = useGlobalUserContext();
   const outletContext = useOutletContext() || {};
   const workspaceName =
@@ -82,8 +80,12 @@ const MyTasks = () => {
         { status }
       ),
     {
+      invalidateKeys: (_data, variables) =>
+        getTaskInvalidationKeys(workspaceId, variables.projectId, {
+          taskId: variables.taskId,
+          includeNotifications: true,
+        }),
       onSuccess: (response, variables) => {
-        invalidateAllTaskQueries(queryClient, workspaceId, variables.projectId);
         toast.success(
           `Updated #${response?.data?.short_code || ""} to ${response?.data?.status_display || variables.status
           }.`

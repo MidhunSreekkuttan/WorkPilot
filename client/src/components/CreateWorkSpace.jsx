@@ -7,6 +7,7 @@ import AxiosInstance from "../configs/AxiosInstance";
 import { PrimaryBtn, SecondaryBtn } from "../configs/UseBtn";
 import {
     extractApiError,
+    getWorkspaceInvalidationKeys,
     syncWorkspaceCaches,
 } from "../configs/workspaceHelpers";
 import { useMutateApi } from "../coustom-hooks/UseCallApi";
@@ -64,12 +65,18 @@ const CreateWorkSpace = ({ setActiveModal }) => {
     const createWorkspaceMutation = useMutateApi(
         (payload) => AxiosInstance.post("/workspaces/", payload),
         {
+            invalidateKeys: (response) =>
+                getWorkspaceInvalidationKeys(response?.data?.id, {
+                    includeNotifications: true,
+                    includeSocial: true,
+                }),
             onSuccess: async (response) => {
                 const createdWorkspace = response?.data;
                 await syncWorkspaceCaches(
                     queryClient,
                     createdWorkspace,
-                    createdWorkspace?.role || "manager"
+                    createdWorkspace?.role || "manager",
+                    { skipInvalidate: true }
                 );
                 setCreateStatus("ready");
                 toast.success(

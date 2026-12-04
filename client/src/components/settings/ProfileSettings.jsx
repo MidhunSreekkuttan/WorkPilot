@@ -29,6 +29,25 @@ const ALLOWED_IMAGE_TYPES = new Set([
 ]);
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 
+const PROFILE_DEPENDENCY_KEYS = [
+  ["dashboard"],
+  ["workspace-dashboard"],
+  ["workspace"],
+  ["workspace-overview"],
+  ["workspace-members"],
+  ["workspace-projects"],
+  ["project-details"],
+  ["workspace-tasks"],
+  ["my-tasks"],
+  ["workspace-files"],
+  ["task-comments"],
+  ["friends"],
+  ["friend-requests"],
+  ["friends-discover"],
+  ["chats"],
+  ["notifications-feed"],
+];
+
 const extractFieldErrors = (error) => {
   const data = error?.response?.data;
   if (!data || typeof data !== "object" || Array.isArray(data)) return {};
@@ -84,6 +103,7 @@ const ProfileSettings = () => {
   const updateProfileMutation = useMutateApi(
     (payload) => AxiosInstance.patch("/auth/profile/", payload),
     {
+      invalidateKeys: PROFILE_DEPENDENCY_KEYS,
       onSuccess: (response) => {
         syncUserCaches(response.data);
         setDraft(null);
@@ -101,6 +121,7 @@ const ProfileSettings = () => {
   const uploadAvatarMutation = useMutateApi(
     (formData) => AxiosInstance.post("/auth/profile/avatar/", formData),
     {
+      invalidateKeys: PROFILE_DEPENDENCY_KEYS,
       onSuccess: (response) => {
         syncUserCaches(response.data);
         setFailedAvatarUrl("");
@@ -115,6 +136,7 @@ const ProfileSettings = () => {
   const removeAvatarMutation = useMutateApi(
     () => AxiosInstance.delete("/auth/profile/avatar/"),
     {
+      invalidateKeys: PROFILE_DEPENDENCY_KEYS,
       onSuccess: (response) => {
         syncUserCaches(response.data);
         setFailedAvatarUrl("");

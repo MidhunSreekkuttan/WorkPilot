@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { useNavigate } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import {
     FaArrowRight,
@@ -299,7 +299,6 @@ DashboardWorkspaceCard.displayName = "DashboardWorkspaceCard";
 
 const Dashboard = () => {
     const navigate = useNavigate();
-    const queryClient = useQueryClient();
     const { userData } = useGlobalUserContext();
     const { isUserOnline } = useSocket();
     const currentUserId = userData?.id ? String(userData.id) : null;
@@ -330,9 +329,14 @@ const Dashboard = () => {
                 is_pinned: isPinned,
             }),
         {
+            invalidateKeys: (_data, { workspaceId }) => [
+                ["dashboard"],
+                ["workspace-dashboard"],
+                ["workspace"],
+                ["workspace-overview", String(workspaceId)],
+                ["workspace-detail", String(workspaceId)],
+            ],
             onSuccess: () => {
-                queryClient.invalidateQueries({ queryKey: ["dashboard", currentUserId] });
-                queryClient.invalidateQueries({ queryKey: ["workspace-dashboard"] });
                 setOpenMenuWorkspaceId(null);
             },
             onError: (err) => {

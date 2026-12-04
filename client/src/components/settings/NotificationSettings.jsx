@@ -121,6 +121,7 @@ const NotificationSettings = () => {
   const updateMutation = useMutateApi(
     (payload) => updateNotificationPreferences(payload),
     {
+      invalidateKeys: [["notification-preferences"]],
       onMutate: async (payload) => {
         await queryClient.cancelQueries({
           queryKey: ["notification-preferences"],

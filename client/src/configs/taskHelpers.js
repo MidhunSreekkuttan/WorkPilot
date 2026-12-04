@@ -66,10 +66,10 @@ export const formatDateOnly = (dateValue) => {
     typeof dateValue === "string" && /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateValue);
   const parsed = dateOnlyMatch
     ? new Date(
-        Number(dateOnlyMatch[1]),
-        Number(dateOnlyMatch[2]) - 1,
-        Number(dateOnlyMatch[3])
-      )
+      Number(dateOnlyMatch[1]),
+      Number(dateOnlyMatch[2]) - 1,
+      Number(dateOnlyMatch[3])
+    )
     : new Date(dateValue);
   if (Number.isNaN(parsed.getTime())) return null;
   return DATE_FORMATTER.format(parsed);
@@ -242,23 +242,60 @@ export const adaptTaskRecord = (t) => ({
   commentsCount: Number(t.comments_count) || 0,
 });
 
-export const invalidateAllTaskQueries = (
-  queryClient,
+export const getTaskInvalidationKeys = (
   workspaceId,
-  projectId = null
+  projectId = null,
+  options = {}
 ) => {
   const wId = String(workspaceId);
-  queryClient.invalidateQueries({ queryKey: ["workspace-tasks", wId] });
-  queryClient.invalidateQueries({ queryKey: ["my-tasks", wId] });
-  queryClient.invalidateQueries({ queryKey: ["workspace-overview", wId] });
-  queryClient.invalidateQueries({ queryKey: ["workspace-projects", wId] });
-  queryClient.invalidateQueries({ queryKey: ["workspace-dashboard"] });
-  queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+  const { taskId = null, includeNotifications = false } = options;
+
+  const keys = [
+    ["workspace-tasks", wId],
+    ["my-tasks", wId],
+    ["workspace-overview", wId],
+    ["workspace-detail", wId],
+    ["workspace-projects", wId],
+    ["workspace"],
+    ["workspace-dashboard"],
+    ["dashboard"],
+  ];
 
   if (projectId) {
     const pId = String(projectId);
-    queryClient.invalidateQueries({ queryKey: ["project-details", wId, pId] });
-    queryClient.invalidateQueries({ queryKey: ["project-tasks", wId, pId] });
+    keys.push(["project-details", wId, pId], ["project-tasks", wId, pId]);
+    if (taskId) {
+      const tId = String(taskId);
+      keys.push(
+        ["task-comments", wId, pId, tId],
+        ["task-attachments", wId, pId, tId]
+      );
+    }
+  } else {
+    keys.push(["project-details", wId], ["project-tasks", wId]);
+    if (taskId) {
+      keys.push(["task-comments", wId], ["task-attachments", wId]);
+    }
   }
+
+  if (includeNotifications) {
+    keys.push(["notifications-unread-count"], ["notifications-feed"]);
+  }
+
+  return keys;
 };
 
+export const invalidateAllTaskQueries = async (
+  queryClient,
+  workspaceId,
+  projectId = null,
+  options = {}
+) => {
+  const { refetchType = "all", ...keyOptions } = options;
+  const keys = getTaskInvalidationKeys(workspaceId, projectId, keyOptions);
+  await Promise.all(
+    keys.map((queryKey) =>
+      queryClient.invalidateQueries({ queryKey, refetchType })
+    )
+  );
+};

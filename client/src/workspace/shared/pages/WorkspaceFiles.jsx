@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { useNavigate, useOutletContext, useParams } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import {
   FaCloudUploadAlt,
@@ -62,7 +61,6 @@ const getFileIcon = (type) => {
 const WorkspaceFiles = () => {
   const { workspaceId } = useParams();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const fileInputRef = useRef(null);
   const { userData } = useGlobalUserContext();
   const outletContext = useOutletContext() || {};
@@ -93,14 +91,15 @@ const WorkspaceFiles = () => {
     }
   );
 
-  const invalidateFileQueries = () => {
-    queryClient.invalidateQueries({
-      queryKey: ["workspace-files", workspaceId],
-    });
-    queryClient.invalidateQueries({
-      queryKey: ["workspace-overview", workspaceId],
-    });
-  };
+  const fileInvalidationKeys = () => [
+    ["workspace-files", workspaceId],
+    ["workspace-overview", workspaceId],
+    ["workspace-detail", workspaceId],
+    ["workspace-dashboard"],
+    ["dashboard"],
+    ["notifications-unread-count"],
+    ["notifications-feed"],
+  ];
 
   const uploadFileMutation = useMutateApi(
     ({ file, name }) => {
@@ -112,6 +111,7 @@ const WorkspaceFiles = () => {
       return AxiosInstance.post(`/workspaces/${workspaceId}/files/`, formData);
     },
     {
+      invalidateKeys: fileInvalidationKeys,
       onSuccess: (response) => {
         toast.success(`Uploaded "${response?.data?.name || "document"}".`);
         setSelectedFile(null);
@@ -120,7 +120,6 @@ const WorkspaceFiles = () => {
           fileInputRef.current.value = "";
         }
         setIsUploadModalOpen(false);
-        invalidateFileQueries();
       },
       onError: (err) => {
         toast.error(extractApiError(err, "Unable to upload document."));
@@ -131,10 +130,10 @@ const WorkspaceFiles = () => {
   const deleteFileMutation = useMutateApi(
     (fileId) => AxiosInstance.delete(`/workspaces/${workspaceId}/files/${fileId}/`),
     {
+      invalidateKeys: fileInvalidationKeys,
       onSuccess: () => {
         toast.success("Document removed from workspace.");
         setFileToDelete(null);
-        invalidateFileQueries();
       },
       onError: (err) => {
         toast.error(extractApiError(err, "Unable to delete document."));

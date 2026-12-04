@@ -1,5 +1,4 @@
 import { useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import {
   FaCheck,
@@ -18,7 +17,7 @@ import {
   formatRelativeTime,
   getActorRoleLabel,
   getInitials,
-  invalidateAllTaskQueries,
+  getTaskInvalidationKeys,
 } from "../../../configs/taskHelpers";
 import { extractApiError } from "../../../configs/workspaceHelpers";
 import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
@@ -98,7 +97,6 @@ export const TaskDiscussionAndFiles = ({
   isManager = false,
   currentUserId = null,
 }) => {
-  const queryClient = useQueryClient();
   const fileInputRef = useRef(null);
 
   const [commentText, setCommentText] = useState("");
@@ -132,9 +130,21 @@ export const TaskDiscussionAndFiles = ({
       }
     );
 
-  const syncTaskMetadata = () => {
-    invalidateAllTaskQueries(queryClient, workspaceId, projectId);
-  };
+  const commentInvalidateKeys = () => [
+    commentsQueryKey,
+    ...getTaskInvalidationKeys(workspaceId, projectId, {
+      taskId,
+      includeNotifications: true,
+    }),
+  ];
+
+  const attachmentInvalidateKeys = () => [
+    attachmentsQueryKey,
+    ...getTaskInvalidationKeys(workspaceId, projectId, {
+      taskId,
+      includeNotifications: true,
+    }),
+  ];
 
   const addCommentMutation = useMutateApi(
     (content) =>
@@ -143,10 +153,9 @@ export const TaskDiscussionAndFiles = ({
         { content }
       ),
     {
+      invalidateKeys: commentInvalidateKeys,
       onSuccess: () => {
         setCommentText("");
-        queryClient.invalidateQueries({ queryKey: commentsQueryKey });
-        syncTaskMetadata();
         toast.success("Comment posted.");
       },
       onError: (err) => {
@@ -162,10 +171,10 @@ export const TaskDiscussionAndFiles = ({
         { content }
       ),
     {
+      invalidateKeys: commentInvalidateKeys,
       onSuccess: () => {
         setEditingCommentId(null);
         setEditingContent("");
-        queryClient.invalidateQueries({ queryKey: commentsQueryKey });
         toast.success("Comment updated.");
       },
       onError: (err) => {
@@ -181,9 +190,8 @@ export const TaskDiscussionAndFiles = ({
         `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/comments/${commentId}/`
       ),
     {
+      invalidateKeys: commentInvalidateKeys,
       onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: commentsQueryKey });
-        syncTaskMetadata();
         toast.success("Comment deleted.");
       },
       onError: (err) => {
@@ -204,12 +212,11 @@ export const TaskDiscussionAndFiles = ({
       );
     },
     {
+      invalidateKeys: attachmentInvalidateKeys,
       onSuccess: () => {
         if (fileInputRef.current) {
           fileInputRef.current.value = "";
         }
-        queryClient.invalidateQueries({ queryKey: attachmentsQueryKey });
-        syncTaskMetadata();
         toast.success("Attachment uploaded.");
       },
       onError: (err) => {
@@ -224,9 +231,8 @@ export const TaskDiscussionAndFiles = ({
         `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/attachments/${attachmentId}/`
       ),
     {
+      invalidateKeys: attachmentInvalidateKeys,
       onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: attachmentsQueryKey });
-        syncTaskMetadata();
         toast.success("Attachment removed.");
       },
       onError: (err) => {

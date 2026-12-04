@@ -5,7 +5,6 @@ import {
   useOutletContext,
   useParams,
 } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import {
   FaArrowRight,
@@ -134,7 +133,6 @@ const ProjectMemberAvatar = ({
 const WorkspaceProjects = () => {
   const { workspaceId } = useParams();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const { userData } = useGlobalUserContext();
   const outletContext = useOutletContext() || {};
   const rawRole = outletContext.role || "member";
@@ -200,6 +198,16 @@ const WorkspaceProjects = () => {
     (payload) =>
       AxiosInstance.post(`/workspaces/${workspaceId}/projects/`, payload),
     {
+      invalidateKeys: [
+        ["workspace-projects", workspaceId],
+        ["workspace-overview", workspaceId],
+        ["workspace-detail", workspaceId],
+        ["workspace-dashboard"],
+        ["workspace"],
+        ["dashboard"],
+        ["notifications-unread-count"],
+        ["notifications-feed"],
+      ],
       onSuccess: () => {
         toast.success("Project created successfully.");
         handleChange({ target: { name: "projectName", value: "", type: "text" } });
@@ -215,19 +223,6 @@ const WorkspaceProjects = () => {
         });
         setSelectedMemberIds([]);
         setIsCreateModalOpen(false);
-
-        queryClient.invalidateQueries({
-          queryKey: ["workspace-projects", workspaceId],
-        });
-        queryClient.invalidateQueries({
-          queryKey: ["workspace-overview", workspaceId],
-        });
-        queryClient.invalidateQueries({
-          queryKey: ["workspace-dashboard"],
-        });
-        queryClient.invalidateQueries({
-          queryKey: ["dashboard"],
-        });
       },
       onError: (err) => {
         toast.error(extractApiError(err, "Unable to create project."));
