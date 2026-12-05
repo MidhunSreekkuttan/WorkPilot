@@ -55,7 +55,7 @@ export const invalidateWorkspaceQueries = async (
   workspaceId = null,
   options = {}
 ) => {
-  const { refetchType = "all", ...keyOptions } = options;
+  const { refetchType = "active", ...keyOptions } = options;
   const keys = getWorkspaceInvalidationKeys(workspaceId, keyOptions);
   await Promise.all(
     keys.map((queryKey) =>

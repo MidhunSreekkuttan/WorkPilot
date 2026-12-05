@@ -11,13 +11,10 @@ import {
   FaUserPlus,
 } from "react-icons/fa";
 import { PrimaryBtn, SecondaryBtn } from "../../../../configs/UseBtn";
-import RefreshDataButton from "../../../../components/RefreshDataButton";
 import { ActorIdentity, UserAvatar } from "./ProjectSharedUI";
 
 const ProjectHeader = memo(
   ({
-    workspaceId,
-    projectId,
     rawProject,
     projectCode,
     projectVisual,
@@ -68,15 +65,6 @@ const ProjectHeader = memo(
                 On Track
               </span>
             ) : null}
-
-            <RefreshDataButton
-              queryKeys={[
-                ["project-details", workspaceId, projectId],
-                ["project-tasks", workspaceId, projectId],
-              ]}
-              compact
-              showTimestamp={false}
-            />
 
             <SecondaryBtn
               type="button"

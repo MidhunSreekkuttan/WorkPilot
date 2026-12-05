@@ -214,3 +214,25 @@ else:
         },
     }
     DEFAULT_FROM_EMAIL = "WorkPilot <noreply@workpilot.local>"
+
+
+# Realtime Socket.IO bridge settings
+REALTIME_ENABLED = os.getenv("REALTIME_ENABLED", "true").strip().lower() not in (
+    "0",
+    "false",
+    "no",
+    "off",
+)
+REALTIME_SERVER_URL = (
+    os.getenv("REALTIME_SERVER_URL")
+    or os.getenv("NODE_SERVER_URL")
+    or "http://127.0.0.1:3000"
+).rstrip("/")
+NODE_INTERNAL_SECRET = os.getenv("NODE_INTERNAL_SECRET", "")
+REALTIME_INTERNAL_SECRET = (
+    os.getenv("REALTIME_INTERNAL_SECRET")
+    or NODE_INTERNAL_SECRET
+    or SECRET_KEY
+    or "workpilot-dev-internal-secret"
+)
+REALTIME_TIMEOUT_SECONDS = float(os.getenv("REALTIME_TIMEOUT_SECONDS", "2.5"))

@@ -13,6 +13,7 @@ import {
   markNotificationRead,
 } from "../configs/notificationApi";
 import { useGlobalUserContext } from "../context/GlobalUserContext";
+import { useSocket } from "../context/SocketContext";
 
 const POLL_INTERVAL_MS = 35 * 1000;
 
@@ -25,6 +26,7 @@ export const useNotifications = ({
 } = {}) => {
   const queryClient = useQueryClient();
   const { isAuthenticated } = useGlobalUserContext();
+  const { isConnected, subscribe } = useSocket();
 
   const [isTabVisible, setIsTabVisible] = useState(() =>
     typeof document === "undefined"
@@ -65,7 +67,8 @@ export const useNotifications = ({
     queryKey: ["notifications-unread-count", workspaceId || "all"],
     queryFn: () => fetchUnreadCount({ workspaceId }),
     enabled: activeEnabled,
-    refetchInterval: activeEnabled && isTabVisible ? POLL_INTERVAL_MS : false,
+    refetchInterval:
+      activeEnabled && isTabVisible && !isConnected ? POLL_INTERVAL_MS : false,
   });
 
   const feedQuery = useInfiniteQuery({
@@ -92,6 +95,22 @@ export const useNotifications = ({
     },
     enabled: Boolean(activeEnabled && isOpen),
   });
+
+  const refetchFeed = feedQuery.refetch;
+  const hasFeedData = Boolean(feedQuery.data);
+  const hasFeedError = Boolean(feedQuery.isError);
+
+  useEffect(() => {
+    if (!activeEnabled || !isOpen) return undefined;
+    const unsubscribeNew = subscribe("notification:new", () => {
+      if (hasFeedError || !hasFeedData) {
+        void refetchFeed();
+      }
+    });
+    return () => {
+      unsubscribeNew();
+    };
+  }, [activeEnabled, isOpen, hasFeedData, hasFeedError, refetchFeed, subscribe]);
 
   const notifications = (feedQuery.data?.pages || []).flatMap((page) =>
     Array.isArray(page?.results) ? page.results : []
@@ -170,10 +189,9 @@ export const useNotifications = ({
       if (!error) return;
       queryClient.invalidateQueries({
         queryKey: ["notifications-unread-count"],
-        refetchType: "all",
       });
-      queryClient.invalidateQueries({ queryKey: ["notifications-feed"], refetchType: "all" });
-      queryClient.invalidateQueries({ queryKey: ["dashboard"], refetchType: "all" });
+      queryClient.invalidateQueries({ queryKey: ["notifications-feed"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });
 
@@ -242,10 +260,9 @@ export const useNotifications = ({
       if (!error) return;
       queryClient.invalidateQueries({
         queryKey: ["notifications-unread-count"],
-        refetchType: "all",
       });
-      queryClient.invalidateQueries({ queryKey: ["notifications-feed"], refetchType: "all" });
-      queryClient.invalidateQueries({ queryKey: ["dashboard"], refetchType: "all" });
+      queryClient.invalidateQueries({ queryKey: ["notifications-feed"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });
 
@@ -319,10 +336,9 @@ export const useNotifications = ({
       if (!error) return;
       queryClient.invalidateQueries({
         queryKey: ["notifications-unread-count"],
-        refetchType: "all",
       });
-      queryClient.invalidateQueries({ queryKey: ["notifications-feed"], refetchType: "all" });
-      queryClient.invalidateQueries({ queryKey: ["dashboard"], refetchType: "all" });
+      queryClient.invalidateQueries({ queryKey: ["notifications-feed"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });
 
@@ -346,6 +362,7 @@ export const useNotifications = ({
     hasNextPage: Boolean(feedQuery.hasNextPage),
     fetchNextPage: feedQuery.fetchNextPage,
     refresh,
+    isRealtimeConnected: isConnected,
     markAsRead: markReadMutation.mutate,
     markAllAsRead: markAllReadMutation.mutate,
     isMarkingAllRead: markAllReadMutation.isPending,

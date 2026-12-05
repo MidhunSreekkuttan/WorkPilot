@@ -3,11 +3,14 @@ import hmac
 import os
 
 from django.conf import settings
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
 from friends.models import Friendship
 from notifications.models import Notification
+from notifications.realtime import emit_realtime_event, is_realtime_enabled
+from notifications.services import get_unread_notification_count
 from workspaces.models import WorkspaceMembership
 
 from .models import Message
@@ -154,6 +157,30 @@ def mark_conversation_messages_read(conversation, reader, message_ids=None):
                 is_read=True,
                 read_at=now,
             )
+            reader_id_raw = reader.id
+            reader_id_str = str(reader_id_raw)
+            read_at_iso = now.isoformat()
+
+            def _emit_chat_notifs_read():
+                if not is_realtime_enabled():
+                    return
+                emit_realtime_event(
+                    event="notification:read",
+                    user_ids=[reader_id_str],
+                    payload={
+                        "notification_id": (
+                            matching_notif_ids[0]
+                            if len(matching_notif_ids) == 1
+                            else None
+                        ),
+                        "notification_ids": matching_notif_ids,
+                        "read_at": read_at_iso,
+                        "unread_count": get_unread_notification_count(reader_id_raw),
+                    },
+                    on_commit=False,
+                )
+
+            transaction.on_commit(_emit_chat_notifs_read)
 
     return target_ids, now if target_ids else None
 

@@ -1,7 +1,6 @@
 import { memo, useEffect, useState } from "react";
 import { FaBolt, FaClipboardList, FaFolderOpen, FaPlus, FaSearch } from "react-icons/fa";
 import { PrimaryBtn, SecondaryBtn } from "../../../../configs/UseBtn";
-import RefreshDataButton from "../../../../components/RefreshDataButton";
 
 const WorkspaceHeader = memo(
     ({
@@ -87,12 +86,6 @@ const WorkspaceHeader = memo(
                                 className="input-kinetic pl-9 bg-surface-container-lowest h-10 text-body-sm"
                             />
                         </div>
-
-                        <RefreshDataButton
-                            queryKeys={[["workspace-overview", workspaceId]]}
-                            compact
-                            showTimestamp={false}
-                        />
 
                         <SecondaryBtn
                             type="button"

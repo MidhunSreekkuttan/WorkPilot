@@ -21,7 +21,6 @@ import {
 } from "react-icons/fa";
 import AxiosInstance from "../../../configs/AxiosInstance";
 import WorkspaceSkeleton from "../../shared/components/WorkspaceLoaders";
-import RefreshDataButton from "../../../components/RefreshDataButton";
 import {
   TASK_PRIORITY_OPTIONS,
   TASK_STATUS_COLUMNS,
@@ -274,9 +273,6 @@ const MyTasks = () => {
               </div>
 
               <div className="flex flex-wrap items-center gap-3 self-start lg:self-center shrink-0">
-                <RefreshDataButton
-                  queryKeys={[["my-tasks", workspaceId]]}
-                />
                 <div className="inline-flex items-center bg-surface-container-lowest p-1 rounded-xl border border-outline-variant/40">
                   <button
                     type="button"

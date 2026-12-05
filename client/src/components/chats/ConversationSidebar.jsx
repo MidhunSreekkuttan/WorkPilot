@@ -1,7 +1,6 @@
 import { memo, useMemo, useState } from "react";
 import { FaCircle, FaSearch, FaSpinner } from "react-icons/fa";
 import { SecondaryBtn } from "../../configs/UseBtn";
-import RefreshDataButton from "../RefreshDataButton";
 import ChatAvatar from "./ChatAvatar";
 import { formatMessageTime } from "./chatUtils";
 
@@ -192,11 +191,6 @@ const ConversationSidebar = memo(
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <RefreshDataButton
-                queryKeys={[["chats", "conversations"], ["friends", ""]]}
-                compact
-                showTimestamp={false}
-              />
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-brand-emerald/15 border border-brand-emerald/30 text-brand-emerald text-label-caps">
                 <FaCircle className="text-[7px]" />
                 <span>{onlineCount} Online</span>

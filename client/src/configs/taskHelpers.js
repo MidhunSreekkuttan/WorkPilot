@@ -291,7 +291,7 @@ export const invalidateAllTaskQueries = async (
   projectId = null,
   options = {}
 ) => {
-  const { refetchType = "all", ...keyOptions } = options;
+  const { refetchType = "active", ...keyOptions } = options;
   const keys = getTaskInvalidationKeys(workspaceId, projectId, keyOptions);
   await Promise.all(
     keys.map((queryKey) =>

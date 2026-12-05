@@ -19,7 +19,6 @@ import {
 } from "react-icons/fa";
 import AxiosInstance from "../../../configs/AxiosInstance";
 import WorkspaceSkeleton from "../components/WorkspaceLoaders";
-import RefreshDataButton from "../../../components/RefreshDataButton";
 import {
   formatDateTime,
   formatFileSize,
@@ -283,9 +282,6 @@ const WorkspaceFiles = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <RefreshDataButton
-                queryKeys={[["workspace-files", workspaceId]]}
-              />
               <PrimaryBtn
                 type="button"
                 onClick={() => setIsUploadModalOpen(true)}

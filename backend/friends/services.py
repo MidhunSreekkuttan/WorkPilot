@@ -8,9 +8,20 @@ from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
 from notifications.models import Notification
+from notifications.realtime import (
+    emit_realtime_batch,
+    emit_realtime_event,
+    is_realtime_enabled,
+    to_json_safe,
+)
 from notifications.services import create_notification, get_actor_display_name
 
 from .models import FriendRequest, Friendship
+from .serializers import (
+    FriendRequestSerializer,
+    FriendUserProfileSerializer,
+    build_user_relationship_context,
+)
 
 User = get_user_model()
 
@@ -25,6 +36,92 @@ def get_friends_queryset(user):
 
 def get_relationship_status(current_user, target_user):
     return Friendship.get_relationship_status(current_user, target_user)
+
+
+def _serialize_friend_actor(user):
+    return {
+        "id": str(user.id),
+        "username": (user.email or "").split("@")[0],
+        "full_name": get_actor_display_name(user),
+        "email": user.email,
+        "avatar_url": user.avatar_url or "",
+    }
+
+
+def _emit_friend_request_created(friend_request):
+    if not is_realtime_enabled():
+        return
+    sender = friend_request.sender
+    receiver = friend_request.receiver
+    receiver_ctx = build_user_relationship_context(receiver, [sender, receiver])
+    sender_ctx = build_user_relationship_context(sender, [sender, receiver])
+    received_payload = to_json_safe(
+        FriendRequestSerializer(friend_request, context=receiver_ctx).data
+    )
+    sent_payload = to_json_safe(
+        FriendRequestSerializer(friend_request, context=sender_ctx).data
+    )
+    emit_realtime_batch(
+        [
+            {
+                "userIds": [str(receiver.id)],
+                "event": "friend_request:received",
+                "payload": received_payload,
+            },
+            {
+                "userIds": [str(sender.id)],
+                "event": "friend_request:sent",
+                "payload": sent_payload,
+            },
+        ],
+        on_commit=True,
+    )
+
+
+def _emit_friend_request_accepted(
+    *, friend_request, accepted_by, auto_accepted=False
+):
+    if not is_realtime_enabled():
+        return
+    sender = friend_request.sender
+    receiver = friend_request.receiver
+    sender_ctx = build_user_relationship_context(sender, [receiver])
+    receiver_ctx = build_user_relationship_context(receiver, [sender])
+
+    friend_for_sender = to_json_safe(
+        FriendUserProfileSerializer(receiver, context=sender_ctx).data
+    )
+    friend_for_receiver = to_json_safe(
+        FriendUserProfileSerializer(sender, context=receiver_ctx).data
+    )
+    accepted_by_summary = _serialize_friend_actor(accepted_by)
+    request_id_str = str(friend_request.id)
+
+    emit_realtime_batch(
+        [
+            {
+                "userIds": [str(sender.id)],
+                "event": "friend_request:accepted",
+                "payload": {
+                    "request_id": request_id_str,
+                    "friend": friend_for_sender,
+                    "accepted_by": accepted_by_summary,
+                    "auto_accepted": bool(auto_accepted),
+                },
+            },
+            {
+                "userIds": [str(receiver.id)],
+                "event": "friend_request:accepted",
+                "payload": {
+                    "request_id": request_id_str,
+                    "friend": friend_for_receiver,
+                    "accepted_by": accepted_by_summary,
+                    "auto_accepted": bool(auto_accepted),
+                },
+            },
+        ],
+        on_commit=True,
+    )
 
 
 def resolve_target_user(data):
@@ -108,11 +205,15 @@ def send_friend_request(*, sender, receiver):
             "already_pending": True,
         }
 
-    existing_incoming = FriendRequest.objects.filter(
-        sender=receiver,
-        receiver=sender,
-        status=FriendRequest.Status.PENDING,
-    ).first()
+    existing_incoming = (
+        FriendRequest.objects.filter(
+            sender=receiver,
+            receiver=sender,
+            status=FriendRequest.Status.PENDING,
+        )
+        .select_related("sender", "receiver")
+        .first()
+    )
     if existing_incoming:
         existing_incoming.status = FriendRequest.Status.ACCEPTED
         existing_incoming.responded_at = timezone.now()
@@ -131,6 +232,11 @@ def send_friend_request(*, sender, receiver):
             message=f"{actor_name} accepted your friend request.",
             target_url="/friends",
             data={"friend_id": str(sender.id), "request_id": str(existing_incoming.id)},
+        )
+        _emit_friend_request_accepted(
+            friend_request=existing_incoming,
+            accepted_by=sender,
+            auto_accepted=True,
         )
         return existing_incoming, {
             "created": False,
@@ -157,6 +263,7 @@ def send_friend_request(*, sender, receiver):
         target_url="/friends?tab=requests",
         data={"sender_id": str(sender.id), "request_id": str(friend_request.id)},
     )
+    _emit_friend_request_created(friend_request)
 
     return friend_request, {
         "created": True,
@@ -195,6 +302,11 @@ def accept_friend_request(*, request_id, actor):
         target_url="/friends",
         data={"friend_id": str(actor.id), "request_id": str(friend_request.id)},
     )
+    _emit_friend_request_accepted(
+        friend_request=friend_request,
+        accepted_by=actor,
+        auto_accepted=False,
+    )
     return friend_request
 
 
@@ -212,6 +324,17 @@ def decline_friend_request(*, request_id, actor):
     friend_request.status = FriendRequest.Status.DECLINED
     friend_request.responded_at = timezone.now()
     friend_request.save(update_fields=["status", "responded_at"])
+    emit_realtime_event(
+        event="friend_request:declined",
+        user_ids=[str(friend_request.sender_id), str(friend_request.receiver_id)],
+        payload={
+            "request_id": str(friend_request.id),
+            "sender_id": str(friend_request.sender_id),
+            "receiver_id": str(friend_request.receiver_id),
+            "declined_by_id": str(actor.id),
+        },
+        on_commit=True,
+    )
     return friend_request
 
 
@@ -229,6 +352,17 @@ def cancel_friend_request(*, request_id, actor):
     friend_request.status = FriendRequest.Status.CANCELLED
     friend_request.responded_at = timezone.now()
     friend_request.save(update_fields=["status", "responded_at"])
+    emit_realtime_event(
+        event="friend_request:cancelled",
+        user_ids=[str(friend_request.sender_id), str(friend_request.receiver_id)],
+        payload={
+            "request_id": str(friend_request.id),
+            "sender_id": str(friend_request.sender_id),
+            "receiver_id": str(friend_request.receiver_id),
+            "cancelled_by_id": str(actor.id),
+        },
+        on_commit=True,
+    )
     return friend_request
 
 
@@ -243,10 +377,42 @@ def unfriend_user(*, current_user, target_user_id):
         raise NotFound("Friendship not found.")
 
     # Clean up any stale pending requests between the pair just in case.
-    FriendRequest.objects.filter(
+    stale_pending = FriendRequest.objects.filter(
         status=FriendRequest.Status.PENDING,
     ).filter(
         Q(sender=current_user, receiver_id=target_user_id)
         | Q(sender_id=target_user_id, receiver=current_user)
-    ).update(status=FriendRequest.Status.CANCELLED, responded_at=timezone.now())
+    )
+    cancelled_request_ids = [
+        str(rid) for rid in stale_pending.values_list("id", flat=True)
+    ]
+    if cancelled_request_ids:
+        FriendRequest.objects.filter(id__in=cancelled_request_ids).update(
+            status=FriendRequest.Status.CANCELLED,
+            responded_at=timezone.now(),
+        )
+
+    emit_realtime_batch(
+        [
+            {
+                "userIds": [str(current_user.id)],
+                "event": "friend:removed",
+                "payload": {
+                    "friend_id": str(target_user_id),
+                    "removed_by_id": str(current_user.id),
+                    "cancelled_request_ids": cancelled_request_ids,
+                },
+            },
+            {
+                "userIds": [str(target_user_id)],
+                "event": "friend:removed",
+                "payload": {
+                    "friend_id": str(current_user.id),
+                    "removed_by_id": str(current_user.id),
+                    "cancelled_request_ids": cancelled_request_ids,
+                },
+            },
+        ],
+        on_commit=True,
+    )
 

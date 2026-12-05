@@ -1,5 +1,6 @@
 import uuid
 
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -12,7 +13,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import Notification, NotificationPreference
+from .realtime import emit_realtime_event, is_realtime_enabled
 from .serializers import NotificationPreferenceSerializer, NotificationSerializer
+from .services import get_unread_notification_count
 
 
 class NotificationPagination(PageNumberPagination):
@@ -111,6 +114,32 @@ class NotificationMarkReadView(APIView):
             )
 
         notification.mark_as_read()
+        user_id_raw = request.user.id
+        user_id_str = str(user_id_raw)
+        notif_id = notification.id
+        read_at_iso = notification.read_at.isoformat() if notification.read_at else None
+        workspace_id_str = (
+            str(notification.workspace_id)
+            if notification.workspace_id
+            else (notification.data or {}).get("workspace_id")
+        )
+
+        def _emit_read():
+            if not is_realtime_enabled():
+                return
+            emit_realtime_event(
+                event="notification:read",
+                user_ids=[user_id_str],
+                payload={
+                    "notification_id": notif_id,
+                    "read_at": read_at_iso,
+                    "workspace_id": workspace_id_str,
+                    "unread_count": get_unread_notification_count(user_id_raw),
+                },
+                on_commit=False,
+            )
+
+        transaction.on_commit(_emit_read)
         return Response(
             NotificationSerializer(notification).data,
             status=status.HTTP_200_OK,
@@ -124,6 +153,9 @@ class NotificationMarkAllReadView(APIView):
         workspace_id = request.query_params.get("workspace_id")
         if workspace_id is None and isinstance(request.data, dict):
             workspace_id = request.data.get("workspace_id", "")
+
+        workspace_uuid = _parse_workspace_filter(workspace_id)
+        workspace_scope = str(workspace_uuid) if workspace_uuid else None
 
         unread_qs = Notification.objects.filter(
             recipient=request.user,
@@ -139,11 +171,39 @@ class NotificationMarkAllReadView(APIView):
             read_at__isnull=True,
         )
         remaining_qs = _filter_by_workspace(remaining_qs, workspace_id)
+        remaining_count = remaining_qs.count()
+
+        user_id_raw = request.user.id
+        user_id_str = str(user_id_raw)
+        read_at_iso = now.isoformat()
+
+        def _emit_read_all():
+            if not is_realtime_enabled():
+                return
+            global_unread = (
+                get_unread_notification_count(user_id_raw)
+                if workspace_scope
+                else remaining_count
+            )
+            emit_realtime_event(
+                event="notification:read_all",
+                user_ids=[user_id_str],
+                payload={
+                    "workspace_id": workspace_scope,
+                    "marked_count": marked_count,
+                    "unread_count": global_unread,
+                    "workspace_unread_count": remaining_count,
+                    "read_at": read_at_iso,
+                },
+                on_commit=False,
+            )
+
+        transaction.on_commit(_emit_read_all)
 
         return Response(
             {
                 "marked_count": marked_count,
-                "unread_count": remaining_qs.count(),
+                "unread_count": remaining_count,
             },
             status=status.HTTP_200_OK,
         )
@@ -159,7 +219,34 @@ class NotificationDetailView(APIView):
                 "You do not have permission to delete this notification."
             )
 
+        user_id_raw = request.user.id
+        user_id_str = str(user_id_raw)
+        notif_id = notification.id
+        was_unread = not (notification.is_read or notification.read_at is not None)
+        workspace_id_str = (
+            str(notification.workspace_id)
+            if notification.workspace_id
+            else (notification.data or {}).get("workspace_id")
+        )
+
         notification.delete()
+
+        def _emit_deleted():
+            if not is_realtime_enabled():
+                return
+            emit_realtime_event(
+                event="notification:deleted",
+                user_ids=[user_id_str],
+                payload={
+                    "notification_id": notif_id,
+                    "was_unread": was_unread,
+                    "workspace_id": workspace_id_str,
+                    "unread_count": get_unread_notification_count(user_id_raw),
+                },
+                on_commit=False,
+            )
+
+        transaction.on_commit(_emit_deleted)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

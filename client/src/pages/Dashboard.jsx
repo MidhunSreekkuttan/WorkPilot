@@ -35,7 +35,6 @@ import { useMutateApi } from "../coustom-hooks/UseCallApi";
 import CreateWorkSpace from "../components/CreateWorkSpace";
 import { Hero3DIllustration, RocketPromo3DIllustration } from "../components/DashboardElements";
 import JoinWorkSpace from "../components/JoinWorkSpace";
-import RefreshDataButton from "../components/RefreshDataButton";
 
 const WORKSPACE_VISUAL_MAP = {
     "#ff6a00": {
@@ -476,15 +475,6 @@ const Dashboard = () => {
         [navigate]
     );
 
-    const refreshKeys = useMemo(
-        () => [
-            ["dashboard", currentUserId],
-            ["workspace-dashboard"],
-            ["workspace"],
-        ],
-        [currentUserId]
-    );
-
     return (
         <>
             <Helmet>
@@ -511,11 +501,6 @@ const Dashboard = () => {
                                                         Welcome back, {greetingName}!
                                                     </span>
                                                 </div>
-
-                                                <RefreshDataButton
-                                                    queryKeys={refreshKeys}
-                                                    compact
-                                                />
                                             </div>
 
                                             <h1 className="text-3xl sm:text-4xl font-extrabold font-display tracking-tight text-text-main leading-tight">

@@ -26,7 +26,7 @@ export const useMutateApi = (mutationFunction, options = {}) => {
     const {
         invalidateKeys,
         invalidateAll = false,
-        refetchType = 'all',
+        refetchType = 'active',
         onSuccess,
         ...restOptions
     } = options

@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import { IoMdNotificationsOutline } from "react-icons/io";
 import {
   FaBell,
+  FaCheck,
   FaCheckDouble,
   FaComments,
   FaFolderOpen,
@@ -11,10 +13,23 @@ import {
   FaRegFileAlt,
   FaSpinner,
   FaTasks,
+  FaTimes,
   FaTrashAlt,
+  FaUserCheck,
   FaUserFriends,
+  FaUserPlus,
 } from "react-icons/fa";
+import {
+  acceptFriendRequest,
+  declineFriendRequest,
+  fetchFriendRequests,
+} from "../configs/friendsApi";
+import {
+  applyFriendRequestAcceptedToCache,
+  applyFriendRequestClearedToCache,
+} from "../configs/realtimeCache";
 import { formatRelativeTime } from "../configs/taskHelpers";
+import { extractApiError } from "../configs/workspaceHelpers";
 import { useNotifications } from "../coustom-hooks/useNotifications";
 
 const CATEGORY_META = {
@@ -63,6 +78,20 @@ const getNotificationVisual = (item) => {
       icon: FaComments,
     };
   }
+  if (item.notification_type === "friend_request_received") {
+    return {
+      ...CATEGORY_META.social,
+      label: "Friend Request",
+      icon: FaUserPlus,
+    };
+  }
+  if (item.notification_type === "friend_request_accepted") {
+    return {
+      ...CATEGORY_META.social,
+      label: "Connected",
+      icon: FaUserCheck,
+    };
+  }
   return CATEGORY_META[item.category] || CATEGORY_META.task;
 };
 
@@ -81,15 +110,30 @@ const resolveNotificationDestination = (item) => {
 
 const NotificationBell = ({ workspaceId = null, buttonClassName = "" }) => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const containerRef = useRef(null);
 
   const [isOpen, setIsOpen] = useState(false);
   const [filterTab, setFilterTab] = useState("all"); // "all" | "unread"
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [onlyThisWorkspace, setOnlyThisWorkspace] = useState(false);
+  const [busyRequestIds, setBusyRequestIds] = useState(() => new Set());
 
   const activeWorkspaceScope =
     workspaceId && onlyThisWorkspace ? workspaceId : null;
+
+  const { data: friendRequestsData } = useQuery({
+    queryKey: ["friend-requests"],
+    queryFn: fetchFriendRequests,
+    enabled: isOpen,
+  });
+
+  const pendingIncomingRequestIds = useMemo(() => {
+    const incoming = Array.isArray(friendRequestsData?.incoming)
+      ? friendRequestsData.incoming
+      : [];
+    return new Set(incoming.map((req) => String(req.id)));
+  }, [friendRequestsData]);
 
   const {
     notifications,
@@ -167,6 +211,70 @@ const NotificationBell = ({ workspaceId = null, buttonClassName = "" }) => {
         toast.error("Unable to dismiss notification.");
       },
     });
+  };
+
+  const handleFriendRequestAction = async (event, item, action) => {
+    event.stopPropagation();
+    const requestId = item?.data?.request_id ? String(item.data.request_id) : "";
+    if (!requestId || busyRequestIds.has(requestId)) return;
+
+    setBusyRequestIds((prev) => {
+      const next = new Set(prev);
+      next.add(requestId);
+      return next;
+    });
+
+    try {
+      if (action === "accept") {
+        const res = await acceptFriendRequest(requestId);
+        applyFriendRequestAcceptedToCache(queryClient, {
+          request_id: requestId,
+          friend: res?.sender
+            ? {
+                ...res.sender,
+                relationship_status: "friends",
+                request_id: null,
+              }
+            : null,
+        });
+        toast.success(
+          `You are now connected with ${res?.sender?.full_name || "your teammate"}.`
+        );
+      } else {
+        const res = await declineFriendRequest(requestId);
+        applyFriendRequestClearedToCache(queryClient, {
+          request_id: requestId,
+          sender_id: res?.sender?.id || item?.data?.sender_id,
+          receiver_id: res?.receiver?.id,
+        });
+        toast.info("Friend request declined.");
+      }
+
+      if (!item.is_read) {
+        markAsRead(item);
+      }
+      queryClient.invalidateQueries({ queryKey: ["friends"] });
+      queryClient.invalidateQueries({ queryKey: ["friend-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["friends-discover"] });
+      queryClient.invalidateQueries({ queryKey: ["chats"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    } catch (err) {
+      toast.error(
+        extractApiError(
+          err,
+          action === "accept"
+            ? "Unable to accept friend request."
+            : "Unable to decline friend request."
+        )
+      );
+      queryClient.invalidateQueries({ queryKey: ["friend-requests"] });
+    } finally {
+      setBusyRequestIds((prev) => {
+        const next = new Set(prev);
+        next.delete(requestId);
+        return next;
+      });
+    }
   };
 
   return (
@@ -399,6 +507,35 @@ const NotificationBell = ({ workspaceId = null, buttonClassName = "" }) => {
                           {item.message}
                         </p>
                       )}
+
+                      {item.notification_type === "friend_request_received" &&
+                        item.data?.request_id &&
+                        pendingIncomingRequestIds.has(String(item.data.request_id)) && (
+                          <div className="flex items-center gap-2 mt-2">
+                            <button
+                              type="button"
+                              disabled={busyRequestIds.has(String(item.data.request_id))}
+                              onClick={(e) => handleFriendRequestAction(e, item, "accept")}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-brand-emerald/15 text-brand-emerald border border-brand-emerald/40 hover:bg-brand-emerald/25 disabled:opacity-55 cursor-pointer transition-colors"
+                            >
+                              {busyRequestIds.has(String(item.data.request_id)) ? (
+                                <FaSpinner className="animate-spin text-[10px]" />
+                              ) : (
+                                <FaCheck className="text-[10px]" />
+                              )}
+                              <span>Accept</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyRequestIds.has(String(item.data.request_id))}
+                              onClick={(e) => handleFriendRequestAction(e, item, "decline")}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-error/15 text-error border border-error/40 hover:bg-error/25 disabled:opacity-55 cursor-pointer transition-colors"
+                            >
+                              <FaTimes className="text-[10px]" />
+                              <span>Decline</span>
+                            </button>
+                          </div>
+                        )}
 
                       <div className="flex flex-wrap items-center gap-2 mt-2">
                         <span

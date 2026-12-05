@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router-dom";
-import { FaSearch, FaMoon, FaSun } from "react-icons/fa";
+import { FaSearch, FaMoon, FaSun, FaUserFriends } from "react-icons/fa";
 import { useGlobalUserContext } from "../context/GlobalUserContext";
+import { useSocket } from "../context/SocketContext";
 import { useTheme } from "../context/ThemeContext";
 import NotificationBell from "./NotificationBell";
 
@@ -8,6 +9,7 @@ const Navbar = () => {
   const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
   const { userData } = useGlobalUserContext();
+  const { pendingFriendRequestsCount } = useSocket();
 
   const initials = (userData?.full_name || userData?.email || "U")
     .trim()
@@ -46,6 +48,25 @@ const Navbar = () => {
             aria-label="Toggle Theme"
           >
             {theme === "light" ? <FaMoon className="text-lg" /> : <FaSun className="text-lg" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate("/friends?tab=requests")}
+            aria-label="Friend requests"
+            title={
+              pendingFriendRequestsCount > 0
+                ? `${pendingFriendRequestsCount} pending friend request${pendingFriendRequestsCount === 1 ? "" : "s"}`
+                : "Friends & Requests"
+            }
+            className="relative text-text-muted hover:text-text-main transition-colors p-2 rounded-full hover:bg-surface-container cursor-pointer"
+          >
+            <FaUserFriends className="text-xl" />
+            {pendingFriendRequestsCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-orange text-white text-[10px] font-mono font-bold flex items-center justify-center border border-panel shadow-orange-glow">
+                {pendingFriendRequestsCount > 99 ? "99+" : pendingFriendRequestsCount}
+              </span>
+            )}
           </button>
 
           <NotificationBell />

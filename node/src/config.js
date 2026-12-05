@@ -53,8 +53,9 @@ function loadPythonCompatibleEnv(filePath) {
   }
 }
 
-// Load node .env first, then fall back cleanly to django/.env without overriding.
+// Load node .env first, then fall back cleanly to backend/.env (or django/.env) without overriding.
 loadPythonCompatibleEnv(path.resolve(__dirname, "../.env"));
+loadPythonCompatibleEnv(path.resolve(__dirname, "../../backend/.env"));
 loadPythonCompatibleEnv(path.resolve(__dirname, "../../django/.env"));
 
 const rawOrigins =
@@ -77,11 +78,14 @@ export const JWT_SECRET =
 export const PRESENCE_GRACE_MS = Number(process.env.PRESENCE_GRACE_MS || 3000);
 
 const rawInternalSecret =
+  process.env.REALTIME_INTERNAL_SECRET ||
   process.env.NODE_INTERNAL_SECRET ||
   JWT_SECRET ||
   "workpilot-dev-internal-secret";
 
+export const REALTIME_INTERNAL_SECRET = String(rawInternalSecret);
+
 export const INTERNAL_AUTH_TOKEN = crypto
-  .createHmac("sha256", String(rawInternalSecret))
+  .createHmac("sha256", REALTIME_INTERNAL_SECRET)
   .update("workpilot-node-internal")
   .digest("hex");

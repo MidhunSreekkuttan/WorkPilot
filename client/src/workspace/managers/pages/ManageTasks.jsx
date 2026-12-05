@@ -27,7 +27,6 @@ import { PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
 import { extractApiError } from "../../../configs/workspaceHelpers";
 import { useGlobalUserContext } from "../../../context/GlobalUserContext";
 import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
-import RefreshDataButton from "../../../components/RefreshDataButton";
 import WorkspaceSkeleton from "../../shared/components/WorkspaceLoaders";
 import {
   CreateTaskModal,
@@ -431,13 +430,6 @@ const ManageTasks = () => {
               </div>
 
               <div className="flex flex-wrap items-center gap-3 shrink-0">
-                <RefreshDataButton
-                  queryKeys={[
-                    ["workspace-tasks", workspaceId],
-                    ["workspace-projects", workspaceId],
-                  ]}
-                />
-
                 <div className="inline-flex items-center bg-surface-container-lowest p-1 rounded-xl border border-outline-variant/40">
                   <button
                     type="button"

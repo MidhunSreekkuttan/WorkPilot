@@ -24,12 +24,17 @@ import {
   removeFriend,
   sendFriendRequest,
 } from "../configs/friendsApi";
+import {
+  applyFriendRemovedToCache,
+  applyFriendRequestAcceptedToCache,
+  applyFriendRequestClearedToCache,
+  applyFriendRequestSentToCache,
+} from "../configs/realtimeCache";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../configs/UseBtn";
 import { extractApiError } from "../configs/workspaceHelpers";
 import { useGlobalUserContext } from "../context/GlobalUserContext";
 import { useSocket } from "../context/SocketContext";
 import { useFetchApi, useMutateApi } from "../coustom-hooks/UseCallApi";
-import RefreshDataButton from "../components/RefreshDataButton";
 import DiscoverPeopleTab from "../components/friends/DiscoverPeopleTab";
 import FriendCard from "../components/friends/FriendCard";
 import FriendRequestCard from "../components/friends/FriendRequestCard";
@@ -350,6 +355,22 @@ const Friends = () => {
         if (actionKey) markPending(actionKey, true);
       },
       onSuccess: (data, { onSuccessClose }) => {
+        if (data?.id) {
+          if (data.auto_accepted) {
+            applyFriendRequestAcceptedToCache(queryClient, {
+              request_id: data.id,
+              friend: data?.sender
+                ? {
+                    ...data.sender,
+                    relationship_status: "friends",
+                    request_id: null,
+                  }
+                : null,
+            });
+          } else if (!data.already_pending) {
+            applyFriendRequestSentToCache(queryClient, data);
+          }
+        }
         if (data?.auto_accepted) {
           const peerName =
             data?.sender?.full_name || data?.receiver?.full_name || "them";
@@ -380,7 +401,17 @@ const Friends = () => {
   const acceptMutation = useMutateApi((requestId) => acceptFriendRequest(requestId), {
     invalidateKeys: socialInvalidateKeys,
     onMutate: (requestId) => markPending(requestId, true),
-    onSuccess: (data) => {
+    onSuccess: (data, requestId) => {
+      applyFriendRequestAcceptedToCache(queryClient, {
+        request_id: requestId,
+        friend: data?.sender
+          ? {
+              ...data.sender,
+              relationship_status: "friends",
+              request_id: null,
+            }
+          : null,
+      });
       toast.success(
         `You are now connected with ${data?.sender?.full_name || "your teammate"}.`
       );
@@ -396,7 +427,12 @@ const Friends = () => {
     {
       invalidateKeys: socialInvalidateKeys,
       onMutate: (requestId) => markPending(requestId, true),
-      onSuccess: () => {
+      onSuccess: (data, requestId) => {
+        applyFriendRequestClearedToCache(queryClient, {
+          request_id: requestId,
+          sender_id: data?.sender?.id,
+          receiver_id: data?.receiver?.id,
+        });
         toast.info("Friend request declined.");
       },
       onError: (err) => {
@@ -409,7 +445,8 @@ const Friends = () => {
   const cancelMutation = useMutateApi((requestId) => cancelFriendRequest(requestId), {
     invalidateKeys: socialInvalidateKeys,
     onMutate: (requestId) => markPending(requestId, true),
-    onSuccess: () => {
+    onSuccess: (_data, requestId) => {
+      applyFriendRequestClearedToCache(queryClient, { request_id: requestId });
       toast.info("Friend request cancelled.");
     },
     onError: (err) => {
@@ -433,6 +470,7 @@ const Friends = () => {
       return { previousFriends };
     },
     onSuccess: (_res, friend) => {
+      applyFriendRemovedToCache(queryClient, { friend_id: friend.id });
       setFriendToRemove(null);
       toast.info(`Removed ${friend.full_name || "friend"} from your connections.`);
     },
@@ -635,13 +673,6 @@ const Friends = () => {
               </div>
 
               <div className="flex flex-wrap items-center gap-3 self-start md:self-auto shrink-0">
-                <RefreshDataButton
-                  queryKeys={[
-                    ["friends"],
-                    ["friend-requests"],
-                    ["friends-discover"],
-                  ]}
-                />
                 <PrimaryBtn
                   type="button"
                   onClick={handleOpenAddModal}

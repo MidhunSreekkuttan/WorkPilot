@@ -6,14 +6,28 @@ import {
   useRef,
   useState,
 } from "react";
+import { useNavigate } from "react-router-dom";
 import { io } from "socket.io-client";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "react-toastify";
 import {
   fetchChatUnreadCount,
   fetchSocketToken,
   markConversationReadHttp,
   sendConversationMessageHttp,
 } from "../configs/chatsApi";
+import { fetchFriendRequests } from "../configs/friendsApi";
+import {
+  applyFriendRemovedToCache,
+  applyFriendRequestAcceptedToCache,
+  applyFriendRequestClearedToCache,
+  applyFriendRequestReceivedToCache,
+  applyFriendRequestSentToCache,
+  applyIncomingNotificationToCache,
+  applyNotificationDeletedToCache,
+  applyNotificationReadAllToCache,
+  applyNotificationReadToCache,
+} from "../configs/realtimeCache";
 import { useGlobalUserContext } from "./GlobalUserContext";
 
 const SocketContext = createContext(null);
@@ -27,6 +41,7 @@ const resolveSocketUrl = () => {
 
 export const SocketContextProvider = ({ children }) => {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const { userData, isAuthenticated, isLoading } = useGlobalUserContext();
   const currentUserId = userData?.id ? String(userData.id) : null;
 
@@ -38,6 +53,51 @@ export const SocketContextProvider = ({ children }) => {
   const socketRef = useRef(null);
   const refreshingTokenRef = useRef(false);
   const authRetryCountRef = useRef(0);
+  const hasConnectedOnceRef = useRef(false);
+  const subscribersRef = useRef(new Map());
+  const navigateRef = useRef(navigate);
+
+  useEffect(() => {
+    navigateRef.current = navigate;
+  }, [navigate]);
+
+  const subscribe = useCallback((event, handler) => {
+    if (!event || typeof handler !== "function") {
+      return () => {};
+    }
+    let set = subscribersRef.current.get(event);
+    if (!set) {
+      set = new Set();
+      subscribersRef.current.set(event, set);
+    }
+    set.add(handler);
+    return () => {
+      const currentSet = subscribersRef.current.get(event);
+      if (!currentSet) return;
+      currentSet.delete(handler);
+      if (currentSet.size === 0) {
+        subscribersRef.current.delete(event);
+      }
+    };
+  }, []);
+
+  const notifySubscribers = useCallback((event, payload) => {
+    const handlers = subscribersRef.current.get(event);
+    if (!handlers || handlers.size === 0) return;
+    for (const handler of handlers) {
+      try {
+        handler(payload);
+      } catch {
+        // Keep socket dispatch resilient across subscriber errors.
+      }
+    }
+  }, []);
+
+  const friendRequestsQuery = useQuery({
+    queryKey: ["friend-requests"],
+    queryFn: fetchFriendRequests,
+    enabled: Boolean(!isLoading && isAuthenticated && currentUserId),
+  });
 
   const refreshUnreadChatCount = useCallback(async () => {
     if (!isAuthenticated) {
@@ -54,9 +114,52 @@ export const SocketContextProvider = ({ children }) => {
     }
   }, [isAuthenticated, queryClient]);
 
+  const refreshFriendRequests = useCallback(async () => {
+    if (!isAuthenticated) {
+      return { incoming: [], outgoing: [] };
+    }
+    try {
+      await queryClient.invalidateQueries({
+        queryKey: ["friend-requests"],
+        refetchType: "all",
+      });
+      return queryClient.getQueryData(["friend-requests"]) || {
+        incoming: [],
+        outgoing: [],
+      };
+    } catch {
+      return { incoming: [], outgoing: [] };
+    }
+  }, [isAuthenticated, queryClient]);
+
+  const resyncRealtimeState = useCallback(
+    (isReconnect) => {
+      void refreshUnreadChatCount();
+      const keysToInvalidate = [
+        ["notifications-unread-count"],
+        ["notifications-feed"],
+        ["friend-requests"],
+        ["friends"],
+        ["friends-discover"],
+      ];
+      if (isReconnect) {
+        keysToInvalidate.push(["chats"]);
+      }
+      for (const queryKey of keysToInvalidate) {
+        queryClient.invalidateQueries({
+          queryKey,
+          refetchType: "active",
+        });
+      }
+    },
+    [queryClient, refreshUnreadChatCount]
+  );
+
   useEffect(() => {
     if (isLoading || !isAuthenticated || !currentUserId) {
+      hasConnectedOnceRef.current = false;
       if (socketRef.current) {
+        socketRef.current.removeAllListeners();
         socketRef.current.disconnect();
         socketRef.current = null;
       }
@@ -64,6 +167,7 @@ export const SocketContextProvider = ({ children }) => {
     }
 
     let cancelled = false;
+    hasConnectedOnceRef.current = false;
     Promise.resolve().then(() => {
       if (!cancelled) {
         refreshUnreadChatCount();
@@ -94,12 +198,17 @@ export const SocketContextProvider = ({ children }) => {
       socketRef.current = client;
       setSocket(client);
 
-      client.on("connect", () => {
+      const handleConnect = () => {
         if (cancelled) return;
+        const isReconnect = hasConnectedOnceRef.current;
+        hasConnectedOnceRef.current = true;
         authRetryCountRef.current = 0;
         setIsConnected(true);
         client.emit("presence:sync");
-      });
+        resyncRealtimeState(isReconnect);
+      };
+
+      client.on("connect", handleConnect);
 
       client.on("disconnect", () => {
         if (cancelled) return;
@@ -160,11 +269,11 @@ export const SocketContextProvider = ({ children }) => {
           setUnreadChatCount((prev) => prev + 1);
           queryClient.invalidateQueries({
             queryKey: ["notifications-unread-count"],
-            refetchType: "all",
+            refetchType: "active",
           });
           queryClient.invalidateQueries({
             queryKey: ["notifications-feed"],
-            refetchType: "all",
+            refetchType: "active",
           });
         }
 
@@ -197,7 +306,9 @@ export const SocketContextProvider = ({ children }) => {
                   is_read: msg.is_read,
                 },
                 last_message_at: msg.created_at,
-                unread_count: fromOther ? (conv.unread_count || 0) + 1 : conv.unread_count,
+                unread_count: fromOther
+                  ? (conv.unread_count || 0) + 1
+                  : conv.unread_count,
                 updated_at: msg.created_at,
               };
             });
@@ -211,7 +322,7 @@ export const SocketContextProvider = ({ children }) => {
           if (!foundInList) {
             queryClient.invalidateQueries({
               queryKey: ["chats", "conversations"],
-              refetchType: "all",
+              refetchType: "active",
             });
           }
         }
@@ -220,14 +331,18 @@ export const SocketContextProvider = ({ children }) => {
       client.on("chat:read_receipt", (receipt) => {
         if (cancelled || !receipt) return;
         const convId = receipt.conversationId ? String(receipt.conversationId) : "";
-        const idSet = new Set(Array.isArray(receipt.messageIds) ? receipt.messageIds : []);
+        const idSet = new Set(
+          Array.isArray(receipt.messageIds) ? receipt.messageIds : []
+        );
         if (convId) {
           queryClient.setQueryData(["chats", "messages", convId], (old) => {
             if (!old || !Array.isArray(old.messages)) return old;
             return {
               ...old,
               messages: old.messages.map((m) =>
-                idSet.size === 0 || idSet.has(m.id) ? { ...m, is_read: true } : m
+                idSet.size === 0 || idSet.has(m.id)
+                  ? { ...m, is_read: true }
+                  : m
               ),
             };
           });
@@ -244,25 +359,172 @@ export const SocketContextProvider = ({ children }) => {
           refreshUnreadChatCount();
         }
       });
+
+      // Real-time notifications
+      client.on("notification:new", (payload) => {
+        if (cancelled || !payload) return;
+        const notif = payload?.notification || (payload?.id ? payload : null);
+        applyIncomingNotificationToCache(queryClient, payload);
+        queryClient.invalidateQueries({
+          queryKey: ["dashboard"],
+          refetchType: "active",
+        });
+        notifySubscribers("notification:new", payload);
+
+        if (
+          notif?.id &&
+          !notif.is_read &&
+          notif.notification_type !== "friend_request_received" &&
+          notif.notification_type !== "friend_request_accepted"
+        ) {
+          const title = notif.title || "New Notification";
+          const text = notif.message ? `${title} — ${notif.message}` : title;
+          toast.info(text, {
+            toastId: `notification-${notif.id}`,
+            autoClose: 4500,
+            onClick: () => {
+              if (notif.target_url && notif.target_url.startsWith("/")) {
+                navigateRef.current(notif.target_url);
+              }
+            },
+          });
+        }
+      });
+
+      client.on("notification:read", (payload) => {
+        if (cancelled || !payload) return;
+        applyNotificationReadToCache(queryClient, payload);
+        notifySubscribers("notification:read", payload);
+      });
+
+      client.on("notification:read_all", (payload) => {
+        if (cancelled || !payload) return;
+        applyNotificationReadAllToCache(queryClient, payload);
+        notifySubscribers("notification:read_all", payload);
+      });
+
+      client.on("notification:deleted", (payload) => {
+        if (cancelled || !payload) return;
+        applyNotificationDeletedToCache(queryClient, payload);
+        notifySubscribers("notification:deleted", payload);
+      });
+
+      // Real-time friend requests & connections
+      client.on("friend_request:received", (payload) => {
+        if (cancelled || !payload) return;
+        applyFriendRequestReceivedToCache(queryClient, payload);
+        notifySubscribers("friend_request:received", payload);
+
+        if (payload?.id) {
+          const senderName =
+            payload?.sender?.full_name ||
+            payload?.sender?.username ||
+            "Someone";
+          toast.info(`${senderName} sent you a friend request`, {
+            toastId: `friend-req-received-${payload.id}`,
+            autoClose: 4500,
+            onClick: () => navigateRef.current("/friends?tab=requests"),
+          });
+        }
+      });
+
+      client.on("friend_request:sent", (payload) => {
+        if (cancelled || !payload) return;
+        applyFriendRequestSentToCache(queryClient, payload);
+        notifySubscribers("friend_request:sent", payload);
+      });
+
+      client.on("friend_request:accepted", (payload) => {
+        if (cancelled || !payload) return;
+        applyFriendRequestAcceptedToCache(queryClient, payload);
+        queryClient.invalidateQueries({
+          queryKey: ["chats", "conversations"],
+          refetchType: "active",
+        });
+        queryClient.invalidateQueries({
+          queryKey: ["dashboard"],
+          refetchType: "active",
+        });
+        notifySubscribers("friend_request:accepted", payload);
+
+        const accepterId = payload?.accepted_by?.id
+          ? String(payload.accepted_by.id)
+          : "";
+        if (accepterId && accepterId !== currentUserId) {
+          const accepterName =
+            payload?.accepted_by?.full_name ||
+            payload?.friend?.full_name ||
+            "Someone";
+          toast.success(`${accepterName} accepted your friend request`, {
+            toastId: `friend-req-accepted-${payload.request_id || payload.friend?.id || accepterId}`,
+            autoClose: 4500,
+            onClick: () => navigateRef.current("/friends"),
+          });
+        }
+      });
+
+      client.on("friend_request:declined", (payload) => {
+        if (cancelled || !payload) return;
+        applyFriendRequestClearedToCache(queryClient, payload);
+        notifySubscribers("friend_request:declined", payload);
+      });
+
+      client.on("friend_request:cancelled", (payload) => {
+        if (cancelled || !payload) return;
+        applyFriendRequestClearedToCache(queryClient, payload);
+        notifySubscribers("friend_request:cancelled", payload);
+      });
+
+      client.on("friend:removed", (payload) => {
+        if (cancelled || !payload) return;
+        applyFriendRemovedToCache(queryClient, payload);
+        queryClient.invalidateQueries({
+          queryKey: ["friends-discover"],
+          refetchType: "active",
+        });
+        queryClient.invalidateQueries({
+          queryKey: ["chats", "conversations"],
+          refetchType: "active",
+        });
+        queryClient.invalidateQueries({
+          queryKey: ["dashboard"],
+          refetchType: "active",
+        });
+        notifySubscribers("friend:removed", payload);
+      });
     };
 
     connectSocket();
 
     return () => {
       cancelled = true;
+      hasConnectedOnceRef.current = false;
       if (socketRef.current) {
+        socketRef.current.removeAllListeners();
         socketRef.current.disconnect();
         socketRef.current = null;
       }
       setSocket(null);
       setIsConnected(false);
     };
-  }, [currentUserId, isAuthenticated, isLoading, refreshUnreadChatCount, queryClient]);
+  }, [
+    currentUserId,
+    isAuthenticated,
+    isLoading,
+    notifySubscribers,
+    queryClient,
+    refreshUnreadChatCount,
+    resyncRealtimeState,
+  ]);
 
   const activeSocket = isAuthenticated ? socket : null;
   const activeIsConnected = isAuthenticated && isConnected;
   const activeOnlineUsers = isAuthenticated ? onlineUsers : EMPTY_ONLINE_SET;
   const activeUnreadChatCount = isAuthenticated ? unreadChatCount : 0;
+  const activePendingFriendRequestsCount =
+    isAuthenticated && Array.isArray(friendRequestsQuery.data?.incoming)
+      ? friendRequestsQuery.data.incoming.length
+      : 0;
 
   const isUserOnline = useCallback(
     (userId) => {
@@ -345,7 +607,10 @@ export const SocketContextProvider = ({ children }) => {
     onlineCount: activeOnlineUsers.size,
     isUserOnline,
     unreadChatCount: activeUnreadChatCount,
+    pendingFriendRequestsCount: activePendingFriendRequestsCount,
     refreshUnreadChatCount,
+    refreshFriendRequests,
+    subscribe,
     joinConversation,
     leaveConversation,
     sendChatMessage,
@@ -369,7 +634,10 @@ export const useSocket = () => {
       onlineCount: 0,
       isUserOnline: () => false,
       unreadChatCount: 0,
+      pendingFriendRequestsCount: 0,
       refreshUnreadChatCount: async () => 0,
+      refreshFriendRequests: async () => ({ incoming: [], outgoing: [] }),
+      subscribe: () => () => {},
       joinConversation: async () => ({ ok: false }),
       leaveConversation: () => {},
       sendChatMessage: sendConversationMessageHttp,

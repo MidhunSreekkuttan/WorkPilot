@@ -50,7 +50,7 @@ const SideBar = () => {
 
   const queryClient = useQueryClient()
   const { userData, setUserData } = useGlobalUserContext()
-  const { isConnected, unreadChatCount } = useSocket()
+  const { isConnected, unreadChatCount, pendingFriendRequestsCount } = useSocket()
 
   const logout = async () => {
     try {
@@ -96,7 +96,13 @@ const SideBar = () => {
                 icon={items.icon}
                 label={items.label}
                 active={isActive}
-                badge={items.path === "/chats" ? unreadChatCount : 0}
+                badge={
+                  items.path === "/chats"
+                    ? unreadChatCount
+                    : items.path === "/friends"
+                      ? pendingFriendRequestsCount
+                      : 0
+                }
               />
             )}
           </NavLink>

@@ -1,11 +1,15 @@
 from datetime import timedelta
 from smtplib import SMTPException
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
+import requests
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
+from django.db import transaction
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -726,3 +730,205 @@ class NotificationSystemTests(APITestCase):
             NotificationPreference.objects.get(user=self.member).email_enabled,
             True,
         )
+
+    @staticmethod
+    def _collect_emitted_events(mock_post):
+        events = []
+        for call in mock_post.call_args_list:
+            body = call.kwargs.get("json") or {}
+            if "events" in body:
+                events.extend(body["events"])
+            else:
+                events.append(body)
+        return events
+
+    @override_settings(
+        REALTIME_ENABLED=True,
+        REALTIME_SERVER_URL="http://127.0.0.1:3000",
+        REALTIME_INTERNAL_SECRET="test-realtime-secret",
+    )
+    def test_realtime_notification_events_on_commit_and_preference_suppression(self):
+        mock_response = MagicMock(status_code=200, text='{"ok":true}')
+
+        with patch("notifications.realtime.requests.post", return_value=mock_response) as mock_post:
+            with self.captureOnCommitCallbacks(execute=True):
+                notif = create_notification(
+                    recipient=self.member,
+                    actor=self.manager,
+                    workspace=self.workspace,
+                    category=Notification.Category.TASK,
+                    notification_type=Notification.NotificationType.TASK_ASSIGNED,
+                    priority=Notification.Priority.HIGH,
+                    title="Live Task",
+                    message="Realtime dispatch check",
+                )
+
+            self.assertIsNotNone(notif)
+            self.assertEqual(mock_post.call_count, 1)
+            call_kwargs = mock_post.call_args.kwargs
+            self.assertEqual(
+                mock_post.call_args.args[0],
+                "http://127.0.0.1:3000/internal/events/emit",
+            )
+            self.assertEqual(
+                call_kwargs["headers"]["X-Internal-Secret"],
+                "test-realtime-secret",
+            )
+            self.assertEqual(
+                call_kwargs["timeout"],
+                settings.REALTIME_TIMEOUT_SECONDS,
+            )
+            body = call_kwargs["json"]
+            self.assertEqual(body["event"], "notification:new")
+            self.assertEqual(body["userIds"], [str(self.member.id)])
+            self.assertEqual(body["payload"]["notification"]["id"], notif.id)
+            self.assertEqual(body["payload"]["unread_count"], 1)
+
+            # Disabled in-app preference skips notification:new even if email fires
+            mock_post.reset_mock()
+            NotificationPreference.objects.create(
+                user=self.member,
+                in_app_enabled=False,
+                email_enabled=True,
+            )
+            with self.captureOnCommitCallbacks(execute=True):
+                suppressed = create_notification(
+                    recipient=self.member,
+                    actor=self.manager,
+                    workspace=self.workspace,
+                    category=Notification.Category.WORKSPACE,
+                    notification_type=Notification.NotificationType.WORKSPACE_ROLE_CHANGED,
+                    priority=Notification.Priority.HIGH,
+                    title="Email Only",
+                    message="No socket push expected",
+                    send_email=True,
+                )
+            self.assertIsNone(suppressed)
+            mock_post.assert_not_called()
+
+    @override_settings(REALTIME_ENABLED=True)
+    def test_realtime_bulk_read_read_all_delete_rollback_and_resilience(self):
+        mock_response = MagicMock(status_code=200, text='{"ok":true}')
+
+        with patch("notifications.realtime.requests.post", return_value=mock_response) as mock_post:
+            # Rolled-back transaction never emits
+            with self.captureOnCommitCallbacks(execute=True):
+                try:
+                    with transaction.atomic():
+                        create_notification(
+                            recipient=self.member,
+                            actor=self.manager,
+                            workspace=self.workspace,
+                            category=Notification.Category.TASK,
+                            notification_type=Notification.NotificationType.TASK_ASSIGNED,
+                            title="Rollback Test",
+                            message="Should not emit",
+                        )
+                        raise RuntimeError("Force rollback")
+                except RuntimeError:
+                    pass
+            mock_post.assert_not_called()
+
+            # Bulk notifications emit per-recipient notification:new payloads
+            with self.captureOnCommitCallbacks(execute=True):
+                created = create_bulk_notifications(
+                    recipients=[self.member, self.teammate],
+                    actor=self.manager,
+                    workspace=self.workspace,
+                    category=Notification.Category.PROJECT,
+                    notification_type=Notification.NotificationType.PROJECT_STATUS_CHANGED,
+                    title="Bulk Live",
+                    message="Hello team",
+                )
+            self.assertEqual(len(created), 2)
+            bulk_events = self._collect_emitted_events(mock_post)
+            self.assertEqual(len(bulk_events), 2)
+            self.assertEqual(
+                {e["userIds"][0] for e in bulk_events},
+                {str(self.member.id), str(self.teammate.id)},
+            )
+            self.assertTrue(all(e["event"] == "notification:new" for e in bulk_events))
+            self.assertTrue(all(e["payload"]["unread_count"] == 1 for e in bulk_events))
+
+            # Extra notification in secondary workspace for scoped mark-all-read check
+            mock_post.reset_mock()
+            with self.captureOnCommitCallbacks(execute=True):
+                n_sec = create_notification(
+                    recipient=self.member,
+                    actor=self.manager,
+                    workspace=self.secondary_workspace,
+                    category=Notification.Category.PROJECT,
+                    notification_type=Notification.NotificationType.PROJECT_MEMBER_ADDED,
+                    title="Secondary Alert",
+                    message="Scoped",
+                )
+
+            self.client.force_authenticate(user=self.member)
+            member_primary_notif = next(n for n in created if n.recipient_id == self.member.id)
+
+            # Single mark-read emits notification:read
+            mock_post.reset_mock()
+            with self.captureOnCommitCallbacks(execute=True):
+                read_resp = self.client.patch(
+                    reverse(
+                        "notification-mark-read",
+                        kwargs={"notification_id": member_primary_notif.id},
+                    )
+                )
+            self.assertEqual(read_resp.status_code, status.HTTP_200_OK)
+            read_events = self._collect_emitted_events(mock_post)
+            self.assertEqual(len(read_events), 1)
+            self.assertEqual(read_events[0]["event"], "notification:read")
+            self.assertEqual(
+                read_events[0]["payload"]["notification_id"],
+                member_primary_notif.id,
+            )
+            self.assertEqual(read_events[0]["payload"]["unread_count"], 1)
+
+            # Scoped mark-all-read emits notification:read_all
+            mock_post.reset_mock()
+            with self.captureOnCommitCallbacks(execute=True):
+                all_resp = self.client.post(
+                    self.mark_all_url,
+                    data={"workspace_id": str(self.secondary_workspace.id)},
+                    format="json",
+                )
+            self.assertEqual(all_resp.status_code, status.HTTP_200_OK)
+            all_events = self._collect_emitted_events(mock_post)
+            self.assertEqual(all_events[0]["event"], "notification:read_all")
+            self.assertEqual(
+                all_events[0]["payload"]["workspace_id"],
+                str(self.secondary_workspace.id),
+            )
+            self.assertEqual(all_events[0]["payload"]["unread_count"], 0)
+
+            # Delete emits notification:deleted
+            mock_post.reset_mock()
+            with self.captureOnCommitCallbacks(execute=True):
+                del_resp = self.client.delete(
+                    reverse("notification-detail", kwargs={"notification_id": n_sec.id})
+                )
+            self.assertEqual(del_resp.status_code, status.HTTP_204_NO_CONTENT)
+            del_events = self._collect_emitted_events(mock_post)
+            self.assertEqual(del_events[0]["event"], "notification:deleted")
+            self.assertEqual(del_events[0]["payload"]["notification_id"], n_sec.id)
+            self.assertEqual(del_events[0]["payload"]["unread_count"], 0)
+
+        # Downed Node server never causes notification creation to fail
+        with patch(
+            "notifications.realtime.requests.post",
+            side_effect=requests.ConnectionError("Connection refused"),
+        ):
+            with self.assertLogs("notifications.realtime", level="WARNING"):
+                with self.captureOnCommitCallbacks(execute=True):
+                    resilient_notif = create_notification(
+                        recipient=self.teammate,
+                        actor=self.manager,
+                        workspace=self.workspace,
+                        category=Notification.Category.TASK,
+                        notification_type=Notification.NotificationType.TASK_ASSIGNED,
+                        title="Resilient",
+                        message="Saved despite node outage",
+                    )
+        self.assertIsNotNone(resilient_notif)
+        self.assertTrue(Notification.objects.filter(id=resilient_notif.id).exists())

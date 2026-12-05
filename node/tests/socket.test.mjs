@@ -3,16 +3,54 @@ import test from "node:test";
 import jwt from "jsonwebtoken";
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || "test-jwt-secret-key-for-unit-tests";
+process.env.REALTIME_INTERNAL_SECRET =
+  process.env.REALTIME_INTERNAL_SECRET || "test-realtime-internal-secret";
 
+const { REALTIME_INTERNAL_SECRET } = await import("../src/config.js");
 const { socketAuthMiddleware } = await import("../src/middleware/auth.js");
+const { createRealtimeServer } = await import("../src/server.js");
 const { createPresenceManager } = await import("../src/socket/presence.js");
+const {
+  createInternalEmitHandler,
+  getUserRoom,
+  registerNotificationHandlers,
+} = await import("../src/socket/notifications.js");
 
 function makeFakeIo() {
   const emitted = [];
+  const roomEmitted = [];
+  const makeTarget = (rooms) => ({
+    to(room) {
+      return makeTarget([...rooms, room]);
+    },
+    emit(event, payload) {
+      roomEmitted.push({ rooms, event, payload });
+    },
+  });
+
   return {
     emitted,
+    roomEmitted,
     emit(event, payload) {
       emitted.push({ event, payload });
+    },
+    to(room) {
+      return makeTarget([room]);
+    },
+  };
+}
+
+function makeFakeResponse() {
+  return {
+    statusCode: 200,
+    body: null,
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(data) {
+      this.body = data;
+      return this;
     },
   };
 }
@@ -156,3 +194,224 @@ test("presence manager supports multi-tab connections and disconnect grace perio
   });
 });
 
+test("internal emit handler enforces X-Internal-Secret auth and validates payloads", async () => {
+  const io = makeFakeIo();
+  const handler = createInternalEmitHandler(io, REALTIME_INTERNAL_SECRET);
+
+  // Missing header -> 401
+  const missingRes = makeFakeResponse();
+  handler(
+    { headers: {}, body: { userIds: ["u-1"], event: "notification:new", payload: {} } },
+    missingRes
+  );
+  assert.equal(missingRes.statusCode, 401);
+  assert.equal(io.roomEmitted.length, 0);
+
+  // Wrong header -> 403
+  const badRes = makeFakeResponse();
+  handler(
+    {
+      headers: { "x-internal-secret": "wrong-secret" },
+      body: { userIds: ["u-1"], event: "notification:new", payload: {} },
+    },
+    badRes
+  );
+  assert.equal(badRes.statusCode, 403);
+  assert.equal(io.roomEmitted.length, 0);
+
+  // Invalid body (no targets) -> 400
+  const invalidRes = makeFakeResponse();
+  handler(
+    {
+      headers: { "x-internal-secret": REALTIME_INTERNAL_SECRET },
+      body: { event: "notification:new", payload: {} },
+    },
+    invalidRes
+  );
+  assert.equal(invalidRes.statusCode, 400);
+
+  // Invalid body (non-array userIds) -> 400
+  const nonArrayRes = makeFakeResponse();
+  handler(
+    {
+      headers: { "x-internal-secret": REALTIME_INTERNAL_SECRET },
+      body: { userIds: "u-1", event: "notification:new", payload: {} },
+    },
+    nonArrayRes
+  );
+  assert.equal(nonArrayRes.statusCode, 400);
+});
+
+test("internal emit handler delivers notification and friend events to user rooms", async () => {
+  const io = makeFakeIo();
+  const handler = createInternalEmitHandler(io, REALTIME_INTERNAL_SECRET);
+
+  // Single event delivery for notification:new
+  const notifRes = makeFakeResponse();
+  handler(
+    {
+      headers: { "x-internal-secret": REALTIME_INTERNAL_SECRET },
+      body: {
+        userIds: ["user-42", "user-42"],
+        event: "notification:new",
+        payload: {
+          notification: { id: 101, title: "New Task" },
+          unread_count: 3,
+        },
+      },
+    },
+    notifRes
+  );
+  assert.equal(notifRes.statusCode, 200);
+  assert.equal(notifRes.body.ok, true);
+  assert.equal(notifRes.body.targets, 1);
+  assert.deepEqual(io.roomEmitted[0], {
+    rooms: ["user:user-42"],
+    event: "notification:new",
+    payload: {
+      notification: { id: 101, title: "New Task" },
+      unread_count: 3,
+    },
+  });
+
+  // Batch event delivery for friend_request:accepted to both participants
+  const batchRes = makeFakeResponse();
+  handler(
+    {
+      headers: { "x-internal-secret": REALTIME_INTERNAL_SECRET },
+      body: {
+        events: [
+          {
+            userIds: ["alice-1"],
+            event: "friend_request:accepted",
+            payload: { request_id: "req-1", friend: { id: "bob-2" } },
+          },
+          {
+            userIds: ["bob-2"],
+            event: "friend_request:accepted",
+            payload: { request_id: "req-1", friend: { id: "alice-1" } },
+          },
+        ],
+      },
+    },
+    batchRes
+  );
+  assert.equal(batchRes.statusCode, 200);
+  assert.equal(batchRes.body.emitted, 2);
+  assert.deepEqual(io.roomEmitted[1], {
+    rooms: ["user:alice-1"],
+    event: "friend_request:accepted",
+    payload: { request_id: "req-1", friend: { id: "bob-2" } },
+  });
+  assert.deepEqual(io.roomEmitted[2], {
+    rooms: ["user:bob-2"],
+    event: "friend_request:accepted",
+    payload: { request_id: "req-1", friend: { id: "alice-1" } },
+  });
+});
+
+test("registerNotificationHandlers reuses existing user room without duplicate join", () => {
+  const joinedCalls = [];
+  const fakeSocket = {
+    userId: "u-99",
+    rooms: new Set([getUserRoom("u-99")]),
+    join(room) {
+      joinedCalls.push(room);
+      this.rooms.add(room);
+    },
+  };
+
+  registerNotificationHandlers({}, fakeSocket);
+  assert.equal(joinedCalls.length, 0);
+
+  const freshSocket = {
+    userId: "u-100",
+    rooms: new Set(),
+    join(room) {
+      joinedCalls.push(room);
+      this.rooms.add(room);
+    },
+  };
+  registerNotificationHandlers({}, freshSocket);
+  assert.deepEqual(joinedCalls, ["user:u-100"]);
+});
+
+test("HTTP /internal/events/emit delivers realtime events to authenticated Socket.IO user room", async () => {
+  const { httpServer, io } = createRealtimeServer({ graceMs: 50 });
+
+  await new Promise((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
+  const address = httpServer.address();
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    // 1. Open Engine.IO v4 polling session and connect Socket.IO namespace with JWT
+    const handshakeResp = await fetch(`${baseUrl}/socket.io/?EIO=4&transport=polling`);
+    assert.equal(handshakeResp.status, 200);
+    const handshakeText = await handshakeResp.text();
+    assert.ok(handshakeText.startsWith("0"));
+    const { sid } = JSON.parse(handshakeText.slice(1));
+    assert.ok(sid);
+
+    const token = jwt.sign({ user_id: "e2e-user-7" }, process.env.JWT_SECRET, {
+      algorithm: "HS256",
+    });
+    const connectResp = await fetch(
+      `${baseUrl}/socket.io/?EIO=4&transport=polling&sid=${encodeURIComponent(sid)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=UTF-8" },
+        body: `40${JSON.stringify({ token })}`,
+      }
+    );
+    assert.equal(connectResp.status, 200);
+
+    // Drain initial connect + presence:list packets
+    const initialPoll = await fetch(
+      `${baseUrl}/socket.io/?EIO=4&transport=polling&sid=${encodeURIComponent(sid)}`
+    );
+    assert.equal(initialPoll.status, 200);
+    await initialPoll.text();
+
+    // 2. Unauthorized /internal/events/emit rejected
+    const unauthEmit = await fetch(`${baseUrl}/internal/events/emit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userIds: ["e2e-user-7"],
+        event: "notification:new",
+        payload: { unread_count: 1 },
+      }),
+    });
+    assert.equal(unauthEmit.status, 401);
+
+    // 3. Authorized /internal/events/emit delivers to user room
+    const emitResp = await fetch(`${baseUrl}/internal/events/emit`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Internal-Secret": REALTIME_INTERNAL_SECRET,
+      },
+      body: JSON.stringify({
+        userIds: ["e2e-user-7"],
+        event: "friend_request:received",
+        payload: { id: "req-99", sender: { id: "u-1", full_name: "Alice" } },
+      }),
+    });
+    assert.equal(emitResp.status, 200);
+    const emitJson = await emitResp.json();
+    assert.equal(emitJson.ok, true);
+
+    const eventPoll = await fetch(
+      `${baseUrl}/socket.io/?EIO=4&transport=polling&sid=${encodeURIComponent(sid)}`
+    );
+    assert.equal(eventPoll.status, 200);
+    const eventText = await eventPoll.text();
+    assert.ok(eventText.includes("friend_request:received"), eventText);
+    assert.ok(eventText.includes("req-99"), eventText);
+  } finally {
+    await new Promise((resolve) => io.close(() => resolve()));
+    if (httpServer.listening) {
+      await new Promise((resolve) => httpServer.close(() => resolve()));
+    }
+  }
+});

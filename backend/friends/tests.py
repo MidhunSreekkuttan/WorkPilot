@@ -1,6 +1,9 @@
 from datetime import timedelta
+from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
+from django.db import transaction
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -338,4 +341,195 @@ class FriendsAndConnectionsAPITests(APITestCase):
                 category=Notification.Category.SOCIAL,
             ).exists()
         )
+
+    @staticmethod
+    def _collect_emitted_events(mock_post):
+        events = []
+        for call in mock_post.call_args_list:
+            body = call.kwargs.get("json") or {}
+            if "events" in body:
+                events.extend(body["events"])
+            else:
+                events.append(body)
+        return events
+
+    @override_settings(REALTIME_ENABLED=True)
+    def test_friend_request_accept_and_unfriend_emit_realtime_events(self):
+        mock_response = MagicMock(status_code=200, text='{"ok":true}')
+
+        with patch("notifications.realtime.requests.post", return_value=mock_response) as mock_post:
+            # 1. Alice sends friend request to Bob
+            self.client.force_authenticate(user=self.alice)
+            with self.captureOnCommitCallbacks(execute=True):
+                send_resp = self.client.post(
+                    self.requests_url,
+                    data={"receiver_id": str(self.bob.id)},
+                    format="json",
+                )
+            self.assertEqual(send_resp.status_code, status.HTTP_201_CREATED)
+            req_id = send_resp.json()["id"]
+
+            events = self._collect_emitted_events(mock_post)
+            event_map = {(e["event"], tuple(e["userIds"])): e["payload"] for e in events}
+
+            self.assertIn(("notification:new", (str(self.bob.id),)), event_map)
+            self.assertIn(("friend_request:received", (str(self.bob.id),)), event_map)
+            self.assertIn(("friend_request:sent", (str(self.alice.id),)), event_map)
+
+            bob_received = event_map[("friend_request:received", (str(self.bob.id),))]
+            self.assertEqual(bob_received["id"], req_id)
+            self.assertEqual(bob_received["sender"]["id"], str(self.alice.id))
+            self.assertEqual(bob_received["sender"]["shared_workspaces_count"], 1)
+            self.assertEqual(bob_received["sender"]["relationship_status"], "incoming_pending")
+
+            alice_sent = event_map[("friend_request:sent", (str(self.alice.id),))]
+            self.assertEqual(alice_sent["id"], req_id)
+            self.assertEqual(alice_sent["receiver"]["relationship_status"], "outgoing_pending")
+
+            # 2. Bob accepts -> both Alice and Bob get friend_request:accepted tailored to each user
+            mock_post.reset_mock()
+            self.client.force_authenticate(user=self.bob)
+            with self.captureOnCommitCallbacks(execute=True):
+                accept_resp = self.client.post(
+                    reverse("friend-request-accept", kwargs={"request_id": req_id})
+                )
+            self.assertEqual(accept_resp.status_code, status.HTTP_200_OK)
+
+            accept_events = self._collect_emitted_events(mock_post)
+            accept_map = {
+                (e["event"], tuple(e["userIds"])): e["payload"] for e in accept_events
+            }
+
+            self.assertIn(("notification:new", (str(self.alice.id),)), accept_map)
+            self.assertIn(("friend_request:accepted", (str(self.alice.id),)), accept_map)
+            self.assertIn(("friend_request:accepted", (str(self.bob.id),)), accept_map)
+
+            alice_accept = accept_map[("friend_request:accepted", (str(self.alice.id),))]
+            self.assertEqual(alice_accept["request_id"], req_id)
+            self.assertEqual(alice_accept["friend"]["id"], str(self.bob.id))
+            self.assertEqual(alice_accept["friend"]["relationship_status"], "friends")
+            self.assertEqual(alice_accept["accepted_by"]["id"], str(self.bob.id))
+
+            bob_accept = accept_map[("friend_request:accepted", (str(self.bob.id),))]
+            self.assertEqual(bob_accept["request_id"], req_id)
+            self.assertEqual(bob_accept["friend"]["id"], str(self.alice.id))
+            self.assertEqual(bob_accept["friend"]["relationship_status"], "friends")
+            self.assertEqual(bob_accept["accepted_by"]["id"], str(self.bob.id))
+
+            # 3. Alice unfriends Bob -> both get friend:removed
+            mock_post.reset_mock()
+            self.client.force_authenticate(user=self.alice)
+            with self.captureOnCommitCallbacks(execute=True):
+                unfriend_resp = self.client.delete(
+                    reverse("friend-remove", kwargs={"user_id": self.bob.id})
+                )
+            self.assertEqual(unfriend_resp.status_code, status.HTTP_204_NO_CONTENT)
+
+            remove_events = self._collect_emitted_events(mock_post)
+            remove_map = {
+                (e["event"], tuple(e["userIds"])): e["payload"] for e in remove_events
+            }
+            self.assertEqual(
+                remove_map[("friend:removed", (str(self.alice.id),))]["friend_id"],
+                str(self.bob.id),
+            )
+            self.assertEqual(
+                remove_map[("friend:removed", (str(self.bob.id),))]["friend_id"],
+                str(self.alice.id),
+            )
+
+    @override_settings(REALTIME_ENABLED=True)
+    def test_decline_cancel_auto_accept_and_rollback_realtime_events(self):
+        mock_response = MagicMock(status_code=200, text='{"ok":true}')
+
+        with patch("notifications.realtime.requests.post", return_value=mock_response) as mock_post:
+            # Decline flow
+            self.client.force_authenticate(user=self.carol)
+            with self.captureOnCommitCallbacks(execute=True):
+                req_id = self.client.post(
+                    self.requests_url,
+                    data={"receiver_id": str(self.alice.id)},
+                    format="json",
+                ).json()["id"]
+
+            mock_post.reset_mock()
+            self.client.force_authenticate(user=self.alice)
+            with self.captureOnCommitCallbacks(execute=True):
+                dec_resp = self.client.post(
+                    reverse("friend-request-decline", kwargs={"request_id": req_id})
+                )
+            self.assertEqual(dec_resp.status_code, status.HTTP_200_OK)
+            dec_events = self._collect_emitted_events(mock_post)
+            self.assertEqual(len(dec_events), 1)
+            self.assertEqual(dec_events[0]["event"], "friend_request:declined")
+            self.assertEqual(
+                set(dec_events[0]["userIds"]),
+                {str(self.carol.id), str(self.alice.id)},
+            )
+
+            # Cancel flow
+            self.client.force_authenticate(user=self.carol)
+            with self.captureOnCommitCallbacks(execute=True):
+                req2_id = self.client.post(
+                    self.requests_url,
+                    data={"receiver_id": str(self.alice.id)},
+                    format="json",
+                ).json()["id"]
+
+            mock_post.reset_mock()
+            with self.captureOnCommitCallbacks(execute=True):
+                cancel_resp = self.client.delete(
+                    reverse("friend-request-cancel", kwargs={"request_id": req2_id})
+                )
+            self.assertEqual(cancel_resp.status_code, status.HTTP_204_NO_CONTENT)
+            cancel_events = self._collect_emitted_events(mock_post)
+            self.assertEqual(len(cancel_events), 1)
+            self.assertEqual(cancel_events[0]["event"], "friend_request:cancelled")
+            self.assertEqual(
+                set(cancel_events[0]["userIds"]),
+                {str(self.carol.id), str(self.alice.id)},
+            )
+
+            # Cross-request auto-accept emits friend_request:accepted to both
+            self.client.force_authenticate(user=self.alice)
+            with self.captureOnCommitCallbacks(execute=True):
+                self.client.post(
+                    self.requests_url,
+                    data={"receiver_id": str(self.dave.id)},
+                    format="json",
+                )
+
+            mock_post.reset_mock()
+            self.client.force_authenticate(user=self.dave)
+            with self.captureOnCommitCallbacks(execute=True):
+                auto_resp = self.client.post(
+                    self.requests_url,
+                    data={"receiver_id": str(self.alice.id)},
+                    format="json",
+                )
+            self.assertTrue(auto_resp.json()["auto_accepted"])
+            auto_events = self._collect_emitted_events(mock_post)
+            accepted_targets = {
+                e["userIds"][0]: e["payload"]
+                for e in auto_events
+                if e["event"] == "friend_request:accepted"
+            }
+            self.assertEqual(
+                set(accepted_targets.keys()),
+                {str(self.alice.id), str(self.dave.id)},
+            )
+            self.assertTrue(accepted_targets[str(self.alice.id)]["auto_accepted"])
+
+            # Rolled back friend transaction never dispatches realtime events
+            mock_post.reset_mock()
+            with self.captureOnCommitCallbacks(execute=True):
+                try:
+                    with transaction.atomic():
+                        from friends.services import send_friend_request
+
+                        send_friend_request(sender=self.bob, receiver=self.dave)
+                        raise RuntimeError("Rollback friend request")
+                except RuntimeError:
+                    pass
+            mock_post.assert_not_called()
 

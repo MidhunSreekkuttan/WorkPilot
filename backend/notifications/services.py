@@ -3,7 +3,8 @@ import logging
 import re
 
 from django.contrib.auth import get_user_model
-from django.db.models import Q
+from django.db import transaction
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from backend.emails import send_notification_email
@@ -11,6 +12,8 @@ from projects.models import ProjectMembership
 from workspaces.models import WorkspaceMembership
 
 from .models import Notification, NotificationPreference
+from .realtime import emit_realtime_batch, is_realtime_enabled, to_json_safe
+from .serializers import NotificationSerializer
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -25,6 +28,66 @@ def get_actor_display_name(user):
     if not user:
         return "Someone"
     return user.get_full_name() or user.email.split("@")[0]
+
+
+def get_unread_notification_count(user_id):
+    """Return the current unread in-app notification count for a user."""
+    return Notification.objects.filter(
+        recipient_id=user_id,
+        is_read=False,
+        read_at__isnull=True,
+    ).count()
+
+
+def emit_notifications_new(notifications):
+    """Schedule `notification:new` Socket.IO emits after DB commit."""
+    if isinstance(notifications, Notification):
+        notif_list = [notifications]
+    else:
+        notif_list = [n for n in (notifications or []) if n is not None]
+
+    if not notif_list:
+        return
+
+    serialized_entries = [
+        (
+            notif.recipient_id,
+            str(notif.recipient_id),
+            to_json_safe(NotificationSerializer(notif).data),
+        )
+        for notif in notif_list
+    ]
+    recipient_pk_list = list({pk for pk, _, _ in serialized_entries})
+
+    def _dispatch():
+        if not is_realtime_enabled():
+            return
+
+        unread_rows = (
+            Notification.objects.filter(
+                recipient_id__in=recipient_pk_list,
+                is_read=False,
+                read_at__isnull=True,
+            )
+            .values("recipient_id")
+            .annotate(total=Count("id"))
+            .values_list("recipient_id", "total")
+        )
+        counts_by_uid = {str(uid): int(total) for uid, total in unread_rows}
+        dispatches = [
+            {
+                "userIds": [recipient_str],
+                "event": "notification:new",
+                "payload": {
+                    "notification": notif_payload,
+                    "unread_count": counts_by_uid.get(recipient_str, 0),
+                },
+            }
+            for _, recipient_str, notif_payload in serialized_entries
+        ]
+        emit_realtime_batch(dispatches, on_commit=False)
+
+    transaction.on_commit(_dispatch)
 
 
 def get_task_target_url(
@@ -237,6 +300,9 @@ def create_notification(
             context_label=email_context_label,
         )
 
+    if notification is not None:
+        emit_notifications_new(notification)
+
     return notification
 
 
@@ -340,6 +406,9 @@ def create_bulk_notifications(
             email_targets.append((recipient, resolved_url[:500]))
 
     created = Notification.objects.bulk_create(records) if records else []
+
+    if created:
+        emit_notifications_new(created)
 
     for recipient, resolved_url in email_targets:
         _dispatch_high_priority_email(
@@ -478,6 +547,7 @@ def notify_offline_chat_message(*, conversation, message_obj, sender, recipient)
             existing.save(
                 update_fields=["title", "message", "body", "target_url", "data"]
             )
+            emit_notifications_new(existing)
             return existing
 
     return create_notification(
