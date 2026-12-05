@@ -152,4 +152,3 @@ const InviteToWorkspaceModal = memo(
 InviteToWorkspaceModal.displayName = "InviteToWorkspaceModal";
 
 export default InviteToWorkspaceModal;
-

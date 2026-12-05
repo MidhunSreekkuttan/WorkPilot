@@ -115,7 +115,7 @@ const AddFriendModal = memo(({ isOpen, isPending, serverError, onClose, onSubmit
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-panel dark:bg-surface-container rounded-2xl p-6 border border-outline-variant/50 shadow-level-3 flex flex-col gap-4 w-full max-w-md"
+        className="bg-panel dark:bg-surface-container rounded-2xl p-6 border border-outline-variant/50 shadow-level-3 flex flex-col gap-4 w-full max-w-[30vw]"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -214,18 +214,14 @@ const Friends = () => {
   const handleFriendsSearchDebounced = useCallback(
     (trimmedQuery) => {
       setDebouncedFriendsSearch(trimmedQuery);
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev);
-          if (trimmedQuery) {
-            next.set("search-friend", trimmedQuery);
-          } else {
-            next.delete("search-friend");
-          }
-          return next;
-        },
-        { replace: true }
-      );
+      setSearchParams((prev) => {
+        if (trimmedQuery) {
+          prev.set("search-friend", trimmedQuery)
+        } else {
+          prev.delete("search-friend")
+        }
+        return prev
+      });
     },
     [setSearchParams]
   );
@@ -361,10 +357,10 @@ const Friends = () => {
               request_id: data.id,
               friend: data?.sender
                 ? {
-                    ...data.sender,
-                    relationship_status: "friends",
-                    request_id: null,
-                  }
+                  ...data.sender,
+                  relationship_status: "friends",
+                  request_id: null,
+                }
                 : null,
             });
           } else if (!data.already_pending) {
@@ -406,10 +402,10 @@ const Friends = () => {
         request_id: requestId,
         friend: data?.sender
           ? {
-              ...data.sender,
-              relationship_status: "friends",
-              request_id: null,
-            }
+            ...data.sender,
+            relationship_status: "friends",
+            request_id: null,
+          }
           : null,
       });
       toast.success(
@@ -698,21 +694,19 @@ const Friends = () => {
                       key={tab.id}
                       type="button"
                       onClick={() => handleSelectTab(tab.id)}
-                      className={`relative pb-3 inline-flex items-center gap-2 text-body-md font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
-                        isActive
-                          ? "text-brand-orange font-semibold border-b-2 border-brand-orange"
-                          : "text-text-muted hover:text-text-main"
-                      }`}
+                      className={`relative pb-3 inline-flex items-center gap-2 text-body-md font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0 ${isActive
+                        ? "text-brand-orange font-semibold border-b-2 border-brand-orange"
+                        : "text-text-muted hover:text-text-main"
+                        }`}
                     >
                       <Icon className="text-xs shrink-0" />
                       <span>{tab.label}</span>
                       {tab.count !== null && tab.count !== undefined && (
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-bold ${
-                            isActive || tab.highlightBadge
-                              ? "bg-brand-orange/20 text-brand-orange"
-                              : "bg-card dark:bg-surface-container-highest text-text-muted"
-                          }`}
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-bold ${isActive || tab.highlightBadge
+                            ? "bg-brand-orange/20 text-brand-orange"
+                            : "bg-card dark:bg-surface-container-highest text-text-muted"
+                            }`}
                         >
                           {tab.count}
                         </span>
@@ -940,7 +934,7 @@ const Friends = () => {
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-panel dark:bg-surface-container rounded-2xl p-6 border border-outline-variant/50 shadow-level-3 flex flex-col gap-4 w-full max-w-md"
+              className="bg-panel dark:bg-surface-container rounded-2xl p-6 border border-outline-variant/50 shadow-level-3 flex flex-col gap-4 w-full max-w-[40vw]"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>

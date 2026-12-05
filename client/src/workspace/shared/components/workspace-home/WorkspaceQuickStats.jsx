@@ -43,4 +43,3 @@ const WorkspaceQuickStats = memo(({ kpiCards }) => {
 WorkspaceQuickStats.displayName = "WorkspaceQuickStats";
 
 export default WorkspaceQuickStats;
-
