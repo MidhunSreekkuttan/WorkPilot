@@ -364,6 +364,10 @@ const Friends = () => {
                 }
                 : null,
             });
+            queryClient.invalidateQueries({
+              queryKey: ["friends-discover"],
+              refetchType: "all",
+            });
           } else if (!data.already_pending) {
             applyFriendRequestSentToCache(queryClient, data);
           }
@@ -408,6 +412,10 @@ const Friends = () => {
             request_id: null,
           }
           : null,
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["friends-discover"],
+        refetchType: "all",
       });
       toast.success(
         `You are now connected with ${data?.sender?.full_name || "your teammate"}.`
@@ -468,6 +476,10 @@ const Friends = () => {
     },
     onSuccess: (_res, friend) => {
       applyFriendRemovedToCache(queryClient, { friend_id: friend.id });
+      queryClient.invalidateQueries({
+        queryKey: ["friends-discover"],
+        refetchType: "all",
+      });
       setFriendToRemove(null);
       toast.info(`Removed ${friend.full_name || "friend"} from your connections.`);
     },
@@ -812,7 +824,7 @@ const Friends = () => {
                   key="discover-search"
                   initialValue={debouncedDiscoverQuery}
                   onDebouncedChange={handleDiscoverSearchDebounced}
-                  placeholder="Search people by name, username, or email..."
+                  placeholder="Search workspace teammates by name, username, or email..."
                   className="w-full sm:w-80 mb-2 sm:mb-1"
                 />
               )}
@@ -999,6 +1011,7 @@ const Friends = () => {
                 onDecline={handleDeclineRequest}
                 onCancel={handleCancelRequest}
                 onSendRequest={handleSendDiscoverRequest}
+                onOpenAddModal={handleOpenAddModal}
               />
             )}
           </section>

@@ -126,6 +126,7 @@ const DiscoverPeopleTab = memo(
     onDecline,
     onCancel,
     onSendRequest,
+    onOpenAddModal,
   }) => {
     return (
       <div className="flex flex-col gap-4">
@@ -133,10 +134,10 @@ const DiscoverPeopleTab = memo(
           <h2 className="text-title-md font-bold text-text-main">
             {debouncedDiscoverQuery
               ? `Search Results for "${debouncedDiscoverQuery}"`
-              : "Suggested People"}
+              : "Workspace Teammates"}
           </h2>
           <span className="text-xs font-mono text-text-muted">
-            Prioritized by shared workspaces &amp; mutuals
+            From your shared workspaces • Prioritized by mutuals
           </span>
         </div>
 
@@ -145,7 +146,7 @@ const DiscoverPeopleTab = memo(
         ) : isError ? (
           <div className="py-12 text-center flex flex-col items-center gap-3">
             <p className="text-body-md text-text-muted">
-              {extractApiError(error, "Unable to search WorkPilot directory.")}
+              {extractApiError(error, "Unable to load workspace teammates.")}
             </p>
             <SecondaryBtn
               type="button"
@@ -155,18 +156,26 @@ const DiscoverPeopleTab = memo(
             />
           </div>
         ) : discoverResults.length === 0 ? (
-          <div className="py-14 px-6 text-center rounded-2xl border border-dashed border-outline-variant/50 bg-card/30 dark:bg-surface-container-low flex flex-col items-center gap-2">
+          <div className="py-14 px-6 text-center rounded-2xl border border-dashed border-outline-variant/50 bg-card/30 dark:bg-surface-container-low flex flex-col items-center gap-2.5">
             <FaUserPlus className="text-2xl text-text-muted mb-1" />
             <p className="text-title-md font-bold text-text-main">
               {debouncedDiscoverQuery
-                ? "No matching users found"
-                : "No new suggestions right now"}
+                ? "No matching workspace teammates found"
+                : "No workspace teammates to add right now"}
             </p>
-            <p className="text-body-sm text-text-muted max-w-[40vw]">
+            <p className="text-body-sm text-text-muted max-w-[42vw]">
               {debouncedDiscoverQuery
-                ? "Try searching with a different name, username, or email."
-                : "Invite collaborators via email or username using Add Friend above."}
+                ? "Try a different name, username, or email, or use Add Friend above to connect with people outside your workspaces."
+                : "Teammates from your shared workspaces who aren't friends yet will appear here. Use the Add Friend button to connect with people outside your workspaces by email or username."}
             </p>
+            {!debouncedDiscoverQuery && onOpenAddModal && (
+              <SecondaryBtn
+                type="button"
+                onClick={onOpenAddModal}
+                text="Add Friend"
+                className="mt-1 px-4 py-2 rounded-lg text-xs"
+              />
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

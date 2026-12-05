@@ -27,6 +27,17 @@ def get_workspace_manager_user_ids(workspace):
     ]
 
 
+def get_workspace_member_user_ids(workspace):
+    """Return string user IDs for all active members of a workspace."""
+    return [
+        str(uid)
+        for uid in WorkspaceMembership.objects.filter(
+            workspace=workspace,
+            status=WorkspaceMembership.Status.ACTIVE,
+        ).values_list("user_id", flat=True)
+    ]
+
+
 def build_workspace_basic_summary(workspace, role=None):
     return {
         "id": str(workspace.id),
@@ -226,11 +237,17 @@ def accept_workspace_invitation_record(*, invitation, user, existing_membership=
         accepter_id_str = str(user.id)
         invited_by_str = str(invitation.invited_by_id) if invitation.invited_by_id else None
         manager_ids = get_workspace_manager_user_ids(workspace)
+        active_member_ids = get_workspace_member_user_ids(workspace)
         observer_ids = [
             uid
             for uid in dict.fromkeys(
                 [*manager_ids, *([invited_by_str] if invited_by_str else [])]
             )
+            if uid != accepter_id_str
+        ]
+        teammate_member_ids = [
+            uid
+            for uid in dict.fromkeys([*active_member_ids, *observer_ids])
             if uid != accepter_id_str
         ]
 
@@ -252,9 +269,10 @@ def accept_workspace_invitation_record(*, invitation, user, existing_membership=
                     },
                 }
             )
+        if teammate_member_ids:
             dispatches.append(
                 {
-                    "userIds": observer_ids,
+                    "userIds": teammate_member_ids,
                     "event": "workspace:member_joined",
                     "payload": {
                         "workspace_id": str(workspace.id),
@@ -376,9 +394,9 @@ def emit_workspace_member_removed(*, workspace, target_user_id, actor_id):
     if not is_realtime_enabled():
         return
 
-    manager_ids = get_workspace_manager_user_ids(workspace)
+    active_member_ids = get_workspace_member_user_ids(workspace)
     targets = list(
-        dict.fromkeys([*manager_ids, str(actor_id), str(target_user_id)])
+        dict.fromkeys([*active_member_ids, str(actor_id), str(target_user_id)])
     )
     emit_realtime_event(
         event="workspace:member_removed",

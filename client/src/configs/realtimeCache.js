@@ -552,6 +552,33 @@ const updateDiscoverStatusInCache = (
   }
 };
 
+export const removePersonFromDiscoverCache = (
+  queryClient,
+  { personId = null, matchRequestId = null }
+) => {
+  const discoverQueries = queryClient
+    .getQueryCache()
+    .findAll({ queryKey: ["friends-discover"] });
+
+  for (const query of discoverQueries) {
+    const oldList = query.state?.data;
+    if (!Array.isArray(oldList)) continue;
+
+    const nextList = oldList.filter((person) => {
+      const idMatches = personId && String(person.id) === String(personId);
+      const reqMatches =
+        matchRequestId &&
+        person.request_id &&
+        String(person.request_id) === String(matchRequestId);
+      return !idMatches && !reqMatches;
+    });
+
+    if (nextList.length !== oldList.length) {
+      queryClient.setQueryData(query.queryKey, nextList);
+    }
+  }
+};
+
 export const upsertFriendInCache = (queryClient, friend) => {
   if (!friend?.id) return;
   const friendIdStr = String(friend.id);
@@ -664,11 +691,9 @@ export const applyFriendRequestAcceptedToCache = (queryClient, payload) => {
     upsertFriendInCache(queryClient, friend);
   }
 
-  updateDiscoverStatusInCache(queryClient, {
+  removePersonFromDiscoverCache(queryClient, {
     personId: friendIdStr,
     matchRequestId: reqIdStr,
-    status: "friends",
-    requestId: null,
   });
 };
 

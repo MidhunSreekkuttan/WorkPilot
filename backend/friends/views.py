@@ -15,7 +15,8 @@ from .services import (
     accept_friend_request,
     cancel_friend_request,
     decline_friend_request,
-    resolve_target_user,
+    get_discover_candidates_queryset,
+    resolve_target_user_with_source,
     send_friend_request,
     unfriend_user,
 )
@@ -28,6 +29,7 @@ def _apply_user_search_filter(queryset, query):
     if not cleaned:
         return queryset
 
+    handle_query = cleaned.lstrip("@").strip()
     tokens = cleaned.split()
     if len(tokens) >= 2:
         name_combo = Q(first_name__icontains=tokens[0]) & Q(
@@ -36,10 +38,14 @@ def _apply_user_search_filter(queryset, query):
     else:
         name_combo = Q()
 
+    email_q = Q(email__icontains=cleaned)
+    if handle_query and handle_query != cleaned:
+        email_q = email_q | Q(email__icontains=handle_query)
+
     return queryset.filter(
         Q(first_name__icontains=cleaned)
         | Q(last_name__icontains=cleaned)
-        | Q(email__icontains=cleaned)
+        | email_q
         | Q(job_title__icontains=cleaned)
         | name_combo
     )
@@ -106,10 +112,11 @@ class FriendRequestListCreateView(APIView):
         )
 
     def post(self, request):
-        target_user = resolve_target_user(request.data)
+        target_user, via_receiver_id = resolve_target_user_with_source(request.data)
         friend_request, meta = send_friend_request(
             sender=request.user,
             receiver=target_user,
+            require_shared_workspace=via_receiver_id,
         )
 
         context = build_user_relationship_context(
@@ -132,22 +139,19 @@ class FriendDiscoverView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        existing_pairs = Friendship.objects.filter(
-            Q(user1=request.user) | Q(user2=request.user)
-        ).values_list("user1_id", "user2_id")
-        excluded_ids = {request.user.id}
-        for u1_id, u2_id in existing_pairs:
-            excluded_ids.add(u2_id if u1_id == request.user.id else u1_id)
-
-        candidates_qs = User.objects.filter(is_active=True).exclude(
-            id__in=excluded_ids
-        )
-        query = request.query_params.get("q", "").strip()
+        candidates_qs = get_discover_candidates_queryset(user=request.user)
+        query = (
+            request.query_params.get("q")
+            or request.query_params.get("search")
+            or ""
+        ).strip()
         if query:
             candidates_qs = _apply_user_search_filter(candidates_qs, query)
 
-        # Fetch bounded candidate pool, then score cleanly by shared context.
-        candidates = list(candidates_qs.order_by("first_name", "last_name", "email")[:100])
+        # Fetch bounded shared-workspace candidate pool, then score cleanly.
+        candidates = list(
+            candidates_qs.order_by("first_name", "last_name", "email")[:100]
+        )
         context = build_user_relationship_context(request.user, candidates)
         serialized = FriendUserProfileSerializer(
             candidates, many=True, context=context

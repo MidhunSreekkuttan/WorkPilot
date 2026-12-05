@@ -290,7 +290,10 @@ const NotificationBell = ({ workspaceId = null, buttonClassName = "" }) => {
       }
       queryClient.invalidateQueries({ queryKey: ["friends"] });
       queryClient.invalidateQueries({ queryKey: ["friend-requests"] });
-      queryClient.invalidateQueries({ queryKey: ["friends-discover"] });
+      queryClient.invalidateQueries({
+        queryKey: ["friends-discover"],
+        refetchType: "all",
+      });
       queryClient.invalidateQueries({ queryKey: ["chats"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     } catch (err) {
@@ -360,6 +363,7 @@ const NotificationBell = ({ workspaceId = null, buttonClassName = "" }) => {
           ["workspace-dashboard"],
           ["dashboard"],
           ["friends"],
+          ["friends-discover"],
           ["notifications-feed"],
           ["notifications-unread-count"],
           ["my-workspace-invitations"],

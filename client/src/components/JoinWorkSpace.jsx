@@ -157,6 +157,7 @@ const JoinWorkSpace = ({ setActiveModal }) => {
           ["workspace-dashboard"],
           ["dashboard"],
           ["friends"],
+          ["friends-discover"],
           ["notifications-feed"],
           ["notifications-unread-count"],
           ["my-workspace-invitations"],

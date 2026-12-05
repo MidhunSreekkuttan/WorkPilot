@@ -285,12 +285,25 @@ class FriendsAndConnectionsAPITests(APITestCase):
         )
 
     def test_discover_prioritizes_shared_workspace_mutuals_and_status(self):
+        eve = User.objects.create_user(
+            email="eve@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="Eve",
+            last_name="Stone",
+            job_title="Staff Designer",
+        )
+        WorkspaceMembership.objects.create(
+            workspace=self.shared_ws,
+            user=eve,
+            role=WorkspaceMembership.Role.MEMBER,
+        )
+
         # Bob & Carol are friends; Alice & Bob are friends -> Carol has 1 shared workspace AND 1 mutual friend with Alice
         Friendship.ensure_friendship(self.alice, self.bob)
         Friendship.ensure_friendship(self.bob, self.carol)
 
-        # Dave sends incoming pending request to Alice
-        self.client.force_authenticate(user=self.dave)
+        # Eve (shared workspace teammate) sends incoming pending request to Alice
+        self.client.force_authenticate(user=eve)
         pending_req = self.client.post(
             self.requests_url,
             data={"receiver_id": str(self.alice.id)},
@@ -303,9 +316,10 @@ class FriendsAndConnectionsAPITests(APITestCase):
         items = discover_resp.json()
         ids = [item["id"] for item in items]
 
-        # Excludes self (Alice) and existing friend (Bob)
+        # Excludes self (Alice), existing friend (Bob), and non-workspace user (Dave)
         self.assertNotIn(str(self.alice.id), ids)
         self.assertNotIn(str(self.bob.id), ids)
+        self.assertNotIn(str(self.dave.id), ids)
 
         # Carol ranks first due to shared workspace + mutual friend
         self.assertEqual(ids[0], str(self.carol.id))
@@ -313,14 +327,15 @@ class FriendsAndConnectionsAPITests(APITestCase):
         self.assertEqual(items[0]["mutual_friends_count"], 1)
         self.assertEqual(items[0]["relationship_status"], "none")
 
-        # Dave shows incoming_pending with exact request_id
-        dave_item = next(item for item in items if item["id"] == str(self.dave.id))
-        self.assertEqual(dave_item["relationship_status"], "incoming_pending")
-        self.assertEqual(dave_item["request_id"], pending_req["id"])
+        # Eve shows incoming_pending with exact request_id
+        eve_item = next(item for item in items if item["id"] == str(eve.id))
+        self.assertEqual(eve_item["relationship_status"], "incoming_pending")
+        self.assertEqual(eve_item["request_id"], pending_req["id"])
 
-        # Search query filters cleanly
-        q_resp = self.client.get(self.discover_url, {"q": "dave"})
-        self.assertEqual([item["id"] for item in q_resp.json()], [str(self.dave.id)])
+        # Search query filters shared workspace teammates and never leaks outsiders
+        self.assertEqual(self.client.get(self.discover_url, {"q": "dave"}).json(), [])
+        q_resp = self.client.get(self.discover_url, {"q": "eve"})
+        self.assertEqual([item["id"] for item in q_resp.json()], [str(eve.id)])
 
     def test_social_notification_preference_suppression(self):
         NotificationPreference.objects.create(
@@ -491,12 +506,12 @@ class FriendsAndConnectionsAPITests(APITestCase):
                 {str(self.carol.id), str(self.alice.id)},
             )
 
-            # Cross-request auto-accept emits friend_request:accepted to both
+            # Cross-request auto-accept via identifier emits friend_request:accepted to both
             self.client.force_authenticate(user=self.alice)
             with self.captureOnCommitCallbacks(execute=True):
                 self.client.post(
                     self.requests_url,
-                    data={"receiver_id": str(self.dave.id)},
+                    data={"identifier": self.dave.email},
                     format="json",
                 )
 
@@ -505,7 +520,7 @@ class FriendsAndConnectionsAPITests(APITestCase):
             with self.captureOnCommitCallbacks(execute=True):
                 auto_resp = self.client.post(
                     self.requests_url,
-                    data={"receiver_id": str(self.alice.id)},
+                    data={"identifier": self.alice.email},
                     format="json",
                 )
             self.assertTrue(auto_resp.json()["auto_accepted"])
@@ -535,12 +550,15 @@ class FriendsAndConnectionsAPITests(APITestCase):
             mock_post.assert_not_called()
 
     def test_friends_list_returns_shared_workspaces_and_pending_invite_ids(self):
-        # Connect Alice with Bob (already in shared_ws) and Dave (not in shared_ws)
-        for receiver in (self.bob, self.dave):
+        # Connect Alice with Bob (already in shared_ws) and Dave (not in shared_ws, via identifier)
+        for receiver, payload in (
+            (self.bob, {"receiver_id": str(self.bob.id)}),
+            (self.dave, {"identifier": self.dave.email}),
+        ):
             self.client.force_authenticate(user=self.alice)
             req_resp = self.client.post(
                 self.requests_url,
-                data={"receiver_id": str(receiver.id)},
+                data=payload,
                 format="json",
             )
             self.assertEqual(req_resp.status_code, status.HTTP_201_CREATED)
@@ -687,4 +705,166 @@ class FriendsAndConnectionsAPITests(APITestCase):
             list_resp_three = self.client.get(self.friends_url)
         self.assertEqual(list_resp_three.status_code, status.HTTP_200_OK)
         self.assertEqual(len(list_resp_three.json()), 3)
+
+    def test_discover_strict_workspace_scope_dedup_and_request_lifecycle(self):
+        # User with no workspace memberships gets [] cleanly
+        self.client.force_authenticate(user=self.dave)
+        self.assertEqual(self.client.get(self.discover_url).json(), [])
+        self.assertEqual(
+            self.client.get(self.discover_url, {"q": "alice"}).json(), []
+        )
+
+        # Alice & Carol share a SECOND workspace -> Carol appears once (no duplicate)
+        second_ws = Workspace.objects.create(
+            name="Design Guild",
+            slug="design-guild--778899",
+            created_by=self.alice,
+        )
+        WorkspaceMembership.objects.create(
+            workspace=second_ws,
+            user=self.alice,
+            role=WorkspaceMembership.Role.MANAGER,
+        )
+        WorkspaceMembership.objects.create(
+            workspace=second_ws,
+            user=self.carol,
+            role=WorkspaceMembership.Role.MEMBER,
+        )
+
+        # Dave stays unrelated (also test in an unjoined workspace owned by Dave)
+        dave_ws = Workspace.objects.create(
+            name="External Studio",
+            slug="external-studio--778899",
+            created_by=self.dave,
+        )
+        WorkspaceMembership.objects.create(
+            workspace=dave_ws,
+            user=self.dave,
+            role=WorkspaceMembership.Role.MANAGER,
+        )
+
+        self.client.force_authenticate(user=self.alice)
+        resp = self.client.get(self.discover_url)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        items = resp.json()
+        ids = [item["id"] for item in items]
+
+        self.assertEqual(ids.count(str(self.carol.id)), 1)
+        self.assertNotIn(str(self.dave.id), ids)
+        carol_row = next(item for item in items if item["id"] == str(self.carol.id))
+        self.assertEqual(carol_row["shared_workspaces_count"], 2)
+        self.assertEqual(
+            {w["id"] for w in carol_row["shared_workspaces"]},
+            {str(self.shared_ws.id), str(second_ws.id)},
+        )
+
+        # Search query (`q` and `search`) never exposes outsider Dave
+        self.assertEqual(self.client.get(self.discover_url, {"q": "dave"}).json(), [])
+        self.assertEqual(
+            self.client.get(self.discover_url, {"search": "dave@workpilot.dev"}).json(),
+            [],
+        )
+        # Search for teammate by @username works
+        self.assertEqual(
+            [item["id"] for item in self.client.get(self.discover_url, {"q": "@carol"}).json()],
+            [str(self.carol.id)],
+        )
+
+        # Pending request keeps teammate visible in Find People with outgoing_pending
+        req_resp = self.client.post(
+            self.requests_url,
+            data={"receiver_id": str(self.carol.id)},
+            format="json",
+        )
+        self.assertEqual(req_resp.status_code, status.HTTP_201_CREATED)
+        req_id = req_resp.json()["id"]
+
+        pending_discover = self.client.get(self.discover_url).json()
+        carol_pending = next(
+            item for item in pending_discover if item["id"] == str(self.carol.id)
+        )
+        self.assertEqual(carol_pending["relationship_status"], "outgoing_pending")
+        self.assertEqual(carol_pending["request_id"], req_id)
+
+        # Accepting removes Carol from Find People (both default & search)
+        self.client.force_authenticate(user=self.carol)
+        acc_resp = self.client.post(
+            reverse("friend-request-accept", kwargs={"request_id": req_id})
+        )
+        self.assertEqual(acc_resp.status_code, status.HTTP_200_OK)
+
+        self.client.force_authenticate(user=self.alice)
+        after_accept = self.client.get(self.discover_url).json()
+        self.assertNotIn(str(self.carol.id), [i["id"] for i in after_accept])
+        self.assertEqual(
+            self.client.get(self.discover_url, {"q": "carol"}).json(), []
+        )
+
+        # Unfriending puts shared-workspace teammate Carol back in Find People
+        self.assertEqual(
+            self.client.delete(
+                reverse("friend-remove", kwargs={"user_id": self.carol.id})
+            ).status_code,
+            status.HTTP_204_NO_CONTENT,
+        )
+        reappeared = self.client.get(self.discover_url).json()
+        reappeared_carol = next(
+            item for item in reappeared if item["id"] == str(self.carol.id)
+        )
+        self.assertEqual(reappeared_carol["relationship_status"], "none")
+
+        # Leaving/removing from all shared workspaces removes Carol from Find People
+        WorkspaceMembership.objects.filter(user=self.carol).update(
+            status=WorkspaceMembership.Status.LEFT
+        )
+        self.assertNotIn(
+            str(self.carol.id),
+            [item["id"] for item in self.client.get(self.discover_url).json()],
+        )
+
+    def test_friend_request_receiver_id_requires_shared_workspace_but_identifier_allows_anyone(self):
+        self.client.force_authenticate(user=self.alice)
+
+        # 1. receiver_id succeeds for shared-workspace teammate
+        ok_resp = self.client.post(
+            self.requests_url,
+            data={"receiver_id": str(self.bob.id)},
+            format="json",
+        )
+        self.assertEqual(ok_resp.status_code, status.HTTP_201_CREATED)
+
+        # 2. receiver_id blocked for user with no shared workspace
+        blocked_resp = self.client.post(
+            self.requests_url,
+            data={"receiver_id": str(self.dave.id)},
+            format="json",
+        )
+        self.assertEqual(blocked_resp.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertIn("shared workspaces", blocked_resp.json()["detail"].lower())
+        self.assertFalse(
+            FriendRequest.objects.filter(sender=self.alice, receiver=self.dave).exists()
+        )
+
+        # 3. identifier (username / email) allowed for outsider Dave
+        id_resp = self.client.post(
+            self.requests_url,
+            data={"identifier": self.dave.email},
+            format="json",
+        )
+        self.assertEqual(id_resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(id_resp.json()["receiver"]["id"], str(self.dave.id))
+
+        # 4. Also verify username handle lookup works without shared workspace
+        outsider2 = User.objects.create_user(
+            email="frank.outside@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="Frank",
+        )
+        handle_resp = self.client.post(
+            self.requests_url,
+            data={"identifier": "@frank.outside"},
+            format="json",
+        )
+        self.assertEqual(handle_resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(handle_resp.json()["receiver"]["id"], str(outsider2.id))
 

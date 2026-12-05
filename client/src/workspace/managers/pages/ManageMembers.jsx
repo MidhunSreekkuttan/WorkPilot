@@ -245,6 +245,10 @@ const ManageMembers = () => {
     {
       invalidateKeys: memberInvalidationKeys,
       onSuccess: () => {
+        queryClient.invalidateQueries({
+          queryKey: ["friends-discover"],
+          refetchType: "all",
+        });
         toast.success("Member removed from workspace.");
         setMemberToRemove(null);
       },

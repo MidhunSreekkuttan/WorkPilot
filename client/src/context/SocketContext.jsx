@@ -443,6 +443,10 @@ export const SocketContextProvider = ({ children }) => {
         if (cancelled || !payload) return;
         applyFriendRequestAcceptedToCache(queryClient, payload);
         queryClient.invalidateQueries({
+          queryKey: ["friends-discover"],
+          refetchType: "all",
+        });
+        queryClient.invalidateQueries({
           queryKey: ["chats", "conversations"],
           refetchType: "active",
         });
@@ -485,7 +489,7 @@ export const SocketContextProvider = ({ children }) => {
         applyFriendRemovedToCache(queryClient, payload);
         queryClient.invalidateQueries({
           queryKey: ["friends-discover"],
-          refetchType: "active",
+          refetchType: "all",
         });
         queryClient.invalidateQueries({
           queryKey: ["chats", "conversations"],
@@ -514,6 +518,7 @@ export const SocketContextProvider = ({ children }) => {
           ["workspace-dashboard"],
           ["dashboard"],
           ["friends"],
+          ["friends-discover"],
           ["notifications-feed"],
           ["notifications-unread-count"],
           ["my-workspace-invitations"],
@@ -649,6 +654,10 @@ export const SocketContextProvider = ({ children }) => {
             queryKey,
             refetchType: "active",
           });
+        });
+        queryClient.invalidateQueries({
+          queryKey: ["friends-discover"],
+          refetchType: "all",
         });
         notifySubscribers("workspace:member_removed", payload);
       });

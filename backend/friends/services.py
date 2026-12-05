@@ -15,6 +15,7 @@ from notifications.realtime import (
     to_json_safe,
 )
 from notifications.services import create_notification, get_actor_display_name
+from workspaces.models import WorkspaceMembership
 
 from .models import FriendRequest, Friendship
 from .serializers import (
@@ -32,6 +33,54 @@ def are_friends(user_a, user_b):
 
 def get_friends_queryset(user):
     return Friendship.get_friends_queryset(user)
+
+
+def get_user_workspace_ids(user):
+    """Return active workspace IDs for a given user."""
+    if not user:
+        return []
+    return list(
+        WorkspaceMembership.objects.filter(
+            user=user,
+            status=WorkspaceMembership.Status.ACTIVE,
+        ).values_list("workspace_id", flat=True)
+    )
+
+
+def users_share_workspace(user_a, user_b):
+    """Return True when both users hold active memberships in at least one common workspace."""
+    workspace_ids = get_user_workspace_ids(user_a)
+    if not workspace_ids or not user_b:
+        return False
+    return WorkspaceMembership.objects.filter(
+        user=user_b,
+        workspace_id__in=workspace_ids,
+        status=WorkspaceMembership.Status.ACTIVE,
+    ).exists()
+
+
+def get_discover_candidates_queryset(*, user):
+    """Return active non-friend users sharing at least one workspace with `user`."""
+    workspace_ids = get_user_workspace_ids(user)
+    if not workspace_ids:
+        return User.objects.none()
+
+    existing_pairs = Friendship.objects.filter(
+        Q(user1=user) | Q(user2=user)
+    ).values_list("user1_id", "user2_id")
+    excluded_ids = {user.id}
+    for u1_id, u2_id in existing_pairs:
+        excluded_ids.add(u2_id if u1_id == user.id else u1_id)
+
+    return (
+        User.objects.filter(
+            is_active=True,
+            workspace_memberships__workspace_id__in=workspace_ids,
+            workspace_memberships__status=WorkspaceMembership.Status.ACTIVE,
+        )
+        .exclude(id__in=excluded_ids)
+        .distinct()
+    )
 
 
 def get_relationship_status(current_user, target_user):
@@ -124,8 +173,11 @@ def _emit_friend_request_accepted(
     )
 
 
-def resolve_target_user(data):
-    """Resolve an active target user by receiver_id, email, username handle, or identifier."""
+def resolve_target_user_with_source(data):
+    """
+    Resolve an active target user and indicate whether lookup used `receiver_id`
+    (returns `(user, via_receiver_id)`).
+    """
     if not isinstance(data, dict):
         raise ValidationError({"receiver_id": "Target user identifier is required."})
 
@@ -138,7 +190,7 @@ def resolve_target_user(data):
         user = User.objects.filter(id=parsed_id, is_active=True).first()
         if not user:
             raise NotFound("Target user not found.")
-        return user
+        return user, True
 
     raw_identifier = (
         data.get("email") or data.get("username") or data.get("identifier") or ""
@@ -151,7 +203,7 @@ def resolve_target_user(data):
 
     exact_email = User.objects.filter(email__iexact=cleaned, is_active=True).first()
     if exact_email:
-        return exact_email
+        return exact_email, False
 
     handle_matches = list(
         User.objects.filter(
@@ -160,7 +212,7 @@ def resolve_target_user(data):
         )[:2]
     )
     if len(handle_matches) == 1:
-        return handle_matches[0]
+        return handle_matches[0], False
     if len(handle_matches) > 1:
         raise ValidationError(
             {
@@ -174,8 +226,14 @@ def resolve_target_user(data):
     raise NotFound("No active WorkPilot user matches that email or username.")
 
 
+def resolve_target_user(data):
+    """Resolve an active target user by receiver_id, email, username handle, or identifier."""
+    user, _via_receiver_id = resolve_target_user_with_source(data)
+    return user
+
+
 @transaction.atomic
-def send_friend_request(*, sender, receiver):
+def send_friend_request(*, sender, receiver, require_shared_workspace=False):
     """
     Create a pending friend request or auto-accept if a reverse pending
     request already exists from receiver to sender.
@@ -186,6 +244,12 @@ def send_friend_request(*, sender, receiver):
     if sender.id == receiver.id:
         raise ValidationError(
             {"receiver": "You cannot send a friend request to yourself."}
+        )
+
+    if require_shared_workspace and not users_share_workspace(sender, receiver):
+        raise PermissionDenied(
+            "You can only add teammates from shared workspaces directly. "
+            "Use their email or username to send a friend request."
         )
 
     if Friendship.are_friends(sender, receiver):
