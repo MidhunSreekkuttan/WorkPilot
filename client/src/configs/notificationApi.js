@@ -72,3 +72,22 @@ export const updateNotificationPreferences = async (payload) => {
   return data;
 };
 
+export const fetchMyWorkspaceInvitations = async () => {
+  const { data } = await AxiosInstance.get("/workspace-invitations/mine/");
+  return data;
+};
+
+export const acceptWorkspaceInvitationById = async (invitationId) => {
+  const { data } = await AxiosInstance.post(
+    `/workspace-invitations/${invitationId}/accept/`
+  );
+  return data;
+};
+
+export const declineWorkspaceInvitationById = async (invitationId) => {
+  const { data } = await AxiosInstance.post(
+    `/workspace-invitations/${invitationId}/decline/`
+  );
+  return data;
+};
+

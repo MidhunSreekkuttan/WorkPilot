@@ -3,7 +3,20 @@ import { FaComments, FaLayerGroup, FaUserMinus } from "react-icons/fa";
 import { FriendAvatar, SharedWorkspaceBadges } from "./FriendSharedUI";
 
 const FriendCard = memo(
-  ({ friend, isOnline, hasManagedWorkspaces, onMessage, onInvite, onRemove }) => {
+  ({
+    friend,
+    isOnline,
+    invitableWorkspaces = [],
+    canInvite,
+    inviteDisabledReason = "",
+    onMessage,
+    onInvite,
+    onRemove,
+  }) => {
+    const isInvitable =
+      typeof canInvite === "boolean"
+        ? canInvite
+        : invitableWorkspaces.length > 0;
     return (
       <div className="bg-card/50 dark:bg-surface-container-low rounded-xl p-4 sm:p-5 border border-outline-variant/40 shadow-level-2 card-kinetic-interactive flex flex-col justify-between gap-4">
         <div className="flex items-start justify-between gap-3">
@@ -47,17 +60,31 @@ const FriendCard = memo(
             <span>Message</span>
           </button>
 
-          {hasManagedWorkspaces && (
-            <button
-              type="button"
-              onClick={() => onInvite(friend)}
-              title="Invite to Workspace"
-              className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-brand-cyan/12 text-brand-cyan border border-brand-cyan/30 hover:bg-brand-cyan/20 text-xs font-semibold transition-all cursor-pointer shrink-0"
-            >
-              <FaLayerGroup className="text-xs" />
-              <span>Invite</span>
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={!isInvitable}
+            onClick={() => {
+              if (isInvitable) onInvite(friend);
+            }}
+            title={
+              isInvitable
+                ? "Invite to Workspace"
+                : inviteDisabledReason || "No eligible workspaces to invite"
+            }
+            aria-label={
+              isInvitable
+                ? `Invite ${friend.full_name || friend.email} to workspace`
+                : inviteDisabledReason || "Invite unavailable"
+            }
+            className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg border text-xs font-semibold transition-all shrink-0 ${
+              isInvitable
+                ? "bg-brand-cyan/12 text-brand-cyan border-brand-cyan/30 hover:bg-brand-cyan/20 cursor-pointer"
+                : "bg-surface-container/70 text-text-muted border-outline-variant/30 opacity-45 cursor-not-allowed"
+            }`}
+          >
+            <FaLayerGroup className="text-xs" />
+            <span>Invite</span>
+          </button>
         </div>
       </div>
     );

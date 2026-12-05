@@ -1,7 +1,9 @@
 from django.db.models import Q
+from django.db.models.functions import Lower
+from django.utils import timezone
 from rest_framework import serializers
 
-from workspaces.models import WorkspaceMembership
+from workspaces.models import WorkspaceInvitation, WorkspaceMembership
 
 from .models import FriendRequest, Friendship
 
@@ -23,6 +25,7 @@ def build_user_relationship_context(current_user, target_users):
             "current_friend_ids": set(),
             "friends_by_target": {},
             "shared_workspaces": {},
+            "pending_workspace_invite_ids": {},
             "outgoing_requests": {},
             "incoming_requests": {},
             "connected_since": {},
@@ -86,7 +89,41 @@ def build_user_relationship_context(current_user, target_users):
                 }
             )
 
-    # 4. Pending friend requests between current_user and target_ids
+    # 4. Pending workspace invitations for workspaces managed by current_user
+    managed_workspace_ids = [
+        m.workspace_id
+        for m in memberships
+        if m.user_id == current_user.id and m.role == WorkspaceMembership.Role.MANAGER
+    ]
+    target_ids_by_email = {}
+    for uid, user in unique_targets.items():
+        if uid == current_user.id:
+            continue
+        email_key = (getattr(user, "email", "") or "").strip().lower()
+        if email_key:
+            target_ids_by_email.setdefault(email_key, []).append(uid)
+
+    pending_workspace_invite_ids = {uid: [] for uid in target_ids}
+    if managed_workspace_ids and target_ids_by_email:
+        pending_ws_invites = (
+            WorkspaceInvitation.objects.filter(
+                workspace_id__in=managed_workspace_ids,
+                status=WorkspaceInvitation.Status.PENDING,
+                expires_at__gt=timezone.now(),
+            )
+            .annotate(email_lower=Lower("email"))
+            .filter(email_lower__in=list(target_ids_by_email.keys()))
+            .values_list("workspace_id", "email_lower")
+        )
+        seen_ws_invites = {uid: set() for uid in target_ids}
+        for ws_id, email_lower in pending_ws_invites:
+            ws_id_str = str(ws_id)
+            for uid in target_ids_by_email.get(email_lower, []):
+                if ws_id_str not in seen_ws_invites[uid]:
+                    seen_ws_invites[uid].add(ws_id_str)
+                    pending_workspace_invite_ids[uid].append(ws_id_str)
+
+    # 5. Pending friend requests between current_user and target_ids
     pending = FriendRequest.objects.filter(
         status=FriendRequest.Status.PENDING
     ).filter(
@@ -107,6 +144,7 @@ def build_user_relationship_context(current_user, target_users):
         "current_friend_ids": current_friend_ids,
         "friends_by_target": friends_by_target,
         "shared_workspaces": shared_workspaces,
+        "pending_workspace_invite_ids": pending_workspace_invite_ids,
         "outgoing_requests": outgoing_requests,
         "incoming_requests": incoming_requests,
         "connected_since": connected_since,
@@ -125,6 +163,7 @@ class FriendUserProfileSerializer(serializers.Serializer):
     mutual_friends_count = serializers.SerializerMethodField()
     shared_workspaces_count = serializers.SerializerMethodField()
     shared_workspaces = serializers.SerializerMethodField()
+    pending_workspace_invite_ids = serializers.SerializerMethodField()
     relationship_status = serializers.SerializerMethodField()
     request_id = serializers.SerializerMethodField()
     connected_since = serializers.SerializerMethodField()
@@ -148,6 +187,9 @@ class FriendUserProfileSerializer(serializers.Serializer):
 
     def get_shared_workspaces_count(self, obj):
         return len(self.get_shared_workspaces(obj))
+
+    def get_pending_workspace_invite_ids(self, obj):
+        return self.context.get("pending_workspace_invite_ids", {}).get(obj.id, [])
 
     def get_relationship_status(self, obj):
         current_user_id = self.context.get("current_user_id")

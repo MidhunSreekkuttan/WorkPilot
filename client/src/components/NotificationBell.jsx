@@ -25,11 +25,21 @@ import {
   fetchFriendRequests,
 } from "../configs/friendsApi";
 import {
+  acceptWorkspaceInvitationById,
+  declineWorkspaceInvitationById,
+  fetchMyWorkspaceInvitations,
+} from "../configs/notificationApi";
+import {
   applyFriendRequestAcceptedToCache,
   applyFriendRequestClearedToCache,
+  applyWorkspaceInvitationAcceptedToCache,
+  applyWorkspaceInvitationRemovedToCache,
 } from "../configs/realtimeCache";
 import { formatRelativeTime } from "../configs/taskHelpers";
-import { extractApiError } from "../configs/workspaceHelpers";
+import {
+  extractApiError,
+  syncWorkspaceCaches,
+} from "../configs/workspaceHelpers";
 import { useNotifications } from "../coustom-hooks/useNotifications";
 
 const CATEGORY_META = {
@@ -92,6 +102,13 @@ const getNotificationVisual = (item) => {
       icon: FaUserCheck,
     };
   }
+  if (item.notification_type === "workspace_invite_received") {
+    return {
+      ...CATEGORY_META.workspace,
+      label: "Workspace Invite",
+      icon: FaLayerGroup,
+    };
+  }
   return CATEGORY_META[item.category] || CATEGORY_META.task;
 };
 
@@ -118,6 +135,9 @@ const NotificationBell = ({ workspaceId = null, buttonClassName = "" }) => {
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [onlyThisWorkspace, setOnlyThisWorkspace] = useState(false);
   const [busyRequestIds, setBusyRequestIds] = useState(() => new Set());
+  const [busyWorkspaceInviteIds, setBusyWorkspaceInviteIds] = useState(
+    () => new Set()
+  );
 
   const activeWorkspaceScope =
     workspaceId && onlyThisWorkspace ? workspaceId : null;
@@ -134,6 +154,21 @@ const NotificationBell = ({ workspaceId = null, buttonClassName = "" }) => {
       : [];
     return new Set(incoming.map((req) => String(req.id)));
   }, [friendRequestsData]);
+
+  const { data: myWorkspaceInvitesData } = useQuery({
+    queryKey: ["my-workspace-invitations"],
+    queryFn: fetchMyWorkspaceInvitations,
+    enabled: isOpen,
+  });
+
+  const pendingWorkspaceInviteIds = useMemo(() => {
+    const invites = Array.isArray(myWorkspaceInvitesData)
+      ? myWorkspaceInvitesData
+      : Array.isArray(myWorkspaceInvitesData?.results)
+        ? myWorkspaceInvitesData.results
+        : [];
+    return new Set(invites.map((inv) => String(inv.id)));
+  }, [myWorkspaceInvitesData]);
 
   const {
     notifications,
@@ -272,6 +307,126 @@ const NotificationBell = ({ workspaceId = null, buttonClassName = "" }) => {
       setBusyRequestIds((prev) => {
         const next = new Set(prev);
         next.delete(requestId);
+        return next;
+      });
+    }
+  };
+
+  const handleWorkspaceInviteAction = async (event, item, action) => {
+    event.stopPropagation();
+    const invitationId = item?.data?.invitation_id
+      ? String(item.data.invitation_id)
+      : "";
+    if (!invitationId || busyWorkspaceInviteIds.has(invitationId)) return;
+
+    setBusyWorkspaceInviteIds((prev) => {
+      const next = new Set(prev);
+      next.add(invitationId);
+      return next;
+    });
+
+    try {
+      let targetWorkspaceId = item?.workspace_id
+        ? String(item.workspace_id)
+        : item?.data?.workspace_id
+          ? String(item.data.workspace_id)
+          : "";
+
+      if (action === "accept") {
+        const res = await acceptWorkspaceInvitationById(invitationId);
+        const joinedWorkspace = res?.workspace;
+        if (joinedWorkspace?.id) {
+          targetWorkspaceId = String(joinedWorkspace.id);
+        }
+
+        await syncWorkspaceCaches(queryClient, joinedWorkspace, res?.role, {
+          workspaceSummary: res?.workspace_dashboard || null,
+          skipInvalidate: true,
+        });
+
+        applyWorkspaceInvitationAcceptedToCache(queryClient, {
+          workspace_id: targetWorkspaceId,
+          workspace: res?.workspace_dashboard || joinedWorkspace,
+          invitation_id: res?.invitation_id || invitationId,
+        });
+
+        toast.success(
+          res?.message ||
+            `Joined "${joinedWorkspace?.name || item?.workspace_name || "workspace"}".`
+        );
+
+        const keysToInvalidate = [
+          ["workspace"],
+          ["workspace-dashboard"],
+          ["dashboard"],
+          ["friends"],
+          ["notifications-feed"],
+          ["notifications-unread-count"],
+          ["my-workspace-invitations"],
+          ["workspace-invitations"],
+        ];
+        if (targetWorkspaceId) {
+          keysToInvalidate.push(
+            ["workspace-invitations", targetWorkspaceId],
+            ["workspace-members", targetWorkspaceId],
+            ["workspace-overview", targetWorkspaceId]
+          );
+        } else {
+          keysToInvalidate.push(
+            ["workspace-members"],
+            ["workspace-overview"]
+          );
+        }
+        keysToInvalidate.forEach((queryKey) => {
+          queryClient.invalidateQueries({
+            queryKey,
+            refetchType: "all",
+          });
+        });
+      } else {
+        await declineWorkspaceInvitationById(invitationId);
+        applyWorkspaceInvitationRemovedToCache(queryClient, {
+          invitation_id: invitationId,
+          workspace_id: targetWorkspaceId,
+        });
+        toast.info("Workspace invitation declined.");
+
+        const declineKeys = [
+          ["my-workspace-invitations"],
+          ["notifications-feed"],
+          ["notifications-unread-count"],
+        ];
+        if (targetWorkspaceId) {
+          declineKeys.push(["workspace-invitations", targetWorkspaceId]);
+        }
+        declineKeys.forEach((queryKey) => {
+          queryClient.invalidateQueries({
+            queryKey,
+            refetchType: "active",
+          });
+        });
+      }
+
+      if (!item.is_read) {
+        markAsRead(item);
+      }
+    } catch (err) {
+      toast.error(
+        extractApiError(
+          err,
+          action === "accept"
+            ? "Unable to accept workspace invitation."
+            : "Unable to decline workspace invitation."
+        )
+      );
+      queryClient.invalidateQueries({
+        queryKey: ["my-workspace-invitations"],
+        refetchType: "active",
+      });
+    } finally {
+      setBusyWorkspaceInviteIds((prev) => {
+        const next = new Set(prev);
+        next.delete(invitationId);
         return next;
       });
     }
@@ -529,6 +684,45 @@ const NotificationBell = ({ workspaceId = null, buttonClassName = "" }) => {
                               type="button"
                               disabled={busyRequestIds.has(String(item.data.request_id))}
                               onClick={(e) => handleFriendRequestAction(e, item, "decline")}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-error/15 text-error border border-error/40 hover:bg-error/25 disabled:opacity-55 cursor-pointer transition-colors"
+                            >
+                              <FaTimes className="text-[10px]" />
+                              <span>Decline</span>
+                            </button>
+                          </div>
+                        )}
+
+                      {item.notification_type === "workspace_invite_received" &&
+                        item.data?.invitation_id &&
+                        pendingWorkspaceInviteIds.has(String(item.data.invitation_id)) && (
+                          <div className="flex items-center gap-2 mt-2">
+                            <button
+                              type="button"
+                              disabled={busyWorkspaceInviteIds.has(
+                                String(item.data.invitation_id)
+                              )}
+                              onClick={(e) =>
+                                handleWorkspaceInviteAction(e, item, "accept")
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-brand-emerald/15 text-brand-emerald border border-brand-emerald/40 hover:bg-brand-emerald/25 disabled:opacity-55 cursor-pointer transition-colors"
+                            >
+                              {busyWorkspaceInviteIds.has(
+                                String(item.data.invitation_id)
+                              ) ? (
+                                <FaSpinner className="animate-spin text-[10px]" />
+                              ) : (
+                                <FaCheck className="text-[10px]" />
+                              )}
+                              <span>Accept</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyWorkspaceInviteIds.has(
+                                String(item.data.invitation_id)
+                              )}
+                              onClick={(e) =>
+                                handleWorkspaceInviteAction(e, item, "decline")
+                              }
                               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-error/15 text-error border border-error/40 hover:bg-error/25 disabled:opacity-55 cursor-pointer transition-colors"
                             >
                               <FaTimes className="text-[10px]" />

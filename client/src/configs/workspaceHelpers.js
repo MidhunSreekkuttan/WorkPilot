@@ -1,3 +1,5 @@
+import { upsertWorkspaceIntoCaches } from "./realtimeCache";
+
 export const extractApiError = (error, fallback) => {
   const data = error?.response?.data;
   if (!data) return fallback;
@@ -68,35 +70,20 @@ export const syncWorkspaceCaches = async (
   queryClient,
   workspace,
   role,
-  { skipInvalidate = false } = {}
+  { workspaceSummary = null, skipInvalidate = false, refetchType = "all" } = {}
 ) => {
-  const workspaceId = workspace?.id ? String(workspace.id) : null;
+  const targetWorkspace = workspaceSummary || workspace;
+  const workspaceId = targetWorkspace?.id ? String(targetWorkspace.id) : null;
 
   if (workspaceId) {
-    queryClient.setQueryData(["workspace"], (oldResponse) => {
-      if (!oldResponse || !Array.isArray(oldResponse.data)) return oldResponse;
-      const nextEntry = {
-        ...workspace,
-        role: role || workspace.role || "member",
-      };
-      const exists = oldResponse.data.some(
-        (ws) => String(ws.id) === workspaceId
-      );
-      return {
-        ...oldResponse,
-        data: exists
-          ? oldResponse.data.map((ws) =>
-              String(ws.id) === workspaceId ? { ...ws, ...nextEntry } : ws
-            )
-          : [nextEntry, ...oldResponse.data],
-      };
-    });
+    upsertWorkspaceIntoCaches(queryClient, targetWorkspace, role);
   }
 
   if (!skipInvalidate) {
     await invalidateWorkspaceQueries(queryClient, workspaceId, {
       includeNotifications: true,
       includeSocial: true,
+      refetchType,
     });
   }
 };

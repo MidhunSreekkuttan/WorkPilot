@@ -27,6 +27,10 @@ import {
   applyNotificationDeletedToCache,
   applyNotificationReadAllToCache,
   applyNotificationReadToCache,
+  applyWorkspaceInvitationAcceptedToCache,
+  applyWorkspaceInvitationCreatedToCache,
+  applyWorkspaceInvitationRemovedToCache,
+  applyWorkspaceMemberRemovedToCache,
 } from "../configs/realtimeCache";
 import { useGlobalUserContext } from "./GlobalUserContext";
 
@@ -138,6 +142,7 @@ export const SocketContextProvider = ({ children }) => {
       const keysToInvalidate = [
         ["notifications-unread-count"],
         ["notifications-feed"],
+        ["my-workspace-invitations"],
         ["friend-requests"],
         ["friends"],
         ["friends-discover"],
@@ -491,6 +496,161 @@ export const SocketContextProvider = ({ children }) => {
           refetchType: "active",
         });
         notifySubscribers("friend:removed", payload);
+      });
+
+      const handleWorkspaceMemberJoinedEvent = (eventName, payload) => {
+        if (cancelled || !payload) return;
+        applyWorkspaceInvitationAcceptedToCache(
+          queryClient,
+          payload,
+          currentUserId
+        );
+
+        const wsId = payload?.workspace_id
+          ? String(payload.workspace_id)
+          : null;
+        const keysToInvalidate = [
+          ["workspace"],
+          ["workspace-dashboard"],
+          ["dashboard"],
+          ["friends"],
+          ["notifications-feed"],
+          ["notifications-unread-count"],
+          ["my-workspace-invitations"],
+        ];
+        if (wsId) {
+          keysToInvalidate.push(
+            ["workspace-invitations", wsId],
+            ["workspace-members", wsId],
+            ["workspace-overview", wsId]
+          );
+        } else {
+          keysToInvalidate.push(
+            ["workspace-invitations"],
+            ["workspace-members"],
+            ["workspace-overview"]
+          );
+        }
+
+        keysToInvalidate.forEach((queryKey) => {
+          queryClient.invalidateQueries({
+            queryKey,
+            refetchType: "all",
+          });
+        });
+
+        notifySubscribers(eventName, payload);
+
+        if (eventName === "workspace:invitation_accepted") {
+          const acceptedUserId = payload?.invited_user_id
+            ? String(payload.invited_user_id)
+            : payload?.member?.user_id
+              ? String(payload.member.user_id)
+              : "";
+          if (acceptedUserId && acceptedUserId !== String(currentUserId)) {
+            const memberName =
+              payload?.member?.full_name ||
+              payload?.member?.email ||
+              payload?.invited_email ||
+              "A teammate";
+            const wsName = payload?.workspace?.name || "your workspace";
+            toast.success(`${memberName} joined "${wsName}".`, {
+              toastId: `ws-invite-accepted-${payload.invitation_id || wsId || acceptedUserId}`,
+              autoClose: 4500,
+              onClick: wsId
+                ? () => navigateRef.current(`/work-space/${wsId}/members`)
+                : undefined,
+            });
+          }
+        }
+      };
+
+      const handleWorkspaceInvitationRemovedEvent = (eventName, payload) => {
+        if (cancelled || !payload) return;
+        applyWorkspaceInvitationRemovedToCache(queryClient, payload);
+        const wsId = payload?.workspace_id
+          ? String(payload.workspace_id)
+          : null;
+        const keysToInvalidate = [
+          wsId ? ["workspace-invitations", wsId] : ["workspace-invitations"],
+          ["my-workspace-invitations"],
+          ["friends"],
+        ];
+        keysToInvalidate.forEach((queryKey) => {
+          queryClient.invalidateQueries({
+            queryKey,
+            refetchType: "active",
+          });
+        });
+        notifySubscribers(eventName, payload);
+      };
+
+      client.on("workspace:invitation_created", (payload) => {
+        if (cancelled || !payload) return;
+        applyWorkspaceInvitationCreatedToCache(queryClient, payload);
+        const wsId = payload?.workspace_id
+          ? String(payload.workspace_id)
+          : null;
+        const keysToInvalidate = [
+          wsId ? ["workspace-invitations", wsId] : ["workspace-invitations"],
+          ["my-workspace-invitations"],
+          ["friends"],
+        ];
+        keysToInvalidate.forEach((queryKey) => {
+          queryClient.invalidateQueries({
+            queryKey,
+            refetchType: "active",
+          });
+        });
+        notifySubscribers("workspace:invitation_created", payload);
+      });
+
+      client.on("workspace:invitation_accepted", (payload) => {
+        handleWorkspaceMemberJoinedEvent(
+          "workspace:invitation_accepted",
+          payload
+        );
+      });
+
+      client.on("workspace:member_joined", (payload) => {
+        handleWorkspaceMemberJoinedEvent("workspace:member_joined", payload);
+      });
+
+      client.on("workspace:invitation_declined", (payload) => {
+        handleWorkspaceInvitationRemovedEvent(
+          "workspace:invitation_declined",
+          payload
+        );
+      });
+
+      client.on("workspace:invitation_cancelled", (payload) => {
+        handleWorkspaceInvitationRemovedEvent(
+          "workspace:invitation_cancelled",
+          payload
+        );
+      });
+
+      client.on("workspace:member_removed", (payload) => {
+        if (cancelled || !payload) return;
+        applyWorkspaceMemberRemovedToCache(queryClient, payload);
+        const wsId = payload?.workspace_id
+          ? String(payload.workspace_id)
+          : null;
+        const keysToInvalidate = [
+          ["workspace"],
+          ["workspace-dashboard"],
+          ["dashboard"],
+          ["friends"],
+          wsId ? ["workspace-members", wsId] : ["workspace-members"],
+          wsId ? ["workspace-overview", wsId] : ["workspace-overview"],
+        ];
+        keysToInvalidate.forEach((queryKey) => {
+          queryClient.invalidateQueries({
+            queryKey,
+            refetchType: "active",
+          });
+        });
+        notifySubscribers("workspace:member_removed", payload);
       });
     };
 

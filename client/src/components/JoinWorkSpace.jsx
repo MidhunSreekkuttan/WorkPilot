@@ -148,8 +148,35 @@ const JoinWorkSpace = ({ setActiveModal }) => {
         const joinedWorkspace = payload.workspace;
 
         await syncWorkspaceCaches(queryClient, joinedWorkspace, payload.role, {
+          workspaceSummary: payload.workspace_dashboard || null,
           skipInvalidate: true,
         });
+
+        const keysToInvalidate = [
+          ["workspace"],
+          ["workspace-dashboard"],
+          ["dashboard"],
+          ["friends"],
+          ["notifications-feed"],
+          ["notifications-unread-count"],
+          ["my-workspace-invitations"],
+          ["workspace-invitations"],
+        ];
+        if (joinedWorkspace?.id) {
+          const wsId = String(joinedWorkspace.id);
+          keysToInvalidate.push(
+            ["workspace-overview", wsId],
+            ["workspace-members", wsId],
+            ["workspace-invitations", wsId]
+          );
+        }
+        keysToInvalidate.forEach((queryKey) => {
+          queryClient.invalidateQueries({
+            queryKey,
+            refetchType: "all",
+          });
+        });
+
         setJoinStatus("connecting");
         toast.success(
           payload.message || "You successfully joined the workspace."

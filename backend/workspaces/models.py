@@ -117,6 +117,7 @@ class WorkspaceInvitation(models.Model):
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"
         ACCEPTED = "accepted", "Accepted"
+        DECLINED = "declined", "Declined"
         REVOKED = "revoked", "Revoked"
         
     id = models.UUIDField(

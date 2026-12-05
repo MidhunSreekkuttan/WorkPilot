@@ -1,10 +1,12 @@
 from datetime import timedelta
+import json
 from smtplib import SMTPException
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import transaction
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -20,6 +22,7 @@ from workspaces.models import (
     WorkspaceInvitation,
     WorkspaceMembership,
 )
+from workspaces.services import accept_workspace_invitation_record
 
 User = get_user_model()
 
@@ -906,3 +909,251 @@ class WorkspaceHomeDashboardTests(APITestCase):
                 "open_tasks": 0,
             },
         )
+
+
+class WorkspaceInvitationRealtimeTests(APITestCase):
+    def setUp(self):
+        self.manager = User.objects.create_user(
+            email="ws.manager@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="Maya",
+            last_name="Lin",
+            job_title="Product Lead",
+        )
+        self.friend = User.objects.create_user(
+            email="ws.friend@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="Sam",
+            last_name="Ortiz",
+            job_title="Frontend Engineer",
+        )
+        self.workspace = Workspace.objects.create(
+            name="exam",
+            slug="exam--554433",
+            created_by=self.manager,
+        )
+        WorkspaceMembership.objects.create(
+            workspace=self.workspace,
+            user=self.manager,
+            role=WorkspaceMembership.Role.MANAGER,
+        )
+        self.invites_url = reverse(
+            "workspace-invitation-create",
+            kwargs={"workspace_id": self.workspace.id},
+        )
+        self.mine_url = reverse("workspace-invitation-mine")
+
+    @staticmethod
+    def _collect_emitted_events(mock_post):
+        emitted = []
+        for call in mock_post.call_args_list:
+            payload = call.kwargs.get("json") or {}
+            if "events" in payload and isinstance(payload["events"], list):
+                emitted.extend(payload["events"])
+            else:
+                emitted.append(payload)
+        return emitted
+
+    @override_settings(REALTIME_ENABLED=True)
+    def test_workspace_invite_create_and_accept_by_id_emit_realtime_and_update_mine(self):
+        mock_response = MagicMock(status_code=200, text='{"ok":true}')
+
+        with patch("notifications.realtime.requests.post", return_value=mock_response) as mock_post:
+            # 1. Manager invites friend to "exam"
+            self.client.force_authenticate(user=self.manager)
+            with self.captureOnCommitCallbacks(execute=True):
+                create_resp = self.client.post(
+                    self.invites_url,
+                    data={"email": self.friend.email, "role": "member"},
+                    format="json",
+                )
+            self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+            inv_id = create_resp.json()["id"]
+
+            create_events = self._collect_emitted_events(mock_post)
+            event_map = {(e["event"], tuple(e["userIds"])): e["payload"] for e in create_events}
+
+            self.assertIn(("notification:new", (str(self.friend.id),)), event_map)
+            self.assertIn(("workspace:invitation_created", (str(self.manager.id),)), event_map)
+            self.assertIn(("workspace:invitation_created", (str(self.friend.id),)), event_map)
+
+            friend_created_payload = event_map[
+                ("workspace:invitation_created", (str(self.friend.id),))
+            ]
+            self.assertEqual(friend_created_payload["workspace_id"], str(self.workspace.id))
+            self.assertEqual(friend_created_payload["my_invitation"]["id"], inv_id)
+
+            # 2. Friend lists pending workspace invitations
+            self.client.force_authenticate(user=self.friend)
+            mine_resp = self.client.get(self.mine_url)
+            self.assertEqual(mine_resp.status_code, status.HTTP_200_OK)
+            mine_rows = mine_resp.json()
+            self.assertEqual(len(mine_rows), 1)
+            self.assertEqual(mine_rows[0]["id"], inv_id)
+            self.assertEqual(mine_rows[0]["workspace_name"], "exam")
+            self.assertEqual(mine_rows[0]["workspace_id"], str(self.workspace.id))
+
+            # 3. Friend accepts by invitation ID
+            mock_post.reset_mock()
+            with self.captureOnCommitCallbacks(execute=True):
+                accept_resp = self.client.post(
+                    reverse(
+                        "workspace-invitation-accept-by-id",
+                        kwargs={"invitation_id": inv_id},
+                    )
+                )
+            self.assertEqual(accept_resp.status_code, status.HTTP_200_OK)
+            accept_data = accept_resp.json()
+            self.assertEqual(accept_data["invitation_id"], inv_id)
+            self.assertEqual(accept_data["role"], "member")
+            self.assertEqual(accept_data["workspace"]["id"], str(self.workspace.id))
+            self.assertEqual(accept_data["workspace_dashboard"]["name"], "exam")
+            self.assertEqual(accept_data["workspace_dashboard"]["role"], "member")
+            self.assertEqual(accept_data["workspace_dashboard"]["member_count"], 2)
+
+            # Pending list is now empty
+            self.assertEqual(self.client.get(self.mine_url).json(), [])
+
+            accept_events = self._collect_emitted_events(mock_post)
+            accept_map = {(e["event"], tuple(e["userIds"])): e["payload"] for e in accept_events}
+
+            self.assertIn(("workspace:invitation_accepted", (str(self.manager.id),)), accept_map)
+            self.assertIn(("workspace:member_joined", (str(self.manager.id),)), accept_map)
+            self.assertIn(("workspace:invitation_accepted", (str(self.friend.id),)), accept_map)
+            self.assertIn(("workspace:member_joined", (str(self.friend.id),)), accept_map)
+
+            mgr_payload = accept_map[("workspace:invitation_accepted", (str(self.manager.id),))]
+            self.assertEqual(mgr_payload["invitation_id"], inv_id)
+            self.assertEqual(mgr_payload["invited_user_id"], str(self.friend.id))
+            self.assertEqual(mgr_payload["member"]["user_id"], str(self.friend.id))
+
+            friend_payload = accept_map[("workspace:invitation_accepted", (str(self.friend.id),))]
+            self.assertEqual(friend_payload["workspace"]["member_count"], 2)
+            self.assertEqual(friend_payload["workspace"]["role"], "member")
+
+    @override_settings(REALTIME_ENABLED=True, DEBUG=True)
+    def test_workspace_invite_decline_cancel_token_accept_and_rollback(self):
+        mock_response = MagicMock(status_code=200, text='{"ok":true}')
+
+        with patch("notifications.realtime.requests.post", return_value=mock_response) as mock_post:
+            # 1. Manager invites Friend -> Friend declines
+            self.client.force_authenticate(user=self.manager)
+            with self.captureOnCommitCallbacks(execute=True):
+                inv1_id = self.client.post(
+                    self.invites_url,
+                    data={"email": self.friend.email, "role": "member"},
+                    format="json",
+                ).json()["id"]
+
+            mock_post.reset_mock()
+            self.client.force_authenticate(user=self.friend)
+            with self.captureOnCommitCallbacks(execute=True):
+                decline_resp = self.client.post(
+                    reverse(
+                        "workspace-invitation-decline-by-id",
+                        kwargs={"invitation_id": inv1_id},
+                    )
+                )
+            self.assertEqual(decline_resp.status_code, status.HTTP_200_OK)
+            self.assertEqual(decline_resp.json()["status"], WorkspaceInvitation.Status.DECLINED)
+            self.assertEqual(self.client.get(self.mine_url).json(), [])
+
+            dec_events = self._collect_emitted_events(mock_post)
+            declined_events = [
+                e for e in dec_events if e.get("event") == "workspace:invitation_declined"
+            ]
+            self.assertEqual(len(declined_events), 1)
+            self.assertEqual(
+                set(declined_events[0]["userIds"]),
+                {str(self.manager.id), str(self.friend.id)},
+            )
+            self.assertEqual(declined_events[0]["payload"]["invitation_id"], inv1_id)
+
+            # 2. Manager re-invites -> cancels
+            self.client.force_authenticate(user=self.manager)
+            with self.captureOnCommitCallbacks(execute=True):
+                inv2_id = self.client.post(
+                    self.invites_url,
+                    data={"email": self.friend.email, "role": "member"},
+                    format="json",
+                ).json()["id"]
+
+            mock_post.reset_mock()
+            with self.captureOnCommitCallbacks(execute=True):
+                revoke_resp = self.client.delete(
+                    reverse(
+                        "workspace-invitation-detail",
+                        kwargs={
+                            "workspace_id": self.workspace.id,
+                            "invitation_id": inv2_id,
+                        },
+                    )
+                )
+            self.assertEqual(revoke_resp.status_code, status.HTTP_204_NO_CONTENT)
+            cancel_events = [
+                e
+                for e in self._collect_emitted_events(mock_post)
+                if e.get("event") == "workspace:invitation_cancelled"
+            ]
+            self.assertEqual(len(cancel_events), 1)
+            self.assertEqual(
+                set(cancel_events[0]["userIds"]),
+                {str(self.manager.id), str(self.friend.id)},
+            )
+            self.assertEqual(cancel_events[0]["payload"]["invitation_id"], inv2_id)
+
+            # 3. Manager invites again -> Friend accepts via token endpoint
+            with self.captureOnCommitCallbacks(execute=True):
+                create3_resp = self.client.post(
+                    self.invites_url,
+                    data={"email": self.friend.email, "role": "member"},
+                    format="json",
+                )
+            self.assertEqual(create3_resp.status_code, status.HTTP_201_CREATED)
+            inv3_id = create3_resp.json()["id"]
+            raw_token = create3_resp.json()["token"]
+
+            mock_post.reset_mock()
+            self.client.force_authenticate(user=self.friend)
+            with self.captureOnCommitCallbacks(execute=True):
+                tok_accept_resp = self.client.post(
+                    reverse("workspace-invitation-accept"),
+                    data={"token": raw_token},
+                    format="json",
+                )
+            self.assertEqual(tok_accept_resp.status_code, status.HTTP_200_OK)
+            self.assertEqual(tok_accept_resp.json()["invitation_id"], inv3_id)
+            self.assertEqual(tok_accept_resp.json()["workspace_dashboard"]["name"], "exam")
+            tok_events = {
+                e["event"] for e in self._collect_emitted_events(mock_post)
+            }
+            self.assertIn("workspace:invitation_accepted", tok_events)
+            self.assertIn("workspace:member_joined", tok_events)
+
+            # 4. Rolled-back acceptance transaction never emits realtime events
+            rollback_inv = WorkspaceInvitation.objects.create(
+                workspace=self.workspace,
+                email="rollback.user@workpilot.dev",
+                role=WorkspaceMembership.Role.MEMBER,
+                token_hash="hash-rollback-ws-inv",
+                invited_by=self.manager,
+                status=WorkspaceInvitation.Status.PENDING,
+                expires_at=timezone.now() + timedelta(days=2),
+            )
+            rollback_user = User.objects.create_user(
+                email="rollback.user@workpilot.dev",
+                password="StrongPassword123!",
+                first_name="Roll",
+            )
+            mock_post.reset_mock()
+            with self.captureOnCommitCallbacks(execute=True):
+                try:
+                    with transaction.atomic():
+                        accept_workspace_invitation_record(
+                            invitation=rollback_inv,
+                            user=rollback_user,
+                        )
+                        raise RuntimeError("Rollback workspace invitation accept")
+                except RuntimeError:
+                    pass
+            mock_post.assert_not_called()

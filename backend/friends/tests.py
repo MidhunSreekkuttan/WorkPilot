@@ -1,4 +1,5 @@
 from datetime import timedelta
+import json
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
@@ -11,7 +12,7 @@ from rest_framework.test import APITestCase
 
 from friends.models import FriendRequest, Friendship
 from notifications.models import Notification, NotificationPreference
-from workspaces.models import Workspace, WorkspaceMembership
+from workspaces.models import Workspace, WorkspaceInvitation, WorkspaceMembership
 
 User = get_user_model()
 
@@ -532,4 +533,158 @@ class FriendsAndConnectionsAPITests(APITestCase):
                 except RuntimeError:
                     pass
             mock_post.assert_not_called()
+
+    def test_friends_list_returns_shared_workspaces_and_pending_invite_ids(self):
+        # Connect Alice with Bob (already in shared_ws) and Dave (not in shared_ws)
+        for receiver in (self.bob, self.dave):
+            self.client.force_authenticate(user=self.alice)
+            req_resp = self.client.post(
+                self.requests_url,
+                data={"receiver_id": str(receiver.id)},
+                format="json",
+            )
+            self.assertEqual(req_resp.status_code, status.HTTP_201_CREATED)
+            self.client.force_authenticate(user=receiver)
+            acc_resp = self.client.post(
+                reverse(
+                    "friend-request-accept",
+                    kwargs={"request_id": req_resp.json()["id"]},
+                )
+            )
+            self.assertEqual(acc_resp.status_code, status.HTTP_200_OK)
+
+        # Workspaces managed by Alice and one managed by Dave
+        ws_pending = Workspace.objects.create(
+            name="Pending Alpha",
+            slug="pending-alpha--112233",
+            created_by=self.alice,
+        )
+        WorkspaceMembership.objects.create(
+            workspace=ws_pending,
+            user=self.alice,
+            role=WorkspaceMembership.Role.MANAGER,
+        )
+        ws_declined = Workspace.objects.create(
+            name="Declined Beta",
+            slug="declined-beta--112233",
+            created_by=self.alice,
+        )
+        WorkspaceMembership.objects.create(
+            workspace=ws_declined,
+            user=self.alice,
+            role=WorkspaceMembership.Role.MANAGER,
+        )
+        ws_expired = Workspace.objects.create(
+            name="Expired Gamma",
+            slug="expired-gamma--112233",
+            created_by=self.alice,
+        )
+        WorkspaceMembership.objects.create(
+            workspace=ws_expired,
+            user=self.alice,
+            role=WorkspaceMembership.Role.MANAGER,
+        )
+        ws_dave_managed = Workspace.objects.create(
+            name="Dave Workspace",
+            slug="dave-ws--112233",
+            created_by=self.dave,
+        )
+        WorkspaceMembership.objects.create(
+            workspace=ws_dave_managed,
+            user=self.dave,
+            role=WorkspaceMembership.Role.MANAGER,
+        )
+
+        # Pending active invite from Alice -> Dave on ws_pending (must be included)
+        WorkspaceInvitation.objects.create(
+            workspace=ws_pending,
+            email=self.dave.email,
+            role=WorkspaceMembership.Role.MEMBER,
+            token_hash="hash-pending-dave-1",
+            invited_by=self.alice,
+            status=WorkspaceInvitation.Status.PENDING,
+            expires_at=timezone.now() + timedelta(days=3),
+        )
+        # Declined invite -> excluded
+        WorkspaceInvitation.objects.create(
+            workspace=ws_declined,
+            email=self.dave.email,
+            role=WorkspaceMembership.Role.MEMBER,
+            token_hash="hash-declined-dave-1",
+            invited_by=self.alice,
+            status=WorkspaceInvitation.Status.DECLINED,
+            expires_at=timezone.now() + timedelta(days=3),
+        )
+        # Expired pending invite -> excluded
+        WorkspaceInvitation.objects.create(
+            workspace=ws_expired,
+            email=self.dave.email,
+            role=WorkspaceMembership.Role.MEMBER,
+            token_hash="hash-expired-dave-1",
+            invited_by=self.alice,
+            status=WorkspaceInvitation.Status.PENDING,
+            expires_at=timezone.now() - timedelta(minutes=5),
+        )
+        # Pending invite in workspace NOT managed by Alice (managed by Dave) -> excluded for Alice
+        WorkspaceInvitation.objects.create(
+            workspace=ws_dave_managed,
+            email=self.bob.email,
+            role=WorkspaceMembership.Role.MEMBER,
+            token_hash="hash-dave-to-bob-1",
+            invited_by=self.dave,
+            status=WorkspaceInvitation.Status.PENDING,
+            expires_at=timezone.now() + timedelta(days=3),
+        )
+
+        self.client.force_authenticate(user=self.alice)
+        with self.assertNumQueries(7):
+            list_resp = self.client.get(self.friends_url)
+        self.assertEqual(list_resp.status_code, status.HTTP_200_OK)
+
+        by_id = {row["id"]: row for row in list_resp.json()}
+        bob_row = by_id[str(self.bob.id)]
+        dave_row = by_id[str(self.dave.id)]
+
+        self.assertEqual(
+            bob_row["shared_workspaces"],
+            [
+                {
+                    "id": str(self.shared_ws.id),
+                    "name": self.shared_ws.name,
+                    "avatar_color": self.shared_ws.avatar_color,
+                }
+            ],
+        )
+        self.assertEqual(bob_row["pending_workspace_invite_ids"], [])
+
+        self.assertEqual(dave_row["shared_workspaces"], [])
+        self.assertEqual(
+            dave_row["pending_workspace_invite_ids"],
+            [str(ws_pending.id)],
+        )
+
+        # Adding another friend keeps the exact same bounded query count (no N+1)
+        self.client.force_authenticate(user=self.alice)
+        carol_req = self.client.post(
+            self.requests_url,
+            data={"receiver_id": str(self.carol.id)},
+            format="json",
+        )
+        self.assertEqual(carol_req.status_code, status.HTTP_201_CREATED)
+        self.client.force_authenticate(user=self.carol)
+        self.assertEqual(
+            self.client.post(
+                reverse(
+                    "friend-request-accept",
+                    kwargs={"request_id": carol_req.json()["id"]},
+                )
+            ).status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.client.force_authenticate(user=self.alice)
+        with self.assertNumQueries(7):
+            list_resp_three = self.client.get(self.friends_url)
+        self.assertEqual(list_resp_three.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_resp_three.json()), 3)
 

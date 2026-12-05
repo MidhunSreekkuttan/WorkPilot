@@ -16,13 +16,7 @@ const InviteToWorkspaceModal = memo(
       if (!Array.isArray(managedWorkspaces) || managedWorkspaces.length === 0) {
         return "";
       }
-      const sharedIds = new Set(
-        (friend?.shared_workspaces || []).map((ws) => String(ws.id))
-      );
-      const firstNonShared =
-        managedWorkspaces.find((ws) => !sharedIds.has(String(ws.id))) ||
-        managedWorkspaces[0];
-      return String(firstNonShared.id);
+      return String(managedWorkspaces[0].id);
     });
     const [inviteRole, setInviteRole] = useState("member");
 
@@ -30,7 +24,9 @@ const InviteToWorkspaceModal = memo(
 
     const handleFormSubmit = (e) => {
       e.preventDefault();
-      if (!selectedWorkspaceId || isPending) return;
+      if (!selectedWorkspaceId || managedWorkspaces.length === 0 || isPending) {
+        return;
+      }
       onSubmit({
         friend,
         workspaceId: selectedWorkspaceId,
@@ -47,7 +43,7 @@ const InviteToWorkspaceModal = memo(
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className="bg-panel dark:bg-surface-container rounded-2xl p-6 border border-outline-variant/50 shadow-level-3 flex flex-col gap-4 w-full max-w-md"
+          className="bg-panel dark:bg-surface-container rounded-2xl p-6 border border-outline-variant/50 shadow-level-3 flex flex-col gap-4 w-full max-w-[40vw]"
         >
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -84,21 +80,28 @@ const InviteToWorkspaceModal = memo(
               >
                 Managed Workspace
               </label>
-              <select
-                id="inviteWorkspaceSelect"
-                value={selectedWorkspaceId}
-                onChange={(e) => {
-                  setSelectedWorkspaceId(e.target.value);
-                  onClearError();
-                }}
-                className="input-kinetic cursor-pointer"
-              >
-                {managedWorkspaces.map((ws) => (
-                  <option key={ws.id} value={ws.id}>
-                    {ws.name}
-                  </option>
-                ))}
-              </select>
+              {managedWorkspaces.length > 0 ? (
+                <select
+                  id="inviteWorkspaceSelect"
+                  value={selectedWorkspaceId}
+                  onChange={(e) => {
+                    setSelectedWorkspaceId(e.target.value);
+                    onClearError();
+                  }}
+                  className="input-kinetic cursor-pointer"
+                >
+                  {managedWorkspaces.map((ws) => (
+                    <option key={ws.id} value={ws.id}>
+                      {ws.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <div className="rounded-lg border border-outline-variant/40 bg-surface-container/60 px-3 py-2.5 text-xs text-text-muted">
+                  This friend already belongs to or has a pending invitation for
+                  all of your managed workspaces.
+                </div>
+              )}
             </div>
 
             <div className="flex flex-col gap-1.5">
@@ -129,7 +132,11 @@ const InviteToWorkspaceModal = memo(
               />
               <PrimaryBtn
                 type="submit"
-                disabled={isPending}
+                disabled={
+                  isPending ||
+                  !selectedWorkspaceId ||
+                  managedWorkspaces.length === 0
+                }
                 text={isPending ? "Inviting..." : "Send Invite"}
                 icon={
                   isPending ? (

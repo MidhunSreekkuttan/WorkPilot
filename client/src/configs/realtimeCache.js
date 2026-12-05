@@ -776,3 +776,400 @@ export const applyFriendRemovedToCache = (queryClient, payload) => {
     });
   }
 };
+
+export const upsertWorkspaceIntoCaches = (
+  queryClient,
+  workspace,
+  roleOverride = null
+) => {
+  if (!workspace?.id) return;
+  const wsId = String(workspace.id);
+  const role = roleOverride || workspace.role || "member";
+
+  const listEntry = {
+    id: wsId,
+    name: workspace.name || "Workspace",
+    slug: workspace.slug || workspace.code || "",
+    description: workspace.description ?? workspace.subtitle ?? "",
+    avatar_color: workspace.avatar_color || "#ff6a00",
+    role,
+    member_count: Number(workspace.member_count) || 1,
+    project_count:
+      Number(workspace.project_count ?? workspace.projects_count) || 0,
+    created_at: workspace.created_at || new Date().toISOString(),
+  };
+
+  const dashboardEntry = {
+    id: wsId,
+    code: workspace.code || workspace.slug || "",
+    name: workspace.name || "Workspace",
+    subtitle: workspace.subtitle ?? workspace.description ?? "",
+    avatar_color: workspace.avatar_color || "#ff6a00",
+    role,
+    is_pinned: Boolean(workspace.is_pinned),
+    member_count: Number(workspace.member_count) || 1,
+    projects_count:
+      Number(workspace.projects_count ?? workspace.project_count) || 0,
+    total_tasks_count: Number(workspace.total_tasks_count) || 0,
+    completed_tasks_count: Number(workspace.completed_tasks_count) || 0,
+    active_tasks_count: Number(workspace.active_tasks_count) || 0,
+    progress: Number(workspace.progress) || 0,
+    last_active: workspace.last_active || null,
+    members: Array.isArray(workspace.members) ? workspace.members : [],
+    member_user_ids: Array.isArray(workspace.member_user_ids)
+      ? workspace.member_user_ids.map(String)
+      : [],
+    extra_members: Number(workspace.extra_members) || 0,
+  };
+
+  queryClient.setQueryData(["workspace"], (oldResponse) => {
+    if (!oldResponse || !Array.isArray(oldResponse.data)) return oldResponse;
+    const exists = oldResponse.data.some((ws) => String(ws.id) === wsId);
+    return {
+      ...oldResponse,
+      data: exists
+        ? oldResponse.data.map((ws) =>
+            String(ws.id) === wsId ? { ...ws, ...listEntry } : ws
+          )
+        : [listEntry, ...oldResponse.data],
+    };
+  });
+
+  queryClient.setQueryData(["workspace-dashboard"], (oldResponse) => {
+    if (!oldResponse || !Array.isArray(oldResponse.data)) return oldResponse;
+    const exists = oldResponse.data.some((ws) => String(ws.id) === wsId);
+    return {
+      ...oldResponse,
+      data: exists
+        ? oldResponse.data.map((ws) =>
+            String(ws.id) === wsId ? { ...ws, ...dashboardEntry } : ws
+          )
+        : [dashboardEntry, ...oldResponse.data],
+    };
+  });
+
+  const dashboardQueries = queryClient
+    .getQueryCache()
+    .findAll({ queryKey: ["dashboard"] });
+
+  for (const query of dashboardQueries) {
+    const oldData = query.state?.data;
+    if (!oldData || !Array.isArray(oldData.workspaces)) continue;
+
+    const exists = oldData.workspaces.some((ws) => String(ws.id) === wsId);
+    const nextWorkspaces = exists
+      ? oldData.workspaces.map((ws) =>
+          String(ws.id) === wsId ? { ...ws, ...dashboardEntry } : ws
+        )
+      : [dashboardEntry, ...oldData.workspaces];
+
+    const nextStats =
+      oldData.stats && !exists
+        ? {
+            ...oldData.stats,
+            total_workspaces: nextWorkspaces.length,
+          }
+        : oldData.stats;
+
+    queryClient.setQueryData(query.queryKey, {
+      ...oldData,
+      workspaces: nextWorkspaces,
+      stats: nextStats,
+    });
+  }
+};
+
+export const updateFriendWorkspaceMembershipInCache = (
+  queryClient,
+  { friendUserId, workspace, mode }
+) => {
+  if (!friendUserId || !workspace?.id) return;
+  const targetUserIdStr = String(friendUserId);
+  const wsIdStr = String(workspace.id);
+
+  const friendQueries = queryClient
+    .getQueryCache()
+    .findAll({ queryKey: ["friends"] });
+
+  for (const query of friendQueries) {
+    const oldList = query.state?.data;
+    if (!Array.isArray(oldList)) continue;
+
+    let changed = false;
+    const nextList = oldList.map((friend) => {
+      if (String(friend.id) !== targetUserIdStr) return friend;
+      changed = true;
+
+      const currentPending = Array.isArray(friend.pending_workspace_invite_ids)
+        ? friend.pending_workspace_invite_ids.map(String)
+        : [];
+      const currentShared = Array.isArray(friend.shared_workspaces)
+        ? friend.shared_workspaces
+        : [];
+
+      if (mode === "invite_pending") {
+        if (currentPending.includes(wsIdStr)) return friend;
+        return {
+          ...friend,
+          pending_workspace_invite_ids: [...currentPending, wsIdStr],
+        };
+      }
+
+      if (mode === "invite_cleared") {
+        const nextPending = currentPending.filter((id) => id !== wsIdStr);
+        return {
+          ...friend,
+          pending_workspace_invite_ids: nextPending,
+        };
+      }
+
+      if (mode === "joined") {
+        const nextPending = currentPending.filter((id) => id !== wsIdStr);
+        const alreadyShared = currentShared.some(
+          (ws) => String(ws.id) === wsIdStr
+        );
+        const nextShared = alreadyShared
+          ? currentShared
+          : [
+              ...currentShared,
+              {
+                id: wsIdStr,
+                name: workspace.name || "Workspace",
+                avatar_color: workspace.avatar_color || "#ff6a00",
+              },
+            ];
+        return {
+          ...friend,
+          pending_workspace_invite_ids: nextPending,
+          shared_workspaces: nextShared,
+          shared_workspaces_count: nextShared.length,
+        };
+      }
+
+      if (mode === "removed") {
+        const nextShared = currentShared.filter(
+          (ws) => String(ws.id) !== wsIdStr
+        );
+        return {
+          ...friend,
+          shared_workspaces: nextShared,
+          shared_workspaces_count: nextShared.length,
+        };
+      }
+
+      return friend;
+    });
+
+    if (changed) {
+      queryClient.setQueryData(query.queryKey, nextList);
+    }
+  }
+};
+
+export const applyWorkspaceInvitationCreatedToCache = (queryClient, payload) => {
+  const wsIdStr = payload?.workspace_id ? String(payload.workspace_id) : null;
+  const revokedSet = new Set(
+    Array.isArray(payload?.revoked_invitation_ids)
+      ? payload.revoked_invitation_ids.map(String)
+      : []
+  );
+
+  if (wsIdStr && payload?.invitation?.id) {
+    const invIdStr = String(payload.invitation.id);
+    queryClient.setQueryData(["workspace-invitations", wsIdStr], (oldResponse) => {
+      if (!oldResponse || !Array.isArray(oldResponse.data)) return oldResponse;
+      const filtered = oldResponse.data.filter(
+        (inv) =>
+          !revokedSet.has(String(inv.id)) && String(inv.id) !== invIdStr
+      );
+      return {
+        ...oldResponse,
+        data: [payload.invitation, ...filtered],
+      };
+    });
+  }
+
+  if (payload?.my_invitation?.id) {
+    const myInvIdStr = String(payload.my_invitation.id);
+    queryClient.setQueryData(["my-workspace-invitations"], (oldList) => {
+      const current = Array.isArray(oldList) ? oldList : [];
+      const filtered = current.filter(
+        (inv) =>
+          !revokedSet.has(String(inv.id)) && String(inv.id) !== myInvIdStr
+      );
+      return [payload.my_invitation, ...filtered];
+    });
+  }
+
+  if (wsIdStr && payload?.invited_user_id) {
+    updateFriendWorkspaceMembershipInCache(queryClient, {
+      friendUserId: payload.invited_user_id,
+      workspace: { id: wsIdStr },
+      mode: "invite_pending",
+    });
+  }
+};
+
+export const applyWorkspaceInvitationAcceptedToCache = (
+  queryClient,
+  payload,
+  currentUserId = null
+) => {
+  const wsIdStr = payload?.workspace_id ? String(payload.workspace_id) : null;
+  const invIdStr = payload?.invitation_id ? String(payload.invitation_id) : null;
+  const invitedUserId = payload?.invited_user_id
+    ? String(payload.invited_user_id)
+    : payload?.member?.user_id
+      ? String(payload.member.user_id)
+      : null;
+  const isAccepter = Boolean(
+    currentUserId && invitedUserId && String(currentUserId) === invitedUserId
+  );
+
+  if (wsIdStr && invIdStr) {
+    queryClient.setQueryData(["workspace-invitations", wsIdStr], (oldResponse) => {
+      if (!oldResponse || !Array.isArray(oldResponse.data)) return oldResponse;
+      return {
+        ...oldResponse,
+        data: oldResponse.data.filter((inv) => String(inv.id) !== invIdStr),
+      };
+    });
+  }
+
+  if (invIdStr) {
+    queryClient.setQueryData(["my-workspace-invitations"], (oldList) => {
+      if (!Array.isArray(oldList)) return oldList;
+      return oldList.filter((inv) => String(inv.id) !== invIdStr);
+    });
+  }
+
+  if (wsIdStr && payload?.member?.user_id) {
+    const memberUserIdStr = String(payload.member.user_id);
+    queryClient.setQueryData(["workspace-members", wsIdStr], (oldResponse) => {
+      if (!oldResponse || !Array.isArray(oldResponse.data)) return oldResponse;
+      const exists = oldResponse.data.some(
+        (m) => String(m.user_id) === memberUserIdStr
+      );
+      return {
+        ...oldResponse,
+        data: exists
+          ? oldResponse.data.map((m) =>
+              String(m.user_id) === memberUserIdStr
+                ? { ...m, ...payload.member }
+                : m
+            )
+          : [...oldResponse.data, payload.member],
+      };
+    });
+
+    queryClient.setQueryData(["workspace-overview", wsIdStr], (oldResponse) => {
+      if (!oldResponse || !oldResponse.data) return oldResponse;
+      const roster = Array.isArray(oldResponse.data.squad_roster)
+        ? oldResponse.data.squad_roster
+        : [];
+      const alreadyInRoster = roster.some(
+        (m) => String(m.user_id) === memberUserIdStr
+      );
+      if (alreadyInRoster) return oldResponse;
+
+      const newRosterEntry = {
+        id: String(payload.member.id),
+        user_id: memberUserIdStr,
+        name: payload.member.full_name || payload.member.email || "Member",
+        roleLabel: payload.member.job_title || "Workspace Member",
+        job_title: payload.member.job_title || "",
+        workspace_role: payload.member.role || "member",
+        avatar_url: payload.member.avatar_url || "",
+        active_tasks_count: 0,
+      };
+      const prevCount = Number(oldResponse.data.workspace?.member_count) || roster.length;
+      return {
+        ...oldResponse,
+        data: {
+          ...oldResponse.data,
+          workspace: oldResponse.data.workspace
+            ? {
+                ...oldResponse.data.workspace,
+                member_count: prevCount + 1,
+              }
+            : oldResponse.data.workspace,
+          squad_roster: [...roster, newRosterEntry],
+        },
+      };
+    });
+  }
+
+  if (isAccepter && payload?.workspace?.id) {
+    upsertWorkspaceIntoCaches(
+      queryClient,
+      payload.workspace,
+      payload.workspace.role
+    );
+  }
+
+  if (wsIdStr) {
+    if (!isAccepter && invitedUserId) {
+      updateFriendWorkspaceMembershipInCache(queryClient, {
+        friendUserId: invitedUserId,
+        workspace: payload?.workspace || { id: wsIdStr },
+        mode: "joined",
+      });
+    } else if (isAccepter && payload?.invited_by_id) {
+      updateFriendWorkspaceMembershipInCache(queryClient, {
+        friendUserId: payload.invited_by_id,
+        workspace: payload?.workspace || { id: wsIdStr },
+        mode: "joined",
+      });
+    }
+  }
+};
+
+export const applyWorkspaceInvitationRemovedToCache = (queryClient, payload) => {
+  const wsIdStr = payload?.workspace_id ? String(payload.workspace_id) : null;
+  const invIdStr = payload?.invitation_id ? String(payload.invitation_id) : null;
+
+  if (wsIdStr && invIdStr) {
+    queryClient.setQueryData(["workspace-invitations", wsIdStr], (oldResponse) => {
+      if (!oldResponse || !Array.isArray(oldResponse.data)) return oldResponse;
+      return {
+        ...oldResponse,
+        data: oldResponse.data.filter((inv) => String(inv.id) !== invIdStr),
+      };
+    });
+  }
+
+  if (invIdStr) {
+    queryClient.setQueryData(["my-workspace-invitations"], (oldList) => {
+      if (!Array.isArray(oldList)) return oldList;
+      return oldList.filter((inv) => String(inv.id) !== invIdStr);
+    });
+  }
+
+  if (wsIdStr && payload?.invited_user_id) {
+    updateFriendWorkspaceMembershipInCache(queryClient, {
+      friendUserId: payload.invited_user_id,
+      workspace: { id: wsIdStr },
+      mode: "invite_cleared",
+    });
+  }
+};
+
+export const applyWorkspaceMemberRemovedToCache = (queryClient, payload) => {
+  const wsIdStr = payload?.workspace_id ? String(payload.workspace_id) : null;
+  const userIdStr = payload?.user_id ? String(payload.user_id) : null;
+  if (!wsIdStr || !userIdStr) return;
+
+  queryClient.setQueryData(["workspace-members", wsIdStr], (oldResponse) => {
+    if (!oldResponse || !Array.isArray(oldResponse.data)) return oldResponse;
+    return {
+      ...oldResponse,
+      data: oldResponse.data.filter((m) => String(m.user_id) !== userIdStr),
+    };
+  });
+
+  updateFriendWorkspaceMembershipInCache(queryClient, {
+    friendUserId: userIdStr,
+    workspace: { id: wsIdStr },
+    mode: "removed",
+  });
+};

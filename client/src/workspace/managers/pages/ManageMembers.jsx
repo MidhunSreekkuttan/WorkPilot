@@ -272,6 +272,7 @@ const ManageMembers = () => {
         ["workspace-members", workspaceId],
         ["workspace-dashboard"],
         ["dashboard"],
+        ["friends"],
         ["notifications-unread-count"],
         ["notifications-feed"],
       ],
@@ -314,6 +315,7 @@ const ManageMembers = () => {
         ["workspace-overview", workspaceId],
         ["workspace-dashboard"],
         ["dashboard"],
+        ["friends"],
       ],
       onSuccess: () => {
         toast.success("Invitation revoked.");

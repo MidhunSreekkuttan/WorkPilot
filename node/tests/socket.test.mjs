@@ -415,3 +415,97 @@ test("HTTP /internal/events/emit delivers realtime events to authenticated Socke
     }
   }
 });
+
+test("HTTP /internal/events/emit delivers workspace invitation acceptance to inviter and invited rooms only", async () => {
+  const { httpServer, io } = createRealtimeServer({ graceMs: 50 });
+
+  await new Promise((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
+  const address = httpServer.address();
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  const connectPollingUser = async (userId) => {
+    const handshakeResp = await fetch(`${baseUrl}/socket.io/?EIO=4&transport=polling`);
+    const handshakeText = await handshakeResp.text();
+    const { sid } = JSON.parse(handshakeText.slice(1));
+    const token = jwt.sign({ user_id: userId }, process.env.JWT_SECRET, {
+      algorithm: "HS256",
+    });
+    const connectResp = await fetch(
+      `${baseUrl}/socket.io/?EIO=4&transport=polling&sid=${encodeURIComponent(sid)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=UTF-8" },
+        body: `40${JSON.stringify({ token })}`,
+      }
+    );
+    assert.equal(connectResp.status, 200);
+    const initialPoll = await fetch(
+      `${baseUrl}/socket.io/?EIO=4&transport=polling&sid=${encodeURIComponent(sid)}`
+    );
+    assert.equal(initialPoll.status, 200);
+    await initialPoll.text();
+    return sid;
+  };
+
+  try {
+    const inviterSid = await connectPollingUser("ws-inviter-1");
+    const invitedSid = await connectPollingUser("ws-friend-2");
+
+    const emitResp = await fetch(`${baseUrl}/internal/events/emit`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Internal-Secret": REALTIME_INTERNAL_SECRET,
+      },
+      body: JSON.stringify({
+        events: [
+          {
+            userIds: ["ws-inviter-1"],
+            event: "workspace:invitation_accepted",
+            payload: {
+              workspace_id: "ws-exam-1",
+              invitation_id: "inv-exam-1",
+              invited_user_id: "ws-friend-2",
+              workspace: { id: "ws-exam-1", name: "exam" },
+            },
+          },
+          {
+            userIds: ["ws-friend-2"],
+            event: "workspace:member_joined",
+            payload: {
+              workspace_id: "ws-exam-1",
+              user_id: "ws-friend-2",
+              workspace: { id: "ws-exam-1", name: "exam", role: "member" },
+            },
+          },
+        ],
+      }),
+    });
+    assert.equal(emitResp.status, 200);
+    const emitJson = await emitResp.json();
+    assert.equal(emitJson.ok, true);
+    assert.equal(emitJson.emitted, 2);
+    assert.equal(emitJson.targets, 2);
+
+    const inviterPoll = await fetch(
+      `${baseUrl}/socket.io/?EIO=4&transport=polling&sid=${encodeURIComponent(inviterSid)}`
+    );
+    const inviterText = await inviterPoll.text();
+    assert.ok(inviterText.includes("workspace:invitation_accepted"), inviterText);
+    assert.ok(inviterText.includes("inv-exam-1"), inviterText);
+    assert.ok(!inviterText.includes("workspace:member_joined"), inviterText);
+
+    const invitedPoll = await fetch(
+      `${baseUrl}/socket.io/?EIO=4&transport=polling&sid=${encodeURIComponent(invitedSid)}`
+    );
+    const invitedText = await invitedPoll.text();
+    assert.ok(invitedText.includes("workspace:member_joined"), invitedText);
+    assert.ok(invitedText.includes("ws-exam-1"), invitedText);
+    assert.ok(!invitedText.includes("workspace:invitation_accepted"), invitedText);
+  } finally {
+    await new Promise((resolve) => io.close(() => resolve()));
+    if (httpServer.listening) {
+      await new Promise((resolve) => httpServer.close(() => resolve()));
+    }
+  }
+});

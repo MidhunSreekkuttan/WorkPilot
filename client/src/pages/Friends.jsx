@@ -29,6 +29,7 @@ import {
   applyFriendRequestAcceptedToCache,
   applyFriendRequestClearedToCache,
   applyFriendRequestSentToCache,
+  updateFriendWorkspaceMembershipInCache,
 } from "../configs/realtimeCache";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../configs/UseBtn";
 import { extractApiError } from "../configs/workspaceHelpers";
@@ -499,11 +500,22 @@ const Friends = () => {
             : ["workspace-members"],
           ["workspace-dashboard"],
           ["dashboard"],
+          ["friends"],
           ["notifications-unread-count"],
           ["notifications-feed"],
         ];
       },
-      onSuccess: (_res, { workspaceName, friendName }) => {
+      onSuccess: (
+        _res,
+        { friendId, workspaceId, workspaceName, friendName }
+      ) => {
+        if (friendId && workspaceId) {
+          updateFriendWorkspaceMembershipInCache(queryClient, {
+            friendUserId: friendId,
+            workspace: { id: workspaceId, name: workspaceName },
+            mode: "invite_pending",
+          });
+        }
         setInviteTargetFriend(null);
         setInviteModalError("");
         toast.success(`Invited ${friendName} to ${workspaceName}.`);
@@ -579,13 +591,81 @@ const Friends = () => {
     [cancelMutation]
   );
 
+  const getFriendInviteEligibility = useCallback(
+    (friend) => {
+      if (managedWorkspaces.length === 0) {
+        return {
+          invitableWorkspaces: [],
+          canInvite: false,
+          inviteDisabledReason: "Create a workspace to invite",
+        };
+      }
+
+      const memberWorkspaceIds = new Set([
+        ...(Array.isArray(friend?.shared_workspaces)
+          ? friend.shared_workspaces.map((ws) => String(ws?.id ?? ws))
+          : []),
+        ...(Array.isArray(friend?.shared_workspace_ids)
+          ? friend.shared_workspace_ids.map((id) => String(id))
+          : []),
+      ]);
+      const pendingInviteIds = new Set(
+        (friend?.pending_workspace_invite_ids || []).map((id) => String(id))
+      );
+
+      const invitableWorkspaces = managedWorkspaces.filter((ws) => {
+        const wsId = String(ws?.id);
+        return !memberWorkspaceIds.has(wsId) && !pendingInviteIds.has(wsId);
+      });
+
+      if (invitableWorkspaces.length > 0) {
+        return {
+          invitableWorkspaces,
+          canInvite: true,
+          inviteDisabledReason: "",
+        };
+      }
+
+      const hasPending = managedWorkspaces.some((ws) =>
+        pendingInviteIds.has(String(ws?.id))
+      );
+      const hasMember = managedWorkspaces.some((ws) =>
+        memberWorkspaceIds.has(String(ws?.id))
+      );
+
+      let inviteDisabledReason = "Already a member of all your workspaces";
+      if (hasPending && !hasMember) {
+        inviteDisabledReason = "Invitation already pending";
+      } else if (hasPending && hasMember) {
+        inviteDisabledReason =
+          "Already a member or has a pending invitation for all your workspaces";
+      }
+
+      return {
+        invitableWorkspaces: [],
+        canInvite: false,
+        inviteDisabledReason,
+      };
+    },
+    [managedWorkspaces]
+  );
+
+  const invitableWorkspacesForTarget = useMemo(
+    () =>
+      inviteTargetFriend
+        ? getFriendInviteEligibility(inviteTargetFriend).invitableWorkspaces
+        : [],
+    [inviteTargetFriend, getFriendInviteEligibility]
+  );
+
   const handleOpenWorkspaceInvite = useCallback(
     (friend) => {
-      if (managedWorkspaces.length === 0) return;
+      const { canInvite } = getFriendInviteEligibility(friend);
+      if (!canInvite) return;
       setInviteModalError("");
       setInviteTargetFriend(friend);
     },
-    [managedWorkspaces.length]
+    [getFriendInviteEligibility]
   );
 
   const handleSubmitWorkspaceInvite = useCallback(
@@ -594,6 +674,7 @@ const Friends = () => {
         (ws) => String(ws.id) === String(workspaceId)
       );
       inviteWorkspaceMutation.mutate({
+        friendId: friend.id,
         workspaceId,
         workspaceName: targetWs?.name || "workspace",
         email: friend.email,
@@ -794,17 +875,26 @@ const Friends = () => {
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {friends.map((friend) => (
-                      <FriendCard
-                        key={friend.id}
-                        friend={friend}
-                        isOnline={isUserOnline(friend.id)}
-                        hasManagedWorkspaces={managedWorkspaces.length > 0}
-                        onMessage={handleMessageFriend}
-                        onInvite={handleOpenWorkspaceInvite}
-                        onRemove={setFriendToRemove}
-                      />
-                    ))}
+                    {friends.map((friend) => {
+                      const {
+                        invitableWorkspaces,
+                        canInvite,
+                        inviteDisabledReason,
+                      } = getFriendInviteEligibility(friend);
+                      return (
+                        <FriendCard
+                          key={friend.id}
+                          friend={friend}
+                          isOnline={isUserOnline(friend.id)}
+                          invitableWorkspaces={invitableWorkspaces}
+                          canInvite={canInvite}
+                          inviteDisabledReason={inviteDisabledReason}
+                          onMessage={handleMessageFriend}
+                          onInvite={handleOpenWorkspaceInvite}
+                          onRemove={setFriendToRemove}
+                        />
+                      );
+                    })}
                   </div>
                 )}
               </>
@@ -989,7 +1079,7 @@ const Friends = () => {
         <InviteToWorkspaceModal
           key={inviteTargetFriend?.id || "invite-closed"}
           friend={inviteTargetFriend}
-          managedWorkspaces={managedWorkspaces}
+          managedWorkspaces={invitableWorkspacesForTarget}
           isPending={inviteWorkspaceMutation.isPending}
           serverError={inviteModalError}
           onClose={() => setInviteTargetFriend(null)}
