@@ -16,6 +16,7 @@ import {
   FaFolderOpen,
   FaLayerGroup,
   FaListUl,
+  FaLock,
   FaPlus,
   FaSearch,
   FaSpinner,
@@ -338,6 +339,10 @@ const WorkspaceProjects = () => {
       lead: p.created_by_name || "Manager",
       memberCount: Number(p.member_count) || 0,
       isMember: Boolean(p.is_member),
+      canAccess:
+        p.can_access !== undefined
+          ? Boolean(p.can_access)
+          : isManager || Boolean(p.is_member),
       members: Array.isArray(p.members)
         ? p.members.map((m) => ({
           membershipId: String(m.membership_id || m.id),
@@ -578,12 +583,25 @@ const WorkspaceProjects = () => {
                   0,
                   project.memberCount - visibleMembers.length
                 );
+                const isLocked = !project.canAccess;
 
                 return (
                   <article
                     key={project.id}
-                    onClick={() => navigate(project.id)}
-                    className="bg-panel dark:bg-surface-container rounded-2xl p-5 sm:p-6 border border-outline-variant/40 shadow-level-2 card-kinetic-interactive flex flex-col justify-between gap-5 cursor-pointer group"
+                    onClick={
+                      isLocked ? undefined : () => navigate(project.id)
+                    }
+                    title={
+                      isLocked
+                        ? "You must be added to this project to view its details"
+                        : undefined
+                    }
+                    aria-disabled={isLocked}
+                    className={`rounded-2xl p-5 sm:p-6 border shadow-level-2 flex flex-col justify-between gap-5 ${
+                      isLocked
+                        ? "bg-panel/75 dark:bg-surface-container/75 border-outline-variant/30 opacity-85 cursor-not-allowed select-none"
+                        : "bg-panel dark:bg-surface-container border-outline-variant/40 card-kinetic-interactive cursor-pointer group"
+                    }`}
                   >
                     <div className="flex flex-col gap-3">
                       {/* Top Meta Row */}
@@ -609,9 +627,23 @@ const WorkspaceProjects = () => {
 
                       {/* Title & Description */}
                       <div>
-                        <h2 className="text-headline-sm text-text-main font-bold group-hover:text-brand-orange transition-colors">
-                          {project.name}
-                        </h2>
+                        <div className="flex items-center justify-between gap-2">
+                          <h2
+                            className={`text-headline-sm font-bold ${
+                              isLocked
+                                ? "text-text-main/90"
+                                : "text-text-main group-hover:text-brand-orange transition-colors"
+                            }`}
+                          >
+                            {project.name}
+                          </h2>
+                          {isLocked && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-container-highest border border-outline-variant/40 text-[10px] font-mono font-semibold text-text-muted shrink-0">
+                              <FaLock className="text-[9px]" />
+                              Project Members Only
+                            </span>
+                          )}
+                        </div>
                         <p className="text-body-sm text-text-muted mt-1 line-clamp-2 leading-relaxed">
                           {project.description ||
                             "No project scope summary added yet."}
@@ -677,9 +709,21 @@ const WorkspaceProjects = () => {
                             <FaClock className="text-[10px] text-brand-orange" />
                             {project.dueDate || "No due date"}
                           </span>
-                          <span className="inline-flex items-center gap-1 text-label-md text-brand-orange font-semibold group-hover:translate-x-0.5 transition-transform">
-                            Open <FaArrowRight className="text-[10px]" />
-                          </span>
+                          {isLocked ? (
+                            <button
+                              type="button"
+                              disabled
+                              title="You must be added to this project to view its details"
+                              className="inline-flex items-center gap-1.5 text-label-md text-text-muted opacity-55 cursor-not-allowed"
+                            >
+                              <FaLock className="text-[10px]" />
+                              <span>Locked</span>
+                            </button>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-label-md text-brand-orange font-semibold group-hover:translate-x-0.5 transition-transform">
+                              Open <FaArrowRight className="text-[10px]" />
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -696,19 +740,38 @@ const WorkspaceProjects = () => {
                   0,
                   project.memberCount - visibleMembers.length
                 );
+                const isLocked = !project.canAccess;
 
                 return (
                   <div
                     key={project.id}
-                    onClick={() => navigate(project.id)}
-                    className="p-4 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 table-row-kinetic cursor-pointer group"
+                    onClick={
+                      isLocked ? undefined : () => navigate(project.id)
+                    }
+                    title={
+                      isLocked
+                        ? "You must be added to this project to view its details"
+                        : undefined
+                    }
+                    aria-disabled={isLocked}
+                    className={`p-4 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
+                      isLocked
+                        ? "opacity-75 cursor-not-allowed select-none"
+                        : "table-row-kinetic cursor-pointer group"
+                    }`}
                   >
                     <div className="flex flex-col gap-1.5 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="px-2 py-0.5 rounded bg-card dark:bg-surface-container-highest border border-outline-variant/40 text-xs font-mono font-bold text-brand-orange">
                           {project.code}
                         </span>
-                        <h3 className="text-title-md font-bold text-text-main group-hover:text-brand-orange transition-colors truncate">
+                        <h3
+                          className={`text-title-md font-bold truncate ${
+                            isLocked
+                              ? "text-text-main/90"
+                              : "text-text-main group-hover:text-brand-orange transition-colors"
+                          }`}
+                        >
                           {project.name}
                         </h3>
                         <span
@@ -716,6 +779,12 @@ const WorkspaceProjects = () => {
                         >
                           {project.statusDisplay}
                         </span>
+                        {isLocked && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-container-highest border border-outline-variant/40 text-[10px] font-mono font-semibold text-text-muted">
+                            <FaLock className="text-[9px]" />
+                            Project Members Only
+                          </span>
+                        )}
                       </div>
                       <p className="text-body-sm text-text-muted truncate">
                         {project.description ||
@@ -766,7 +835,18 @@ const WorkspaceProjects = () => {
                         {project.dueDate || "No due date"}
                       </span>
 
-                      <FaArrowRight className="text-xs text-text-muted group-hover:text-brand-orange group-hover:translate-x-1 transition-all" />
+                      {isLocked ? (
+                        <button
+                          type="button"
+                          disabled
+                          title="You must be added to this project to view its details"
+                          className="text-text-muted opacity-60 cursor-not-allowed"
+                        >
+                          <FaLock className="text-xs" />
+                        </button>
+                      ) : (
+                        <FaArrowRight className="text-xs text-text-muted group-hover:text-brand-orange group-hover:translate-x-1 transition-all" />
+                      )}
                     </div>
                   </div>
                 );

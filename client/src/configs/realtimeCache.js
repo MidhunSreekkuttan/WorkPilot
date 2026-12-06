@@ -1198,3 +1198,89 @@ export const applyWorkspaceMemberRemovedToCache = (queryClient, payload) => {
     mode: "removed",
   });
 };
+
+export const applyProjectMembershipChangedToCache = (
+  queryClient,
+  payload,
+  currentUserId = null
+) => {
+  const wsIdStr = payload?.workspace_id ? String(payload.workspace_id) : null;
+  const projectIdStr = payload?.project_id ? String(payload.project_id) : null;
+  const targetUserIdStr = payload?.user_id ? String(payload.user_id) : null;
+  const action = payload?.action;
+  if (!wsIdStr || !projectIdStr) return;
+
+  const affectsCurrentUser = Boolean(
+    currentUserId && targetUserIdStr && String(currentUserId) === targetUserIdStr
+  );
+
+  if (affectsCurrentUser && (action === "added" || action === "removed")) {
+    const nextAssigned = action === "added";
+
+    queryClient.setQueryData(["workspace-projects", wsIdStr], (oldResponse) => {
+      if (!oldResponse || !Array.isArray(oldResponse.data)) return oldResponse;
+      return {
+        ...oldResponse,
+        data: oldResponse.data.map((proj) => {
+          if (String(proj.id) !== projectIdStr) return proj;
+          const nextMembers =
+            action === "removed" && Array.isArray(proj.members)
+              ? proj.members.filter(
+                  (m) =>
+                    String(m.user_id || "") !== targetUserIdStr &&
+                    String(m.membership_id || "") !==
+                      String(payload?.membership_id || "")
+                )
+              : proj.members;
+          return {
+            ...proj,
+            is_member: nextAssigned,
+            can_access: nextAssigned,
+            members: nextMembers,
+          };
+        }),
+      };
+    });
+
+    queryClient.setQueryData(["workspace-overview", wsIdStr], (oldResponse) => {
+      if (!oldResponse?.data || !Array.isArray(oldResponse.data.projects)) {
+        return oldResponse;
+      }
+      const isManager = oldResponse.data.workspace?.role === "manager";
+      return {
+        ...oldResponse,
+        data: {
+          ...oldResponse.data,
+          projects: oldResponse.data.projects.map((proj) => {
+            if (String(proj.id) !== projectIdStr) return proj;
+            return {
+              ...proj,
+              is_member: nextAssigned,
+              can_access: isManager ? true : nextAssigned,
+            };
+          }),
+        },
+      };
+    });
+
+    if (action === "removed") {
+      queryClient.setQueryData(
+        ["project-details", wsIdStr, projectIdStr],
+        (oldResponse) => {
+          if (!oldResponse?.data) return oldResponse;
+          return {
+            ...oldResponse,
+            data: {
+              ...oldResponse.data,
+              is_member: false,
+              can_access: false,
+            },
+          };
+        }
+      );
+      queryClient.removeQueries({
+        queryKey: ["project-tasks", wsIdStr, projectIdStr],
+      });
+    }
+  }
+};

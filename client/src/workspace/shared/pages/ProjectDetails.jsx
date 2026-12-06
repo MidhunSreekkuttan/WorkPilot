@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Helmet } from "react-helmet-async";
+import { FaLock } from "react-icons/fa";
 import {
   useNavigate,
   useOutletContext,
@@ -70,8 +71,23 @@ const ProjectDetails = () => {
     `/workspaces/${workspaceId}/projects/${projectId}/`,
     {
       enabled: Boolean(workspaceId && projectId),
+      retry: (failureCount, err) => {
+        const errStatus = err?.response?.status;
+        if (errStatus === 401 || errStatus === 403 || errStatus === 404) {
+          return false;
+        }
+        return failureCount < 2;
+      },
     }
   );
+
+  const projectStatus = projectError?.response?.status;
+  const isAccessDeniedError = projectStatus === 403;
+  const cachedCanAccess = projectResponse?.data?.can_access;
+  const hasProjectAccess =
+    Boolean(projectResponse?.data) &&
+    !isAccessDeniedError &&
+    cachedCanAccess !== false;
 
   const {
     data: tasksResponse,
@@ -83,7 +99,7 @@ const ProjectDetails = () => {
     ["project-tasks", workspaceId, projectId],
     `/workspaces/${workspaceId}/projects/${projectId}/tasks/`,
     {
-      enabled: Boolean(workspaceId && projectId),
+      enabled: Boolean(workspaceId && projectId && hasProjectAccess),
       retry: false,
     }
   );
@@ -92,7 +108,7 @@ const ProjectDetails = () => {
     ["workspace-members", workspaceId],
     `/workspaces/${workspaceId}/members/`,
     {
-      enabled: Boolean(workspaceId) && isManager,
+      enabled: Boolean(workspaceId && isManager && hasProjectAccess),
     }
   );
 
@@ -104,7 +120,11 @@ const ProjectDetails = () => {
       `/workspaces/${workspaceId}/projects/${projectId}/tasks/${inspectedTask?.id}/comments/`,
       {
         enabled: Boolean(
-          workspaceId && projectId && inspectedTask?.id && !tasksForbidden
+          workspaceId &&
+            projectId &&
+            inspectedTask?.id &&
+            hasProjectAccess &&
+            !tasksForbidden
         ),
       }
     );
@@ -115,7 +135,11 @@ const ProjectDetails = () => {
       `/workspaces/${workspaceId}/projects/${projectId}/tasks/${inspectedTask?.id}/attachments/`,
       {
         enabled: Boolean(
-          workspaceId && projectId && inspectedTask?.id && !tasksForbidden
+          workspaceId &&
+            projectId &&
+            inspectedTask?.id &&
+            hasProjectAccess &&
+            !tasksForbidden
         ),
       }
     );
@@ -153,6 +177,7 @@ const ProjectDetails = () => {
       ),
     {
       invalidateKeys: projectMutationInvalidateKeys,
+      refetchType: "all",
       onSuccess: () => {
         toast.success("Contributor added to project.");
         setIsMemberModalOpen(false);
@@ -170,6 +195,7 @@ const ProjectDetails = () => {
       ),
     {
       invalidateKeys: projectMutationInvalidateKeys,
+      refetchType: "all",
       onSuccess: () => {
         toast.success("Contributor removed from project.");
         setContributorToRemove(null);
@@ -395,12 +421,56 @@ const ProjectDetails = () => {
     setOnlyMine(false);
   }, []);
 
-  if (isProjectLoading && !projectResponse) {
+  if (isProjectLoading && !projectResponse && !isProjectError) {
     return (
       <WorkspaceSkeleton
         variant="project-detail"
         message="Loading project details & audit trail..."
       />
+    );
+  }
+
+  const isAccessRestricted =
+    isAccessDeniedError || (Boolean(rawProject) && rawProject.can_access === false);
+
+  if (isAccessRestricted) {
+    return (
+      <>
+        <Helmet>
+          <title>WorkPilot | Access Restricted</title>
+        </Helmet>
+        <div className="min-h-[calc(100vh-7.5rem)] surface-level-0 flex items-center justify-center px-6 py-10">
+          <div className="w-full max-w-lg bg-panel dark:bg-surface-container rounded-2xl p-8 border border-outline-variant/40 shadow-level-2 flex flex-col items-center text-center gap-4">
+            <div className="w-14 h-14 rounded-2xl bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center">
+              <FaLock className="text-xl" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-brand-orange">
+                Project Members Only
+              </span>
+              <h1 className="text-headline-sm font-bold text-text-main">
+                Access Restricted
+              </h1>
+            </div>
+            <p className="text-body-md text-text-muted leading-relaxed">
+              {extractApiError(
+                projectError,
+                "Only project members and workspace managers can access this project."
+              )}
+            </p>
+            <p className="text-xs font-mono text-text-muted bg-surface-container-lowest px-3.5 py-2.5 rounded-xl border border-outline-variant/30">
+              Ask a workspace manager to add you to this project squad to view
+              its details, tasks, and attachments.
+            </p>
+            <PrimaryBtn
+              type="button"
+              onClick={handleBackToProjects}
+              text="Back to Workspace Projects"
+              className="mt-1 px-5 py-2.5 rounded-xl"
+            />
+          </div>
+        </div>
+      </>
     );
   }
 

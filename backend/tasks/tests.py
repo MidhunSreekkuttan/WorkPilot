@@ -8,7 +8,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from projects.models import Project, ProjectMembership
-from tasks.models import Task
+from tasks.models import Task, TaskAttachment, TaskComment
 from workspaces.models import Workspace, WorkspaceMembership
 
 User = get_user_model()
@@ -271,3 +271,141 @@ class WorkspaceAndMemberTasksAPITests(APITestCase):
             self.client.delete(attach_detail_url).status_code,
             status.HTTP_204_NO_CONTENT,
         )
+
+    def test_unassigned_member_blocked_on_project_tasks_comments_attachments_and_filter(self):
+        beta_comment = TaskComment.objects.create(
+            task=self.beta_task,
+            author=self.manager_user,
+            content="Private infra comment",
+        )
+        beta_att = TaskAttachment.objects.create(
+            task=self.beta_task,
+            uploaded_by=self.manager_user,
+            original_filename="infra.key",
+            content_type="text/plain",
+            size_bytes=5,
+            file_data=b"12345",
+        )
+
+        # Second workspace manager NOT added to project_beta still has full access
+        second_manager = User.objects.create_user(
+            email="mgr2@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="Liam",
+            last_name="Ross",
+        )
+        WorkspaceMembership.objects.create(
+            workspace=self.workspace,
+            user=second_manager,
+            role=WorkspaceMembership.Role.MANAGER,
+        )
+
+        beta_tasks_url = reverse(
+            "task-list-create",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "project_id": self.project_beta.id,
+            },
+        )
+        beta_detail_url = reverse(
+            "task-detail",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "project_id": self.project_beta.id,
+                "task_id": self.beta_task.id,
+            },
+        )
+        beta_comments_url = reverse(
+            "task-comments",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "project_id": self.project_beta.id,
+                "task_id": self.beta_task.id,
+            },
+        )
+        beta_comment_detail_url = reverse(
+            "task-comment-detail",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "project_id": self.project_beta.id,
+                "task_id": self.beta_task.id,
+                "comment_id": beta_comment.id,
+            },
+        )
+        beta_attachments_url = reverse(
+            "task-attachments",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "project_id": self.project_beta.id,
+                "task_id": self.beta_task.id,
+            },
+        )
+        beta_download_url = reverse(
+            "task-attachment-download",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "project_id": self.project_beta.id,
+                "task_id": self.beta_task.id,
+                "attachment_id": beta_att.id,
+            },
+        )
+
+        self.client.force_authenticate(user=self.member_user)
+        # Regular member allowed on own project filter, blocked with 403 on unassigned project filter
+        self.assertEqual(
+            self.client.get(
+                self.workspace_tasks_url,
+                {"project": str(self.project_alpha.id)},
+            ).status_code,
+            status.HTTP_200_OK,
+        )
+        self.assertEqual(
+            self.client.get(
+                self.workspace_tasks_url,
+                {"project": str(self.project_beta.id)},
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        for url in (
+            beta_tasks_url,
+            beta_detail_url,
+            beta_comments_url,
+            beta_attachments_url,
+            beta_download_url,
+        ):
+            self.assertEqual(self.client.get(url).status_code, status.HTTP_403_FORBIDDEN)
+
+        self.assertEqual(
+            self.client.patch(
+                beta_detail_url, data={"status": "completed"}, format="json"
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.post(
+                beta_comments_url, data={"content": "Nope"}, format="json"
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.delete(beta_comment_detail_url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Workspace manager without ProjectMembership has full access
+        self.client.force_authenticate(user=second_manager)
+        self.assertEqual(
+            self.client.get(
+                self.workspace_tasks_url,
+                {"project": str(self.project_beta.id)},
+            ).status_code,
+            status.HTTP_200_OK,
+        )
+        self.assertEqual(self.client.get(beta_tasks_url).status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get(beta_detail_url).status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get(beta_comments_url).status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get(beta_attachments_url).status_code, status.HTTP_200_OK)
+        dl = self.client.get(beta_download_url)
+        self.assertEqual(dl.status_code, status.HTTP_200_OK)
+        self.assertEqual(b"".join(dl.streaming_content), b"12345")

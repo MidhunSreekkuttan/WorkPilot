@@ -27,6 +27,7 @@ import {
   applyNotificationDeletedToCache,
   applyNotificationReadAllToCache,
   applyNotificationReadToCache,
+  applyProjectMembershipChangedToCache,
   applyWorkspaceInvitationAcceptedToCache,
   applyWorkspaceInvitationCreatedToCache,
   applyWorkspaceInvitationRemovedToCache,
@@ -148,7 +149,12 @@ export const SocketContextProvider = ({ children }) => {
         ["friends-discover"],
       ];
       if (isReconnect) {
-        keysToInvalidate.push(["chats"]);
+        keysToInvalidate.push(
+          ["chats"],
+          ["workspace-projects"],
+          ["project-details"],
+          ["workspace-overview"]
+        );
       }
       for (const queryKey of keysToInvalidate) {
         queryClient.invalidateQueries({
@@ -366,6 +372,35 @@ export const SocketContextProvider = ({ children }) => {
       });
 
       // Real-time notifications
+      const invalidateProjectQueries = (wsId, projId = null) => {
+        if (!wsId) return;
+        const wId = String(wsId);
+        const keys = [
+          ["workspace-projects", wId],
+          ["workspace-overview", wId],
+          ["workspace-detail", wId],
+          ["workspace-tasks", wId],
+          ["my-tasks", wId],
+          ["workspace-dashboard"],
+          ["dashboard"],
+        ];
+        if (projId) {
+          const pId = String(projId);
+          keys.push(
+            ["project-details", wId, pId],
+            ["project-tasks", wId, pId]
+          );
+        } else {
+          keys.push(["project-details", wId], ["project-tasks", wId]);
+        }
+        keys.forEach((queryKey) => {
+          queryClient.invalidateQueries({
+            queryKey,
+            refetchType: "all",
+          });
+        });
+      };
+
       client.on("notification:new", (payload) => {
         if (cancelled || !payload) return;
         const notif = payload?.notification || (payload?.id ? payload : null);
@@ -374,6 +409,13 @@ export const SocketContextProvider = ({ children }) => {
           queryKey: ["dashboard"],
           refetchType: "active",
         });
+        if (
+          notif?.workspace_id &&
+          (notif.notification_type === "project_member_added" ||
+            notif.notification_type === "project_status_changed")
+        ) {
+          invalidateProjectQueries(notif.workspace_id, notif.project_id);
+        }
         notifySubscribers("notification:new", payload);
 
         if (
@@ -660,6 +702,31 @@ export const SocketContextProvider = ({ children }) => {
           refetchType: "all",
         });
         notifySubscribers("workspace:member_removed", payload);
+      });
+
+      client.on("project:membership_changed", (payload) => {
+        if (cancelled || !payload) return;
+        applyProjectMembershipChangedToCache(
+          queryClient,
+          payload,
+          currentUserId
+        );
+        invalidateProjectQueries(payload.workspace_id, payload.project_id);
+        notifySubscribers("project:membership_changed", payload);
+
+        if (
+          payload.action === "removed" &&
+          payload.user_id &&
+          String(payload.user_id) === String(currentUserId)
+        ) {
+          toast.info(
+            `You were removed from project "${payload.project_name || "project"}".`,
+            {
+              toastId: `project-member-removed-${payload.project_id}`,
+              autoClose: 4500,
+            }
+          );
+        }
       });
     };
 

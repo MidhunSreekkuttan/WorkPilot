@@ -126,6 +126,11 @@ const Workspace = () => {
                 dueDate: formatShortDate(p.due_date),
                 createdByName: p.created_by_name || "",
                 memberCount: Number(p.member_count) || 0,
+                isMember: Boolean(p.is_member),
+                canAccess:
+                    p.can_access !== undefined
+                        ? Boolean(p.can_access)
+                        : isManager || Boolean(p.is_member),
                 members: Array.isArray(p.members)
                     ? p.members.map((m) => ({
                         membershipId: String(m.membership_id),
@@ -138,7 +143,7 @@ const Workspace = () => {
                     : [],
             };
         });
-    }, [overview.projects]);
+    }, [overview.projects, isManager]);
 
     const tasks = useMemo(() => {
         const apiTasks = Array.isArray(overview.tasks) ? overview.tasks : [];
@@ -396,8 +401,12 @@ const Workspace = () => {
     }, []);
 
     const handleOpenProject = useCallback(
-        (projId) => navigate(`projects/${projId}`),
-        [navigate]
+        (projId) => {
+            const target = projects.find((p) => p.id === String(projId));
+            if (target && !target.canAccess) return;
+            navigate(`projects/${projId}`);
+        },
+        [navigate, projects]
     );
     const handleNavigateProjects = useCallback(() => navigate("projects"), [navigate]);
     const handleNavigateMyTasks = useCallback(() => navigate("my-tasks"), [navigate]);

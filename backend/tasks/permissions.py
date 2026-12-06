@@ -2,28 +2,21 @@ from django.shortcuts import get_object_or_404
 
 from rest_framework.exceptions import PermissionDenied
 
-from projects.models import ProjectMembership
-from projects.permissions import get_workspace_project
+from projects.permissions import (
+    get_workspace_project,
+    require_project_member_or_manager,
+)
 
 from .models import Task
 
+
 def get_project_context(user, workspace_id, project_id):
-    
     membership, project = get_workspace_project(
         user,
         workspace_id,
-        project_id
+        project_id,
     )
-    
-    if membership.role != membership.Role.MANAGER:
-        is_project_member = ProjectMembership.objects.filter(
-            project=project,
-            membership=membership
-        ).exists()
-        
-        if not is_project_member:
-            raise PermissionDenied("You must be a project member to access these tasks.")
-        
+    require_project_member_or_manager(membership, project)
     return membership, project
 
 def get_task_context(user, workspace_id, project_id, task_id):

@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import Count, Exists, OuterRef, Prefetch, Q
+from django.db.models import BooleanField, Count, Exists, OuterRef, Prefetch, Q, Value
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
@@ -25,7 +25,13 @@ from workspaces.permissions import (
 )
 
 from .models import Project, ProjectMembership
-from .permissions import get_workspace_project, get_workspace_project_code_map
+from .permissions import (
+    IsProjectMemberOrWorkspaceManager,
+    get_workspace_project,
+    get_workspace_project_code_map,
+    require_project_member_or_manager,
+)
+from .services import emit_project_membership_changed
 from .serializers import (
     AddProjectMemberSerializer,
     ProjectCreateSerializer,
@@ -38,6 +44,12 @@ def get_annotated_projects_queryset(workspace, current_membership):
     is_member_subquery = ProjectMembership.objects.filter(
         project_id=OuterRef("pk"),
         membership=current_membership
+    )
+    is_manager = current_membership.role == WorkspaceMembership.Role.MANAGER
+    can_access_expr = (
+        Value(True, output_field=BooleanField())
+        if is_manager
+        else Exists(is_member_subquery)
     )
     active_members_prefetch = Prefetch(
         "memberships",
@@ -68,7 +80,8 @@ def get_annotated_projects_queryset(workspace, current_membership):
                 filter=Q(tasks__assigned_to=current_membership),
                 distinct=True
             ),
-            is_member=Exists(is_member_subquery)
+            is_member=Exists(is_member_subquery),
+            can_access=can_access_expr,
         ).prefetch_related(active_members_prefetch).order_by("-created_at")
     )
     
@@ -106,11 +119,15 @@ class ProjectListCreateView(APIView):
                 "memberships_by_user_id": get_workspace_memberships_by_user_id(
                     membership.workspace
                 ),
+                "is_workspace_manager": (
+                    membership.role == WorkspaceMembership.Role.MANAGER
+                ),
                 "today": timezone.localdate(),
             },
         )
         return Response(serializer.data, status=status.HTTP_200_OK)
-        
+
+    @transaction.atomic
     def post(self, request, workspace_id):
         membership = get_workspace_membership(request.user, workspace_id)
         require_workspace_manager(membership)
@@ -162,7 +179,14 @@ class ProjectListCreateView(APIView):
             membership.workspace, membership
         ).get(id=project.id)
         annotated_project.code = get_workspace_project_code_map(membership.workspace).get(project.id)
-        
+
+        emit_project_membership_changed(
+            workspace=membership.workspace,
+            project=project,
+            action="created",
+            actor_id=request.user.id,
+        )
+
         return Response(
             ProjectSerializer(
                 annotated_project,
@@ -170,6 +194,7 @@ class ProjectListCreateView(APIView):
                     "memberships_by_user_id": get_workspace_memberships_by_user_id(
                         membership.workspace
                     ),
+                    "is_workspace_manager": True,
                     "today": timezone.localdate(),
                 },
             ).data,
@@ -177,7 +202,7 @@ class ProjectListCreateView(APIView):
         )
         
 class ProjectDetailView(APIView):
-    permission_classes=[IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsProjectMemberOrWorkspaceManager]
     
     def get(self, request, workspace_id, project_id):
         membership = get_workspace_membership(request.user, workspace_id)
@@ -187,6 +212,7 @@ class ProjectDetailView(APIView):
             get_annotated_projects_queryset(membership.workspace, membership),
             id=project_id
         )
+        require_project_member_or_manager(membership, project)
         project.code = get_workspace_project_code_map(membership.workspace).get(project.id)
 
         project_tasks = list(
@@ -255,6 +281,9 @@ class ProjectDetailView(APIView):
             context={
                 "memberships_by_user_id": memberships_by_user_id,
                 "member_task_counts": member_task_counts,
+                "is_workspace_manager": (
+                    membership.role == WorkspaceMembership.Role.MANAGER
+                ),
                 "today": timezone.localdate(now),
             },
         ).data
@@ -352,10 +381,11 @@ class ProjectDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
     
 class ProjectMembersView(APIView):
-    permission_classes=[IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsProjectMemberOrWorkspaceManager]
     
     def get(self, request, workspace_id, project_id):
-        _, project = get_workspace_project(request.user, workspace_id, project_id)
+        membership, project = get_workspace_project(request.user, workspace_id, project_id)
+        require_project_member_or_manager(membership, project)
         
         members = (
             ProjectMembership.objects.filter(
@@ -420,6 +450,15 @@ class ProjectMembersView(APIView):
             message=f'{actor_name} added you to project "{project.name}".',
             target_url=f"/work-space/{members.workspace_id}/projects/{project.id}",
         )
+
+        emit_project_membership_changed(
+            workspace=members.workspace,
+            project=project,
+            action="added",
+            actor_id=request.user.id,
+            membership_id=target_membership.id,
+            target_user_id=target_membership.user_id,
+        )
         
         return Response(
             ProjectMemberSerializer(project_member).data,
@@ -427,7 +466,7 @@ class ProjectMembersView(APIView):
         )
         
 class ProjectMemberDetailView(APIView):
-    permission_classes=[IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsProjectMemberOrWorkspaceManager]
     
     @transaction.atomic
     def delete(self, request, workspace_id, project_id, membership_id):
@@ -445,6 +484,7 @@ class ProjectMemberDetailView(APIView):
         )
         
         removed_email = project_member.membership.user.email
+        removed_user_id = project_member.membership.user_id
         
         # Unassign open tasks in this project belonging to the removed member.
         Task.objects.filter(
@@ -462,6 +502,15 @@ class ProjectMemberDetailView(APIView):
             target_id=str(project.id),
             summary=f'Removed {removed_email} from "{project.name}"',
             metadata={"membership_id": str(membership_id)},
+        )
+
+        emit_project_membership_changed(
+            workspace=membership.workspace,
+            project=project,
+            action="removed",
+            actor_id=request.user.id,
+            membership_id=membership_id,
+            target_user_id=removed_user_id,
         )
         
         return Response(status=status.HTTP_204_NO_CONTENT)

@@ -1,5 +1,6 @@
 from pathlib import Path
 from io import BytesIO
+import uuid
 
 from django.db import transaction
 from django.db.models import Count, Q
@@ -23,7 +24,12 @@ from notifications.services import (
     get_actor_display_name,
     get_task_target_url,
 )
-from projects.permissions import get_workspace_project_code_map
+from projects.models import Project
+from projects.permissions import (
+    IsProjectMemberOrWorkspaceManager,
+    get_workspace_project_code_map,
+    require_project_member_or_manager,
+)
 from workspaces.models import WorkspaceMembership
 from workspaces.permissions import (
     get_workspace_membership,
@@ -138,6 +144,19 @@ class WorkspaceTaskListView(APIView):
         membership = get_workspace_membership(request.user, workspace_id)
         workspace = membership.workspace
 
+        project_filter = request.query_params.get("project", "").strip()
+        if project_filter and project_filter != "all":
+            try:
+                project_uuid = uuid.UUID(project_filter)
+            except (ValueError, TypeError):
+                raise ValidationError({"project": "Invalid project ID format."})
+            target_project = get_object_or_404(
+                Project,
+                id=project_uuid,
+                workspace=workspace,
+            )
+            require_project_member_or_manager(membership, target_project)
+
         tasks = _annotate_task_queryset(
             Task.objects.filter(project__workspace=workspace)
         )
@@ -193,7 +212,7 @@ def sync_task_completion(task):
             
 # Task List / Create
 class TaskListCreateView(APIView):
-    permission_classes=[IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsProjectMemberOrWorkspaceManager]
     
     def get(self, request, workspace_id, project_id):
         membership, project = get_project_context(
@@ -281,7 +300,7 @@ class TaskListCreateView(APIView):
     
     # Task Detail / Update / Delete
 class TaskDetailView(APIView):
-    permission_classes=[IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsProjectMemberOrWorkspaceManager]
         
     def get(self, request, workspace_id, project_id, task_id):
         membership, project, task = get_task_context(
@@ -583,7 +602,7 @@ class TaskDetailView(APIView):
             return Response(status=status.HTTP_204_NO_CONTENT)
           
 class TaskCommentsView(APIView):
-    permission_classes=[IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsProjectMemberOrWorkspaceManager]
     
     def get(self, request, workspace_id, project_id, task_id):
         _, _, task = get_task_context(
@@ -686,7 +705,7 @@ class TaskCommentsView(APIView):
         return Response(TaskCommentSerializer(comment).data, status=status.HTTP_201_CREATED)
     
 class TaskCommentDetailView(APIView):
-    permission_classes=[IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsProjectMemberOrWorkspaceManager]
     
     def get_comment(self, task, comment_id):
         return get_object_or_404(
@@ -745,7 +764,7 @@ class TaskCommentDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
     
 class TaskAttachmentsView(APIView):
-    permission_classes=[IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsProjectMemberOrWorkspaceManager]
     
     parser_classes = [MultiPartParser, FormParser]
     
@@ -833,7 +852,7 @@ class TaskAttachmentsView(APIView):
         return Response(TaskAttachmentSerializer(attachment).data, status=status.HTTP_201_CREATED)
     
 class TaskAttachmentDetailView(APIView):
-    permission_classes=[IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsProjectMemberOrWorkspaceManager]
     
     def get_attachment(self, task, attachment_id):
         return get_object_or_404(
@@ -876,7 +895,7 @@ class TaskAttachmentDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
     
 class TaskAttachmentDownloadView(APIView):
-    permission_classes=[IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsProjectMemberOrWorkspaceManager]
     
     def get(self, request, workspace_id, project_id, task_id, attachment_id):
         
