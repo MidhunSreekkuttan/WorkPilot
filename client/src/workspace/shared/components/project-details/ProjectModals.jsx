@@ -30,6 +30,10 @@ export const InspectTaskModal = memo(
     workspaceId,
     projectId,
     tasksCtaLabel,
+    isManager = false,
+    projectMembers = [],
+    isUpdatingAssignee = false,
+    onChangeAssignee,
     inspectedAttachments,
     inspectedComments,
     isAttachmentsLoading,
@@ -108,13 +112,39 @@ export const InspectTaskModal = memo(
                 />
               </div>
               <div>
-                <span className="text-[10px] font-mono uppercase text-text-muted block mb-2">
-                  Assigned To
-                </span>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="text-[10px] font-mono uppercase text-text-muted">
+                    Assigned To
+                  </span>
+                  {isUpdatingAssignee && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-mono text-brand-orange">
+                      <FaSpinner className="animate-spin text-[9px]" />
+                      Updating...
+                    </span>
+                  )}
+                </div>
                 <ActorIdentity
                   actor={inspectedTask.assignedTo}
                   emptyLabel="Unassigned"
                 />
+                {isManager && onChangeAssignee && (
+                  <select
+                    aria-label="Change task assignee"
+                    disabled={isUpdatingAssignee}
+                    value={inspectedTask.assignedTo?.membership_id || ""}
+                    onChange={(e) =>
+                      onChangeAssignee(inspectedTask.id, e.target.value || null)
+                    }
+                    className="input-kinetic mt-2.5 py-1.5 text-xs bg-panel dark:bg-surface-container disabled:opacity-60"
+                  >
+                    <option value="">Unassigned</option>
+                    {projectMembers.map((m) => (
+                      <option key={m.membershipId} value={m.membershipId}>
+                        {m.fullName} ({m.jobTitle || m.workspaceRole})
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
             </div>
 

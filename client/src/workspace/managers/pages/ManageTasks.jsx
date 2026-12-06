@@ -152,6 +152,7 @@ const ManageTasks = () => {
         getTaskInvalidationKeys(workspaceId, variables.projectId, {
           includeNotifications: true,
         }),
+      refetchType: "all",
       onSuccess: () => {
         toast.success("Task created and assigned.");
         setIsCreateModalOpen(false);
@@ -180,6 +181,7 @@ const ManageTasks = () => {
           includeNotifications: true,
         });
       },
+      refetchType: "all",
       onSuccess: (response, variables) => {
         if (variables.showSuccessToast) {
           toast.success(
@@ -211,6 +213,7 @@ const ManageTasks = () => {
         getTaskInvalidationKeys(workspaceId, variables.projectId, {
           includeNotifications: true,
         }),
+      refetchType: "all",
       onSuccess: (_response, variables) => {
         toast.success("Task deleted.");
         if (selectedTaskId === String(variables.taskId)) {
@@ -588,7 +591,7 @@ const ManageTasks = () => {
 
         {selectedTask && (
           <EditTaskInspectorModal
-            key={selectedTask.id}
+            key={`${selectedTask.id}-${selectedTask.updatedAt || ""}`}
             task={selectedTask}
             workspaceId={workspaceId}
             workspaceProjects={workspaceProjects}

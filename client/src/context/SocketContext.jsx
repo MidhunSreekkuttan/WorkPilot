@@ -378,7 +378,7 @@ export const SocketContextProvider = ({ children }) => {
       });
 
       // Real-time notifications
-      const invalidateProjectQueries = (wsId, projId = null) => {
+      const invalidateProjectQueries = (wsId, projId = null, taskId = null) => {
         if (!wsId) return;
         const wId = String(wsId);
         const keys = [
@@ -394,10 +394,22 @@ export const SocketContextProvider = ({ children }) => {
           const pId = String(projId);
           keys.push(
             ["project-details", wId, pId],
-            ["project-tasks", wId, pId]
+            ["project-tasks", wId, pId],
+            ["project-files", wId, pId]
           );
+          if (taskId) {
+            const tId = String(taskId);
+            keys.push(
+              ["task-comments", wId, pId, tId],
+              ["task-attachments", wId, pId, tId]
+            );
+          }
         } else {
-          keys.push(["project-details", wId], ["project-tasks", wId]);
+          keys.push(
+            ["project-details", wId],
+            ["project-tasks", wId],
+            ["project-files", wId]
+          );
         }
         keys.forEach((queryKey) => {
           queryClient.invalidateQueries({
@@ -406,6 +418,28 @@ export const SocketContextProvider = ({ children }) => {
           });
         });
       };
+
+      const TASK_NOTIFICATION_TYPES = new Set([
+        "task_assigned",
+        "task_status_updated",
+        "task_review_requested",
+        "task_revision_requested",
+        "task_priority_changed",
+        "task_deadline_changed",
+        "task_comment_added",
+        "task_mentioned",
+        "task_attachment_uploaded",
+      ]);
+
+      client.on("project:task_changed", (payload) => {
+        if (cancelled || !payload?.workspace_id) return;
+        invalidateProjectQueries(
+          payload.workspace_id,
+          payload.project_id,
+          payload.task_id
+        );
+        notifySubscribers("project:task_changed", payload);
+      });
 
       client.on("notification:new", (payload) => {
         if (cancelled || !payload) return;
@@ -418,9 +452,14 @@ export const SocketContextProvider = ({ children }) => {
         if (
           notif?.workspace_id &&
           (notif.notification_type === "project_member_added" ||
-            notif.notification_type === "project_status_changed")
+            notif.notification_type === "project_status_changed" ||
+            TASK_NOTIFICATION_TYPES.has(notif.notification_type))
         ) {
-          invalidateProjectQueries(notif.workspace_id, notif.project_id);
+          invalidateProjectQueries(
+            notif.workspace_id,
+            notif.project_id,
+            notif.task_id
+          );
         }
         notifySubscribers("notification:new", payload);
 

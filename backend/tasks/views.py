@@ -30,6 +30,7 @@ from projects.permissions import (
     get_workspace_project_code_map,
     require_project_member_or_manager,
 )
+from projects.services import emit_project_task_changed
 from workspaces.models import WorkspaceMembership
 from workspaces.permissions import (
     get_workspace_membership,
@@ -289,6 +290,16 @@ class TaskListCreateView(APIView):
             )
             
         task = get_task_queryset(project).get(id=task.id)
+        emit_project_task_changed(
+            workspace=membership.workspace,
+            project=project,
+            task_id=task.id,
+            action="created",
+            actor_id=request.user.id,
+            assignee_user_id=(
+                task.assigned_to.user_id if task.assigned_to_id and task.assigned_to else None
+            ),
+        )
         
         return Response(
             TaskSerializer(
@@ -330,6 +341,9 @@ class TaskDetailView(APIView):
             
         previous_status = task.status
         previous_assignee_id = task.assigned_to_id
+        previous_assignee_user_id = (
+            task.assigned_to.user_id if task.assigned_to_id and task.assigned_to else None
+        )
         previous_priority = task.priority
         previous_due_date = task.due_date
             
@@ -565,6 +579,17 @@ class TaskDetailView(APIView):
                 )
                     
         task = get_task_queryset(project).get(id=task.id)
+        emit_project_task_changed(
+            workspace=membership.workspace,
+            project=project,
+            task_id=task.id,
+            action="updated",
+            actor_id=request.user.id,
+            assignee_user_id=(
+                task.assigned_to.user_id if task.assigned_to_id and task.assigned_to else None
+            ),
+            previous_assignee_user_id=previous_assignee_user_id,
+        )
             
         return Response(
             TaskSerializer(
@@ -576,7 +601,7 @@ class TaskDetailView(APIView):
             
     def delete(self, request, workspace_id, project_id, task_id):
             
-            membership, _, task = get_task_context(
+            membership, project, task = get_task_context(
                 request.user,
                 workspace_id,
                 project_id,
@@ -587,6 +612,9 @@ class TaskDetailView(APIView):
               
             task_title = task.title
             task_id_value = str(task.id)
+            previous_assignee_user_id = (
+                task.assigned_to.user_id if task.assigned_to_id and task.assigned_to else None
+            )
               
             task.delete()
               
@@ -597,6 +625,15 @@ class TaskDetailView(APIView):
                 target_type="task",
                 target_id=task_id_value,
                 summary=f'Delete task "{task_title}"'
+            )
+
+            emit_project_task_changed(
+                workspace=membership.workspace,
+                project=project,
+                task_id=task_id_value,
+                action="deleted",
+                actor_id=request.user.id,
+                previous_assignee_user_id=previous_assignee_user_id,
             )
               
             return Response(status=status.HTTP_204_NO_CONTENT)

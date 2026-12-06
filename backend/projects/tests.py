@@ -1010,3 +1010,76 @@ class ProjectDiscussionAndFilesTests(APITestCase):
         filtered_empty = self.client.get(self.files_url, {"q": "unrelated"}).json()
         self.assertEqual(filtered_empty["count"], 0)
 
+    @override_settings(REALTIME_ENABLED=True)
+    def test_reassigning_task_updates_project_detail_counts_and_emits_realtime(self):
+        task = Task.objects.create(
+            project=self.project,
+            title="Migrate Realtime Cache",
+            created_by=self.manager_user,
+            assigned_to=self.member_membership,
+        )
+        task_detail_url = reverse(
+            "task-detail",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "project_id": self.project.id,
+                "task_id": task.id,
+            },
+        )
+        project_detail_url = reverse(
+            "project-detail",
+            kwargs={"workspace_id": self.workspace.id, "project_id": self.project.id},
+        )
+
+        mock_response = MagicMock(status_code=200, text='{"ok":true}')
+        with patch("notifications.realtime.requests.post", return_value=mock_response) as mock_post:
+            self.client.force_authenticate(user=self.manager_user)
+            with self.captureOnCommitCallbacks(execute=True):
+                patch_resp = self.client.patch(
+                    task_detail_url,
+                    data={"assigned_to_id": str(self.temp_membership.id)},
+                    format="json",
+                )
+
+            self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
+            self.assertEqual(
+                patch_resp.json()["assigned_to"]["membership_id"],
+                str(self.temp_membership.id),
+            )
+
+            # ProjectDetailView reflects updated squad active task counts
+            detail_json = self.client.get(project_detail_url).json()
+            counts_by_membership = {
+                row["membership_id"]: row["active_tasks_count"]
+                for row in detail_json["members"]
+            }
+            self.assertEqual(counts_by_membership[str(self.member_membership.id)], 0)
+            self.assertEqual(counts_by_membership[str(self.temp_membership.id)], 1)
+
+            # Emits project:task_changed on commit to project viewers (including previous + new assignee)
+            task_events = [
+                call.kwargs.get("json")
+                for call in mock_post.call_args_list
+                if (call.kwargs.get("json") or {}).get("event") == "project:task_changed"
+            ]
+            self.assertEqual(len(task_events), 1)
+            event_body = task_events[0]
+            self.assertEqual(event_body["payload"]["action"], "updated")
+            self.assertEqual(event_body["payload"]["task_id"], str(task.id))
+            self.assertEqual(
+                event_body["payload"]["assignee_user_id"],
+                str(self.temp_member.id),
+            )
+            self.assertEqual(
+                event_body["payload"]["previous_assignee_user_id"],
+                str(self.member_user.id),
+            )
+            self.assertTrue(
+                {
+                    str(self.manager_user.id),
+                    str(self.member_user.id),
+                    str(self.temp_member.id),
+                }.issubset(set(event_body["userIds"]))
+            )
+
+

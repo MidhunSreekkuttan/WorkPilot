@@ -178,13 +178,13 @@ const ProjectOverviewTab = memo(
                         {task.title}
                       </p>
                       <p className="text-xs font-mono text-text-muted mt-0.5">
-                        {task.short_code} ·{" "}
-                        {task.assigned_to?.full_name || "Unassigned"} · updated{" "}
-                        {formatRelativeTime(task.updated_at || task.created_at)}
+                        #{task.shortCode} ·{" "}
+                        {task.assignedTo?.full_name || "Unassigned"} · updated{" "}
+                        {formatRelativeTime(task.updatedAt || task.createdAt)}
                       </p>
                     </div>
                     <span className="px-2.5 py-1 rounded-lg bg-panel dark:bg-surface-container border border-outline-variant/40 text-xs font-mono text-text-muted shrink-0">
-                      {task.status_display || task.status}
+                      {task.statusDisplay || task.status}
                     </span>
                   </button>
                 ))}
