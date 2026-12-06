@@ -52,11 +52,23 @@ const ManageTasks = () => {
   const [statusFilter, setStatusFilter] = useState("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [projectFilter, setProjectFilter] = useState("all");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("search-task") || "");
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState(null);
   const [taskToDelete, setTaskToDelete] = useState(null);
   const [pendingTaskIds, setPendingTaskIds] = useState(() => new Set());
+
+  const handleSearchQuery = useCallback((searchQuery) => {
+    setSearchQuery(searchQuery?.trim())
+    setSearchParams((prev) => {
+      if (searchQuery) {
+        prev.set("search-task", searchQuery)
+      } else {
+        prev.delete("search-task")
+      }
+      return prev
+    })
+  }, [setSearchParams])
 
   // Inherit staleTime: Infinity from QueryClient defaults
   const {
@@ -317,7 +329,7 @@ const ManageTasks = () => {
     setStatusFilter("all");
     setPriorityFilter("all");
     setProjectFilter("all");
-    setSearchQuery("");
+    handleSearchQuery("");
   }, []);
 
   const filteredTasks = useMemo(() => {
@@ -435,8 +447,8 @@ const ManageTasks = () => {
                     type="button"
                     onClick={() => setViewMode("kanban")}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-label-md transition-all cursor-pointer ${viewMode === "kanban"
-                        ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
-                        : "text-text-muted hover:text-text-main"
+                      ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
+                      : "text-text-muted hover:text-text-main"
                       }`}
                   >
                     <FaColumns className="text-xs" />
@@ -446,8 +458,8 @@ const ManageTasks = () => {
                     type="button"
                     onClick={() => setViewMode("table")}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-label-md transition-all cursor-pointer ${viewMode === "table"
-                        ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
-                        : "text-text-muted hover:text-text-main"
+                      ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
+                      : "text-text-muted hover:text-text-main"
                       }`}
                   >
                     <FaListUl className="text-xs" />
@@ -547,7 +559,7 @@ const ManageTasks = () => {
             onProjectFilterChange={setProjectFilter}
             onStatusFilterChange={setStatusFilter}
             onPriorityFilterChange={setPriorityFilter}
-            onSearchChange={setSearchQuery}
+            onSearchChange={handleSearchQuery}
             onReset={handleResetFilters}
           />
 

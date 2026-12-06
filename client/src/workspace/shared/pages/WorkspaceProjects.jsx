@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import {
   useNavigate,
   useOutletContext,
   useParams,
+  useSearchParams,
 } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
@@ -142,9 +143,22 @@ const WorkspaceProjects = () => {
 
   const [statusFilter, setStatusFilter] = useState("all");
   const [viewMode, setViewMode] = useState("grid"); // "grid" | "list"
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQueryParams, setSearchQueryParams] = useSearchParams()
+  const [searchQuery, setSearchQuery] = useState(() => searchQueryParams.get("search-project") || "");
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [selectedMemberIds, setSelectedMemberIds] = useState([]);
+
+  const handleSearchQuery = useCallback((searchQuery) => {
+    setSearchQuery(searchQuery?.trim())
+    setSearchQueryParams((prev) => {
+      if (searchQuery) {
+        prev.set("search-project", searchQuery)
+      } else {
+        prev.delete("search-project")
+      }
+      return prev
+    })
+  }, [setSearchQueryParams])
 
   const { values, handleChange } = useForm({
     projectName: "",
@@ -433,7 +447,7 @@ const WorkspaceProjects = () => {
                   <input
                     type="text"
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onChange={(e) => handleSearchQuery(e.target.value)}
                     placeholder="Search PRJ code, title, or lead..."
                     className="input-kinetic pl-9 bg-surface-container-lowest h-10 text-body-sm"
                   />
@@ -548,7 +562,7 @@ const WorkspaceProjects = () => {
                 <SecondaryBtn
                   type="button"
                   onClick={() => {
-                    setSearchQuery("");
+                    handleSearchQuery("");
                     setStatusFilter("all");
                   }}
                   text="Reset Filters"

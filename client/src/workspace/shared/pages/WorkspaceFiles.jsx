@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Helmet } from "react-helmet-async";
-import { useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
   FaCloudUploadAlt,
@@ -70,11 +70,24 @@ const WorkspaceFiles = () => {
     outletContext.workspace?.name || `Workspace #${workspaceId}`;
 
   const [typeFilter, setTypeFilter] = useState("all");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQueryParams, setSearchQueryParams] = useSearchParams()
+  const [searchQuery, setSearchQuery] = useState(() => searchQueryParams.get("search-project") || "");
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
   const [customFileName, setCustomFileName] = useState("");
   const [fileToDelete, setFileToDelete] = useState(null);
+
+  const handleSearchQuery = useCallback((searchQuery) => {
+    setSearchQuery(searchQuery?.trim())
+    setSearchQueryParams((prev) => {
+      if (searchQuery) {
+        prev.set("search-files", searchQuery)
+      } else {
+        prev.delete("search-files")
+      }
+      return prev
+    })
+  }, [setSearchQueryParams])
 
   const {
     data: filesResponse,
@@ -300,7 +313,7 @@ const WorkspaceFiles = () => {
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => handleSearchQuery(e.target.value)}
                 placeholder="Search workspace files by name, type, or uploader..."
                 className="input-kinetic pl-9 bg-surface-container-lowest h-10"
               />
