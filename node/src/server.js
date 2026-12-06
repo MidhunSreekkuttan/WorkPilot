@@ -13,6 +13,11 @@ import {
   registerNotificationHandlers,
 } from "./socket/notifications.js";
 import { createPresenceManager } from "./socket/presence.js";
+import {
+  evictUserFromAllProjectChatRooms,
+  evictUserFromProjectChatRoom,
+  registerProjectChatHandlers,
+} from "./socket/projectChat.js";
 
 export function createRealtimeServer({ graceMs = PRESENCE_GRACE_MS } = {}) {
   const app = express();
@@ -42,13 +47,41 @@ export function createRealtimeServer({ graceMs = PRESENCE_GRACE_MS } = {}) {
     });
   });
 
-  app.post("/internal/events/emit", createInternalEmitHandler(io));
+  app.post(
+    "/internal/events/emit",
+    createInternalEmitHandler(io, undefined, {
+      onDispatch(dispatch) {
+        if (
+          dispatch.event === "project:membership_changed" &&
+          dispatch.payload?.action === "removed" &&
+          dispatch.payload?.project_id
+        ) {
+          const removedUserId =
+            dispatch.payload?.target_user_id || dispatch.payload?.user_id;
+          if (removedUserId) {
+            evictUserFromProjectChatRoom(
+              io,
+              dispatch.payload.project_id,
+              removedUserId
+            );
+          }
+        } else if (dispatch.event === "workspace:member_removed") {
+          const removedUserId =
+            dispatch.payload?.target_user_id || dispatch.payload?.user_id;
+          if (removedUserId) {
+            evictUserFromAllProjectChatRooms(io, removedUserId);
+          }
+        }
+      },
+    })
+  );
 
   io.on("connection", (socket) => {
     presence.handleConnection(socket);
     presence.registerHandlers(socket);
     registerNotificationHandlers(io, socket);
     registerChatHandlers(io, socket, presence);
+    registerProjectChatHandlers(io, socket);
 
     socket.on("disconnect", () => {
       presence.handleDisconnect(socket);

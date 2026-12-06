@@ -216,6 +216,10 @@ def infer_workspace_file_type(filename):
 
 class WorkspaceFileSerializer(serializers.ModelSerializer):
     file_type = serializers.SerializerMethodField()
+    scope = serializers.SerializerMethodField()
+    project_id = serializers.SerializerMethodField()
+    project_name = serializers.SerializerMethodField()
+    project_code = serializers.SerializerMethodField()
     uploaded_by_name = serializers.SerializerMethodField()
     uploaded_by_email = serializers.EmailField(source="uploaded_by.email", read_only=True)
     uploaded_by_avatar_url = serializers.CharField(source="uploaded_by.avatar_url", read_only=True)
@@ -225,6 +229,11 @@ class WorkspaceFileSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "workspace",
+            "project",
+            "project_id",
+            "project_name",
+            "project_code",
+            "scope",
             "name",
             "file_type",
             "content_type",
@@ -240,6 +249,23 @@ class WorkspaceFileSerializer(serializers.ModelSerializer):
     def get_file_type(self, obj):
         return infer_workspace_file_type(obj.name or "")
 
+    def get_scope(self, obj):
+        return "project" if obj.project_id else "workspace"
+
+    def get_project_id(self, obj):
+        return str(obj.project_id) if obj.project_id else None
+
+    def get_project_name(self, obj):
+        return obj.project.name if obj.project_id and obj.project else None
+
+    def get_project_code(self, obj):
+        if not obj.project_id:
+            return None
+        code_map = self.context.get("project_code_map", {})
+        return code_map.get(obj.project_id) or (
+            f"PRJ-{str(obj.project_id).split('-')[0][:4].upper()}"
+        )
+
     def get_uploaded_by_name(self, obj):
         if not obj.uploaded_by:
             return "Unknown"
@@ -249,6 +275,7 @@ class WorkspaceFileSerializer(serializers.ModelSerializer):
 class WorkspaceFileUploadSerializer(serializers.Serializer):
     file = serializers.FileField()
     name = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    project_id = serializers.UUIDField(required=False, allow_null=True)
 
     MAX_FILE_SIZE = 25 * 1024 * 1024
 

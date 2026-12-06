@@ -18,15 +18,23 @@ import {
 } from "../configs/chatsApi";
 import { fetchFriendRequests } from "../configs/friendsApi";
 import {
+  markProjectDiscussionReadHttp,
+  sendProjectDiscussionMessageHttp,
+} from "../configs/projectDiscussionApi";
+import {
   applyFriendRemovedToCache,
   applyFriendRequestAcceptedToCache,
   applyFriendRequestClearedToCache,
   applyFriendRequestReceivedToCache,
   applyFriendRequestSentToCache,
   applyIncomingNotificationToCache,
+  applyIncomingProjectMessageToCache,
   applyNotificationDeletedToCache,
   applyNotificationReadAllToCache,
   applyNotificationReadToCache,
+  applyProjectMembershipChangedToCache,
+  applyProjectReadStateToCache,
+  applyWorkspaceFileDeletedToCache,
   applyWorkspaceInvitationAcceptedToCache,
   applyWorkspaceInvitationCreatedToCache,
   applyWorkspaceInvitationRemovedToCache,
@@ -148,7 +156,12 @@ export const SocketContextProvider = ({ children }) => {
         ["friends-discover"],
       ];
       if (isReconnect) {
-        keysToInvalidate.push(["chats"]);
+        keysToInvalidate.push(
+          ["chats"],
+          ["workspace-projects"],
+          ["project-details"],
+          ["workspace-overview"]
+        );
       }
       for (const queryKey of keysToInvalidate) {
         queryClient.invalidateQueries({
@@ -366,6 +379,124 @@ export const SocketContextProvider = ({ children }) => {
       });
 
       // Real-time notifications
+      const invalidateProjectQueries = (wsId, projId = null, taskId = null) => {
+        if (!wsId) return;
+        const wId = String(wsId);
+        const keys = [
+          ["workspace-projects", wId],
+          ["workspace-overview", wId],
+          ["workspace-detail", wId],
+          ["workspace-tasks", wId],
+          ["my-tasks", wId],
+          ["workspace-dashboard"],
+          ["dashboard"],
+        ];
+        if (projId) {
+          const pId = String(projId);
+          keys.push(
+            ["project-details", wId, pId],
+            ["project-tasks", wId, pId],
+            ["project-files", wId, pId]
+          );
+          if (taskId) {
+            const tId = String(taskId);
+            keys.push(
+              ["task-comments", wId, pId, tId],
+              ["task-attachments", wId, pId, tId]
+            );
+          }
+        } else {
+          keys.push(
+            ["project-details", wId],
+            ["project-tasks", wId],
+            ["project-files", wId]
+          );
+        }
+        keys.forEach((queryKey) => {
+          queryClient.invalidateQueries({
+            queryKey,
+            refetchType: "all",
+          });
+        });
+      };
+
+      const invalidateWorkspaceFileQueries = (wsId, projId = null) => {
+        if (!wsId) return;
+        const wId = String(wsId);
+        const keys = [
+          ["workspace-files", wId],
+          ["workspace-overview", wId],
+          ["workspace-detail", wId],
+          ["workspace-dashboard"],
+          ["dashboard"],
+        ];
+        if (projId) {
+          const pId = String(projId);
+          keys.push(
+            ["project-files", wId, pId],
+            ["project-details", wId, pId],
+            ["project-discussion", wId, pId],
+            ["project-discussion-messages", wId, pId]
+          );
+        } else {
+          keys.push(
+            ["project-files", wId],
+            ["project-details", wId],
+            ["project-discussion", wId],
+            ["project-discussion-messages", wId]
+          );
+        }
+        keys.forEach((queryKey) => {
+          queryClient.invalidateQueries({
+            queryKey,
+            refetchType: "active",
+          });
+        });
+      };
+
+      const TASK_NOTIFICATION_TYPES = new Set([
+        "task_assigned",
+        "task_status_updated",
+        "task_review_requested",
+        "task_revision_requested",
+        "task_priority_changed",
+        "task_deadline_changed",
+        "task_comment_added",
+        "task_mentioned",
+        "task_attachment_uploaded",
+      ]);
+
+      client.on("workspace:file_changed", (payload) => {
+        if (cancelled || !payload?.workspace_id) return;
+        const wId = String(payload.workspace_id);
+        const pId = payload.project_id ? String(payload.project_id) : null;
+
+        if (payload.action === "deleted" && payload.file_id) {
+          applyWorkspaceFileDeletedToCache(queryClient, {
+            workspaceId: wId,
+            projectId: pId,
+            fileId: payload.file_id,
+            sourceType: "project_file",
+          });
+        }
+
+        if (queryClient.isMutating({ mutationKey: ["file-delete"] }) === 0) {
+          invalidateWorkspaceFileQueries(wId, pId);
+        }
+
+        notifySubscribers("workspace:file_changed", payload);
+      });
+
+      client.on("project:task_changed", (payload) => {
+        if (cancelled || !payload?.workspace_id) return;
+        invalidateProjectQueries(
+          payload.workspace_id,
+          payload.project_id,
+          payload.task_id
+        );
+        notifySubscribers("project:task_changed", payload);
+      });
+
       client.on("notification:new", (payload) => {
         if (cancelled || !payload) return;
         const notif = payload?.notification || (payload?.id ? payload : null);
@@ -374,6 +505,26 @@ export const SocketContextProvider = ({ children }) => {
           queryKey: ["dashboard"],
           refetchType: "active",
         });
+        if (
+          notif?.workspace_id &&
+          notif.notification_type === "workspace_file_uploaded"
+        ) {
+          invalidateWorkspaceFileQueries(
+            notif.workspace_id,
+            notif.project_id || null
+          );
+        } else if (
+          notif?.workspace_id &&
+          (notif.notification_type === "project_member_added" ||
+            notif.notification_type === "project_status_changed" ||
+            TASK_NOTIFICATION_TYPES.has(notif.notification_type))
+        ) {
+          invalidateProjectQueries(
+            notif.workspace_id,
+            notif.project_id,
+            notif.task_id
+          );
+        }
         notifySubscribers("notification:new", payload);
 
         if (
@@ -661,6 +812,31 @@ export const SocketContextProvider = ({ children }) => {
         });
         notifySubscribers("workspace:member_removed", payload);
       });
+
+      client.on("project:membership_changed", (payload) => {
+        if (cancelled || !payload) return;
+        applyProjectMembershipChangedToCache(
+          queryClient,
+          payload,
+          currentUserId
+        );
+        invalidateProjectQueries(payload.workspace_id, payload.project_id);
+        notifySubscribers("project:membership_changed", payload);
+
+        if (
+          payload.action === "removed" &&
+          payload.user_id &&
+          String(payload.user_id) === String(currentUserId)
+        ) {
+          toast.info(
+            `You were removed from project "${payload.project_name || "project"}".`,
+            {
+              toastId: `project-member-removed-${payload.project_id}`,
+              autoClose: 4500,
+            }
+          );
+        }
+      });
     };
 
     connectSocket();
@@ -769,6 +945,247 @@ export const SocketContextProvider = ({ children }) => {
     client.emit("chat:stop_typing", { conversationId });
   }, []);
 
+  const hadProjectChatConnectedRef = useRef(false);
+
+  useEffect(() => {
+    if (!activeSocket) {
+      hadProjectChatConnectedRef.current = false;
+      return;
+    }
+
+    const handleProjectMessage = (payload) => {
+      applyIncomingProjectMessageToCache(queryClient, payload, currentUserId);
+    };
+
+    const handleProjectRead = (payload) => {
+      applyProjectReadStateToCache(queryClient, payload, currentUserId);
+    };
+
+    activeSocket.on("project-chat:message", handleProjectMessage);
+    activeSocket.on("project-chat:read", handleProjectRead);
+
+    return () => {
+      activeSocket.off("project-chat:message", handleProjectMessage);
+      activeSocket.off("project-chat:read", handleProjectRead);
+    };
+  }, [activeSocket, currentUserId, queryClient]);
+
+  useEffect(() => {
+    if (!activeIsConnected) return;
+    if (hadProjectChatConnectedRef.current) {
+      queryClient.invalidateQueries({ queryKey: ["project-discussion"] });
+      queryClient.invalidateQueries({ queryKey: ["project-discussion-messages"] });
+      queryClient.invalidateQueries({ queryKey: ["project-files"] });
+    } else {
+      hadProjectChatConnectedRef.current = true;
+    }
+  }, [activeIsConnected, queryClient]);
+
+  const joinProjectDiscussion = useCallback(
+    (workspaceId, projectId) => {
+      if (!activeSocket || !activeIsConnected || !workspaceId || !projectId) {
+        return Promise.resolve({ ok: false });
+      }
+      return new Promise((resolve) => {
+        const timeout = window.setTimeout(() => resolve({ ok: false }), 5000);
+        activeSocket.emit(
+          "project-chat:join",
+          { workspaceId, projectId },
+          (res) => {
+            window.clearTimeout(timeout);
+            resolve(res || { ok: false });
+          }
+        );
+      });
+    },
+    [activeIsConnected, activeSocket]
+  );
+
+  const leaveProjectDiscussion = useCallback(
+    (projectId) => {
+      if (!activeSocket || !projectId) return;
+      activeSocket.emit("project-chat:leave", { projectId });
+    },
+    [activeSocket]
+  );
+
+  const sendProjectMessage = useCallback(
+    async (workspaceId, projectId, contentOrPayload) => {
+      if (!workspaceId || !projectId) {
+        throw new Error("Workspace and project identifiers are required.");
+      }
+
+      const isObj =
+        contentOrPayload &&
+        typeof contentOrPayload === "object" &&
+        !(contentOrPayload instanceof String);
+      const content = isObj
+        ? contentOrPayload.content || ""
+        : contentOrPayload || "";
+      const file = isObj ? contentOrPayload.file || null : null;
+      const name = isObj ? contentOrPayload.name || "" : "";
+
+      if (!file && activeSocket && activeSocket.connected) {
+        const socketResponse = await new Promise((resolve) => {
+          const timeout = window.setTimeout(
+            () => resolve({ ok: false, timedOut: true }),
+            8000
+          );
+          activeSocket.emit(
+            "project-chat:send",
+            { workspaceId, projectId, content },
+            (res) => {
+              window.clearTimeout(timeout);
+              resolve(res || { ok: false });
+            }
+          );
+        });
+
+        if (socketResponse?.ok) {
+          applyIncomingProjectMessageToCache(
+            queryClient,
+            socketResponse,
+            currentUserId
+          );
+          return socketResponse;
+        }
+
+        if (!socketResponse?.timedOut) {
+          const err = new Error(
+            socketResponse?.error || "Failed to send message."
+          );
+          err.status = socketResponse?.status;
+          throw err;
+        }
+      }
+
+      const httpResponse = await sendProjectDiscussionMessageHttp(
+        workspaceId,
+        projectId,
+        file ? { content, file, name } : content
+      );
+      applyIncomingProjectMessageToCache(
+        queryClient,
+        {
+          workspaceId: httpResponse.workspace_id || workspaceId,
+          projectId: httpResponse.project_id || projectId,
+          conversationId: httpResponse.conversation_id,
+          message: httpResponse.message,
+          readState: httpResponse.read_state,
+          readStates: httpResponse.read_states,
+          participantIds: httpResponse.participant_ids,
+        },
+        currentUserId
+      );
+
+      if (file) {
+        const wId = String(workspaceId);
+        const pId = String(projectId);
+        await Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: ["project-files", wId, pId],
+            refetchType: "all",
+          }),
+          queryClient.invalidateQueries({
+            queryKey: ["workspace-files", wId],
+            refetchType: "all",
+          }),
+          queryClient.invalidateQueries({
+            queryKey: ["project-details", wId, pId],
+            refetchType: "all",
+          }),
+          queryClient.invalidateQueries({
+            queryKey: ["workspace-overview", wId],
+            refetchType: "all",
+          }),
+          queryClient.invalidateQueries({
+            queryKey: ["notifications-unread-count"],
+            refetchType: "all",
+          }),
+          queryClient.invalidateQueries({
+            queryKey: ["notifications-feed"],
+            refetchType: "all",
+          }),
+        ]);
+      }
+
+      return httpResponse;
+    },
+    [activeSocket, currentUserId, queryClient]
+  );
+
+  const markProjectDiscussionRead = useCallback(
+    async (workspaceId, projectId, messageId = null) => {
+      if (!workspaceId || !projectId) return { ok: false };
+
+      if (activeSocket && activeSocket.connected) {
+        const socketResponse = await new Promise((resolve) => {
+          const timeout = window.setTimeout(
+            () => resolve({ ok: false, timedOut: true }),
+            5000
+          );
+          activeSocket.emit(
+            "project-chat:read",
+            { workspaceId, projectId, messageId },
+            (res) => {
+              window.clearTimeout(timeout);
+              resolve(res || { ok: false });
+            }
+          );
+        });
+
+        if (socketResponse?.ok) {
+          applyProjectReadStateToCache(
+            queryClient,
+            socketResponse,
+            currentUserId
+          );
+          return socketResponse;
+        }
+        if (!socketResponse?.timedOut) {
+          return socketResponse;
+        }
+      }
+
+      const httpResponse = await markProjectDiscussionReadHttp(
+        workspaceId,
+        projectId,
+        messageId
+      );
+      applyProjectReadStateToCache(
+        queryClient,
+        {
+          workspaceId: httpResponse.workspace_id || workspaceId,
+          projectId: httpResponse.project_id || projectId,
+          conversationId: httpResponse.conversation_id,
+          readerId: httpResponse.reader_id || currentUserId,
+          reader: httpResponse.reader,
+          unreadCount: httpResponse.unread_count,
+          readStates: httpResponse.read_states,
+        },
+        currentUserId
+      );
+      return httpResponse;
+    },
+    [activeSocket, currentUserId, queryClient]
+  );
+
+  const emitProjectTyping = useCallback(
+    (workspaceId, projectId) => {
+      if (!activeSocket || !activeSocket.connected || !projectId) return;
+      activeSocket.emit("project-chat:typing", { workspaceId, projectId });
+    },
+    [activeSocket]
+  );
+
+  const emitProjectStopTyping = useCallback(
+    (workspaceId, projectId) => {
+      if (!activeSocket || !activeSocket.connected || !projectId) return;
+      activeSocket.emit("project-chat:stop_typing", { workspaceId, projectId });
+    },
+    [activeSocket]
+  );
+
   const value = {
     socket: activeSocket,
     isConnected: activeIsConnected,
@@ -786,6 +1203,12 @@ export const SocketContextProvider = ({ children }) => {
     markConversationRead,
     emitTyping,
     emitStopTyping,
+    joinProjectDiscussion,
+    leaveProjectDiscussion,
+    sendProjectMessage,
+    markProjectDiscussionRead,
+    emitProjectTyping,
+    emitProjectStopTyping,
   };
 
   return (
@@ -813,6 +1236,12 @@ export const useSocket = () => {
       markConversationRead: markConversationReadHttp,
       emitTyping: () => {},
       emitStopTyping: () => {},
+      joinProjectDiscussion: async () => ({ ok: false }),
+      leaveProjectDiscussion: () => {},
+      sendProjectMessage: sendProjectDiscussionMessageHttp,
+      markProjectDiscussionRead: markProjectDiscussionReadHttp,
+      emitProjectTyping: () => {},
+      emitProjectStopTyping: () => {},
     };
   }
   return ctx;

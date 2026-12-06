@@ -94,3 +94,114 @@ class ProjectMembership(models.Model):
         
     def __str__(self):
         return f"{self.membership.user.email} - {self.project.name}"
+
+
+class ProjectConversation(models.Model):
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+    project = models.OneToOneField(
+        Project,
+        on_delete=models.CASCADE,
+        related_name="discussion_conversation",
+    )
+    last_message_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-last_message_at", "-created_at"]
+        indexes = [
+            models.Index(fields=["last_message_at"]),
+        ]
+
+    @classmethod
+    def get_or_create_for_project(cls, project):
+        conversation, _ = cls.objects.get_or_create(project=project)
+        return conversation
+
+    def __str__(self):
+        return f"ProjectDiscussion({self.project.name})"
+
+
+class ProjectMessage(models.Model):
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+    conversation = models.ForeignKey(
+        ProjectConversation,
+        on_delete=models.CASCADE,
+        related_name="messages",
+        db_index=True,
+    )
+    sender = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="sent_project_messages",
+    )
+    content = models.TextField(blank=True, default="")
+    attachment = models.ForeignKey(
+        "workspaces.WorkspaceFile",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="discussion_messages",
+    )
+    attachment_name = models.CharField(max_length=255, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        indexes = [
+            models.Index(fields=["conversation", "created_at", "id"]),
+        ]
+
+    def __str__(self):
+        return f"ProjectMessage({self.conversation_id}, {self.sender_id})"
+
+
+class ProjectDiscussionReadState(models.Model):
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+    conversation = models.ForeignKey(
+        ProjectConversation,
+        on_delete=models.CASCADE,
+        related_name="read_states",
+        db_index=True,
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="project_discussion_read_states",
+        db_index=True,
+    )
+    last_read_message = models.ForeignKey(
+        ProjectMessage,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="read_by_states",
+    )
+    last_read_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["conversation", "user"],
+                name="unique_project_discussion_read_state",
+            )
+        ]
+        indexes = [
+            models.Index(fields=["conversation", "last_read_at"]),
+        ]
+
+    def __str__(self):
+        return f"ProjectDiscussionReadState({self.conversation_id}, {self.user_id})"

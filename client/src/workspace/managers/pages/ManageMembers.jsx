@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Helmet } from "react-helmet-async";
-import { useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import {
@@ -97,13 +97,26 @@ const ManageMembers = () => {
     outletContext.workspace?.name || `Workspace #${workspaceId}`;
 
   const [roleFilter, setRoleFilter] = useState("all"); // "all" | "manager" | "member"
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQueryParams, setSearchQueryParams] = useSearchParams()
+  const [searchQuery, setSearchQuery] = useState(() => searchQueryParams.get("search-project") || "");
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [generatedTokenInfo, setGeneratedTokenInfo] = useState(null);
   const [copiedToken, setCopiedToken] = useState(false);
   const [memberToRemove, setMemberToRemove] = useState(null);
   const [pendingMemberIds, setPendingMemberIds] = useState(() => new Set());
   const [pendingInviteIds, setPendingInviteIds] = useState(() => new Set());
+
+  const handleSearchQuery = useCallback((searchQuery) => {
+    setSearchQuery(searchQuery?.trim())
+    setSearchQueryParams((prev) => {
+      if (searchQuery) {
+        prev.set("search-members", searchQuery)
+      } else {
+        prev.delete("search-members")
+      }
+      return prev
+    })
+  }, [setSearchQueryParams])
 
   const inviteInputRef = useRef(null);
 
@@ -531,7 +544,7 @@ const ManageMembers = () => {
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => handleSearchQuery(e.target.value)}
                 placeholder="Search by name, corporate email, or role title..."
                 className="input-kinetic pl-9 bg-surface-container-lowest h-10"
               />
@@ -547,11 +560,10 @@ const ManageMembers = () => {
                   key={tab.id}
                   type="button"
                   onClick={() => setRoleFilter(tab.id)}
-                  className={`px-3 py-1.5 rounded-lg text-label-md transition-all cursor-pointer ${
-                    roleFilter === tab.id
-                      ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
-                      : "text-text-muted hover:text-text-main"
-                  }`}
+                  className={`px-3 py-1.5 rounded-lg text-label-md transition-all cursor-pointer ${roleFilter === tab.id
+                    ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
+                    : "text-text-muted hover:text-text-main"
+                    }`}
                 >
                   <span>{tab.label}</span>
                   <span className="ml-1.5 px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-card dark:bg-surface-container-highest text-text-muted">
@@ -621,11 +633,10 @@ const ManageMembers = () => {
 
                           <td className="py-4 px-5">
                             <span
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-caps ${
-                                isRoleManager
-                                  ? "bg-brand-orange/15 text-brand-orange border border-brand-orange/30"
-                                  : "bg-brand-cyan/15 text-brand-cyan border border-brand-cyan/30"
-                              }`}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-caps ${isRoleManager
+                                ? "bg-brand-orange/15 text-brand-orange border border-brand-orange/30"
+                                : "bg-brand-cyan/15 text-brand-cyan border border-brand-cyan/30"
+                                }`}
                             >
                               <FaShieldAlt className="text-[10px]" />
                               {member.role}
@@ -634,11 +645,10 @@ const ManageMembers = () => {
 
                           <td className="py-4 px-5 font-mono text-xs">
                             <span
-                              className={`inline-flex items-center gap-1.5 font-semibold ${
-                                member.online
-                                  ? "text-brand-emerald"
-                                  : "text-text-muted"
-                              }`}
+                              className={`inline-flex items-center gap-1.5 font-semibold ${member.online
+                                ? "text-brand-emerald"
+                                : "text-text-muted"
+                                }`}
                             >
                               <span
                                 className={`w-2 h-2 rounded-full ${member.dotClass}`}

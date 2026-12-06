@@ -1,5 +1,6 @@
 from pathlib import Path
 from io import BytesIO
+import uuid
 
 from django.db import transaction
 from django.db.models import Count, Q
@@ -23,7 +24,13 @@ from notifications.services import (
     get_actor_display_name,
     get_task_target_url,
 )
-from projects.permissions import get_workspace_project_code_map
+from projects.models import Project
+from projects.permissions import (
+    IsProjectMemberOrWorkspaceManager,
+    get_workspace_project_code_map,
+    require_project_member_or_manager,
+)
+from projects.services import emit_project_task_changed
 from workspaces.models import WorkspaceMembership
 from workspaces.permissions import (
     get_workspace_membership,
@@ -138,6 +145,19 @@ class WorkspaceTaskListView(APIView):
         membership = get_workspace_membership(request.user, workspace_id)
         workspace = membership.workspace
 
+        project_filter = request.query_params.get("project", "").strip()
+        if project_filter and project_filter != "all":
+            try:
+                project_uuid = uuid.UUID(project_filter)
+            except (ValueError, TypeError):
+                raise ValidationError({"project": "Invalid project ID format."})
+            target_project = get_object_or_404(
+                Project,
+                id=project_uuid,
+                workspace=workspace,
+            )
+            require_project_member_or_manager(membership, target_project)
+
         tasks = _annotate_task_queryset(
             Task.objects.filter(project__workspace=workspace)
         )
@@ -193,7 +213,7 @@ def sync_task_completion(task):
             
 # Task List / Create
 class TaskListCreateView(APIView):
-    permission_classes=[IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsProjectMemberOrWorkspaceManager]
     
     def get(self, request, workspace_id, project_id):
         membership, project = get_project_context(
@@ -270,6 +290,16 @@ class TaskListCreateView(APIView):
             )
             
         task = get_task_queryset(project).get(id=task.id)
+        emit_project_task_changed(
+            workspace=membership.workspace,
+            project=project,
+            task_id=task.id,
+            action="created",
+            actor_id=request.user.id,
+            assignee_user_id=(
+                task.assigned_to.user_id if task.assigned_to_id and task.assigned_to else None
+            ),
+        )
         
         return Response(
             TaskSerializer(
@@ -281,7 +311,7 @@ class TaskListCreateView(APIView):
     
     # Task Detail / Update / Delete
 class TaskDetailView(APIView):
-    permission_classes=[IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsProjectMemberOrWorkspaceManager]
         
     def get(self, request, workspace_id, project_id, task_id):
         membership, project, task = get_task_context(
@@ -311,6 +341,9 @@ class TaskDetailView(APIView):
             
         previous_status = task.status
         previous_assignee_id = task.assigned_to_id
+        previous_assignee_user_id = (
+            task.assigned_to.user_id if task.assigned_to_id and task.assigned_to else None
+        )
         previous_priority = task.priority
         previous_due_date = task.due_date
             
@@ -546,6 +579,17 @@ class TaskDetailView(APIView):
                 )
                     
         task = get_task_queryset(project).get(id=task.id)
+        emit_project_task_changed(
+            workspace=membership.workspace,
+            project=project,
+            task_id=task.id,
+            action="updated",
+            actor_id=request.user.id,
+            assignee_user_id=(
+                task.assigned_to.user_id if task.assigned_to_id and task.assigned_to else None
+            ),
+            previous_assignee_user_id=previous_assignee_user_id,
+        )
             
         return Response(
             TaskSerializer(
@@ -557,7 +601,7 @@ class TaskDetailView(APIView):
             
     def delete(self, request, workspace_id, project_id, task_id):
             
-            membership, _, task = get_task_context(
+            membership, project, task = get_task_context(
                 request.user,
                 workspace_id,
                 project_id,
@@ -568,6 +612,9 @@ class TaskDetailView(APIView):
               
             task_title = task.title
             task_id_value = str(task.id)
+            previous_assignee_user_id = (
+                task.assigned_to.user_id if task.assigned_to_id and task.assigned_to else None
+            )
               
             task.delete()
               
@@ -579,11 +626,20 @@ class TaskDetailView(APIView):
                 target_id=task_id_value,
                 summary=f'Delete task "{task_title}"'
             )
+
+            emit_project_task_changed(
+                workspace=membership.workspace,
+                project=project,
+                task_id=task_id_value,
+                action="deleted",
+                actor_id=request.user.id,
+                previous_assignee_user_id=previous_assignee_user_id,
+            )
               
             return Response(status=status.HTTP_204_NO_CONTENT)
           
 class TaskCommentsView(APIView):
-    permission_classes=[IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsProjectMemberOrWorkspaceManager]
     
     def get(self, request, workspace_id, project_id, task_id):
         _, _, task = get_task_context(
@@ -686,7 +742,7 @@ class TaskCommentsView(APIView):
         return Response(TaskCommentSerializer(comment).data, status=status.HTTP_201_CREATED)
     
 class TaskCommentDetailView(APIView):
-    permission_classes=[IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsProjectMemberOrWorkspaceManager]
     
     def get_comment(self, task, comment_id):
         return get_object_or_404(
@@ -745,7 +801,7 @@ class TaskCommentDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
     
 class TaskAttachmentsView(APIView):
-    permission_classes=[IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsProjectMemberOrWorkspaceManager]
     
     parser_classes = [MultiPartParser, FormParser]
     
@@ -833,7 +889,7 @@ class TaskAttachmentsView(APIView):
         return Response(TaskAttachmentSerializer(attachment).data, status=status.HTTP_201_CREATED)
     
 class TaskAttachmentDetailView(APIView):
-    permission_classes=[IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsProjectMemberOrWorkspaceManager]
     
     def get_attachment(self, task, attachment_id):
         return get_object_or_404(
@@ -876,7 +932,7 @@ class TaskAttachmentDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
     
 class TaskAttachmentDownloadView(APIView):
-    permission_classes=[IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsProjectMemberOrWorkspaceManager]
     
     def get(self, request, workspace_id, project_id, task_id, attachment_id):
         

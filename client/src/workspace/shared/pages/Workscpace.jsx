@@ -4,6 +4,7 @@ import {
     useNavigate,
     useOutletContext,
     useParams,
+    useSearchParams,
 } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
@@ -73,9 +74,22 @@ const Workspace = () => {
     const [userSelectedTaskFilter, setUserSelectedTaskFilter] = useState(null);
     const taskFilter = userSelectedTaskFilter ?? (isManager ? "all" : "mine");
     const [projectFilter, setProjectFilter] = useState("all");
-    const [searchQuery, setSearchQuery] = useState("");
+    const [searchQueryParams, setSearchQueryParams] = useSearchParams()
+    const [searchQuery, setSearchQuery] = useState(() => searchQueryParams.get("search-project") || "");
     const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
     const [pendingTaskIds, setPendingTaskIds] = useState(() => new Set());
+
+    const handleSearchQuery = useCallback((searchQuery) => {
+        setSearchQuery(searchQuery?.trim())
+        setSearchQueryParams((prev) => {
+            if (searchQuery) {
+                prev.set("search-project", searchQuery)
+            } else {
+                prev.delete("search-project")
+            }
+            return prev
+        })
+    }, [setSearchQueryParams])
 
     useEffect(() => {
         document.body.style.overflow = isAssignModalOpen ? "hidden" : "";
@@ -112,19 +126,24 @@ const Workspace = () => {
                 dueDate: formatShortDate(p.due_date),
                 createdByName: p.created_by_name || "",
                 memberCount: Number(p.member_count) || 0,
+                isMember: Boolean(p.is_member),
+                canAccess:
+                    p.can_access !== undefined
+                        ? Boolean(p.can_access)
+                        : isManager || Boolean(p.is_member),
                 members: Array.isArray(p.members)
                     ? p.members.map((m) => ({
-                          membershipId: String(m.membership_id),
-                          userId: String(m.user_id),
-                          fullName: m.full_name || "Member",
-                          avatarUrl: m.avatar_url || "",
-                          jobTitle: m.job_title || "",
-                          workspaceRole: m.workspace_role || "member",
-                      }))
+                        membershipId: String(m.membership_id),
+                        userId: String(m.user_id),
+                        fullName: m.full_name || "Member",
+                        avatarUrl: m.avatar_url || "",
+                        jobTitle: m.job_title || "",
+                        workspaceRole: m.workspace_role || "member",
+                    }))
                     : [],
             };
         });
-    }, [overview.projects]);
+    }, [overview.projects, isManager]);
 
     const tasks = useMemo(() => {
         const apiTasks = Array.isArray(overview.tasks) ? overview.tasks : [];
@@ -146,11 +165,11 @@ const Workspace = () => {
             isMine: Boolean(t.is_mine),
             assignee: t.assignee
                 ? {
-                      membershipId: String(t.assignee.membership_id),
-                      userId: String(t.assignee.user_id),
-                      fullName: t.assignee.full_name || "Member",
-                      avatarUrl: t.assignee.avatar_url || "",
-                  }
+                    membershipId: String(t.assignee.membership_id),
+                    userId: String(t.assignee.user_id),
+                    fullName: t.assignee.full_name || "Member",
+                    avatarUrl: t.assignee.avatar_url || "",
+                }
                 : null,
         }));
     }, [overview.tasks]);
@@ -256,34 +275,34 @@ const Workspace = () => {
                             tasks: oldTasks.map((t) =>
                                 String(t.id) === String(taskId)
                                     ? {
-                                          ...t,
-                                          status: nextStatus,
-                                          status_display: nextCompleted
-                                              ? "Completed"
-                                              : "In Progress",
-                                          completed: nextCompleted,
-                                      }
+                                        ...t,
+                                        status: nextStatus,
+                                        status_display: nextCompleted
+                                            ? "Completed"
+                                            : "In Progress",
+                                        completed: nextCompleted,
+                                    }
                                     : t
                             ),
                             projects: Array.isArray(oldData.projects)
                                 ? oldData.projects.map((p) => {
-                                      if (String(p.id) !== String(targetTask.project_id)) {
-                                          return p;
-                                      }
-                                      const pTotal = Number(p.tasks_total) || 0;
-                                      const pDone = Math.max(
-                                          0,
-                                          (Number(p.tasks_done) || 0) + delta
-                                      );
-                                      return {
-                                          ...p,
-                                          tasks_done: pDone,
-                                          progress:
-                                              pTotal > 0
-                                                  ? Math.round((pDone / pTotal) * 100)
-                                                  : 0,
-                                      };
-                                  })
+                                    if (String(p.id) !== String(targetTask.project_id)) {
+                                        return p;
+                                    }
+                                    const pTotal = Number(p.tasks_total) || 0;
+                                    const pDone = Math.max(
+                                        0,
+                                        (Number(p.tasks_done) || 0) + delta
+                                    );
+                                    return {
+                                        ...p,
+                                        tasks_done: pDone,
+                                        progress:
+                                            pTotal > 0
+                                                ? Math.round((pDone / pTotal) * 100)
+                                                : 0,
+                                    };
+                                })
                                 : oldData.projects,
                             kpis: {
                                 ...oldKpis,
@@ -378,12 +397,16 @@ const Workspace = () => {
 
     const handleResetProjectFilters = useCallback(() => {
         setProjectFilter("all");
-        setSearchQuery("");
+        handleSearchQuery("");
     }, []);
 
     const handleOpenProject = useCallback(
-        (projId) => navigate(`projects/${projId}`),
-        [navigate]
+        (projId) => {
+            const target = projects.find((p) => p.id === String(projId));
+            if (target && !target.canAccess) return;
+            navigate(`projects/${projId}`);
+        },
+        [navigate, projects]
     );
     const handleNavigateProjects = useCallback(() => navigate("projects"), [navigate]);
     const handleNavigateMyTasks = useCallback(() => navigate("my-tasks"), [navigate]);
@@ -473,13 +496,12 @@ const Workspace = () => {
                 : null;
 
         const deadlineSummary = nextDueFormatted
-            ? `${
-                  nextDueDays === 0
-                      ? "Due today"
-                      : nextDueDays === 1
-                      ? "1 day remaining"
-                      : `${nextDueDays} days remaining`
-              } • Next Due: ${nextDueFormatted}`
+            ? `${nextDueDays === 0
+                ? "Due today"
+                : nextDueDays === 1
+                    ? "1 day remaining"
+                    : `${nextDueDays} days remaining`
+            } • Next Due: ${nextDueFormatted}`
             : `${openTasksCount} open tasks • ${onlineCount} online now`;
 
         const kpiCards = [
@@ -500,9 +522,8 @@ const Workspace = () => {
                 label: "Workspace Projects",
                 value: String(projectsTotal),
                 delta: `${projectsActive} Active`,
-                subtext: `${projectsCompleted} completed • ${
-                    projectsOnHold + projectsDraft
-                } draft/hold`,
+                subtext: `${projectsCompleted} completed • ${projectsOnHold + projectsDraft
+                    } draft/hold`,
                 icon: FaFolderOpen,
                 accent: "text-brand-cyan bg-brand-cyan/15 border-brand-cyan/30",
             },
@@ -597,7 +618,7 @@ const Workspace = () => {
                         attentionCount={telemetry.attentionCount}
                         deadlineSummary={telemetry.deadlineSummary}
                         searchQuery={searchQuery}
-                        onSearchChange={setSearchQuery}
+                        onSearchChange={handleSearchQuery}
                         onNavigateProjects={handleNavigateProjects}
                         onNavigateMyTasks={handleNavigateMyTasks}
                         onOpenAssignModal={handleOpenAssignModal}

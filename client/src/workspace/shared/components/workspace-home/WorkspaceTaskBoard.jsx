@@ -23,11 +23,22 @@ import {
 const ProjectMatrixCard = memo(({ project, onOpenProject }) => {
     const visibleMembers = project.members.slice(0, 4);
     const extraMembers = Math.max(0, project.memberCount - visibleMembers.length);
+    const isLocked = project.canAccess === false;
 
     return (
         <div
-            onClick={() => onOpenProject(project.id)}
-            className="bg-card/50 dark:bg-surface-container-low rounded-xl p-4 sm:p-5 border border-outline-variant/40 shadow-level-2 card-kinetic-interactive flex flex-col justify-between gap-4 cursor-pointer group"
+            onClick={isLocked ? undefined : () => onOpenProject(project.id)}
+            title={
+                isLocked
+                    ? "You must be added to this project to view its details"
+                    : undefined
+            }
+            aria-disabled={isLocked}
+            className={`rounded-xl p-4 sm:p-5 border shadow-level-2 flex flex-col justify-between gap-4 ${
+                isLocked
+                    ? "bg-card/35 dark:bg-surface-container-low/65 border-outline-variant/30 opacity-85 cursor-not-allowed select-none"
+                    : "bg-card/50 dark:bg-surface-container-low border-outline-variant/40 card-kinetic-interactive cursor-pointer group"
+            }`}
         >
             <div className="flex flex-col gap-2.5">
                 <div className="flex items-center justify-between gap-2">
@@ -46,9 +57,23 @@ const ProjectMatrixCard = memo(({ project, onOpenProject }) => {
                     </span>
                 </div>
 
-                <h3 className="text-title-md font-bold text-text-main group-hover:text-brand-orange transition-colors">
-                    {project.name}
-                </h3>
+                <div className="flex items-center justify-between gap-2">
+                    <h3
+                        className={`text-title-md font-bold ${
+                            isLocked
+                                ? "text-text-main/90"
+                                : "text-text-main group-hover:text-brand-orange transition-colors"
+                        }`}
+                    >
+                        {project.name}
+                    </h3>
+                    {isLocked && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-container-highest border border-outline-variant/40 text-[10px] font-mono font-semibold text-text-muted shrink-0">
+                            <FaLock className="text-[9px]" />
+                            Project Members Only
+                        </span>
+                    )}
+                </div>
 
                 <p className="text-body-sm text-text-muted line-clamp-2">
                     {project.description || "No description added yet."}
@@ -89,10 +114,22 @@ const ProjectMatrixCard = memo(({ project, onOpenProject }) => {
                             </div>
                         )}
                     </div>
-                    <span className="text-[11px] font-mono text-text-muted flex items-center gap-1">
-                        <FaClock className="text-[10px] text-brand-orange" />
-                        {project.dueDate ? `Due ${project.dueDate}` : "No due date"}
-                    </span>
+                    <div className="flex items-center gap-2.5">
+                        <span className="text-[11px] font-mono text-text-muted flex items-center gap-1">
+                            <FaClock className="text-[10px] text-brand-orange" />
+                            {project.dueDate ? `Due ${project.dueDate}` : "No due date"}
+                        </span>
+                        {isLocked && (
+                            <button
+                                type="button"
+                                disabled
+                                title="You must be added to this project to view its details"
+                                className="inline-flex items-center gap-1 text-[11px] font-mono text-text-muted opacity-60 cursor-not-allowed"
+                            >
+                                <FaLock className="text-[9px]" />
+                            </button>
+                        )}
+                    </div>
                 </div>
             </div>
         </div>

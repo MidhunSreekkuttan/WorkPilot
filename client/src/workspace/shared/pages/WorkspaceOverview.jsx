@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Helmet } from "react-helmet-async";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   FaArrowRight,
   FaCheck,
@@ -235,9 +235,9 @@ const WorkspaceOverview = () => {
                 data: oldResponse.data.map((workspace) =>
                   String(workspace.id) === String(context.workspaceId)
                     ? {
-                        ...workspace,
-                        is_pinned: context.previousPinned,
-                      }
+                      ...workspace,
+                      is_pinned: context.previousPinned,
+                    }
                     : workspace
                 ),
               }
@@ -282,10 +282,10 @@ const WorkspaceOverview = () => {
     const { avatarColor, iconStyle, barColor } = getWorkspaceAccent(workspace.avatar_color)
     const members = Array.isArray(workspace.members)
       ? workspace.members.map((member, index) => ({
-          id: member?.id || `${workspaceId}-member-${index}`,
-          fullName: member?.full_name || "Member",
-          avatarUrl: member?.avatar_url || "",
-        }))
+        id: member?.id || `${workspaceId}-member-${index}`,
+        fullName: member?.full_name || "Member",
+        avatarUrl: member?.avatar_url || "",
+      }))
       : [];
     const memberUserIds = Array.isArray(workspace.member_user_ids)
       ? workspace.member_user_ids.map(String)
@@ -322,9 +322,22 @@ const WorkspaceOverview = () => {
 
   const [roleFilter, setRoleFilter] = useState("all"); // "all" | "manager" | "member" | "pinned"
   const [viewMode, setViewMode] = useState("grid"); // "grid" | "list"
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQueryParams, setSearchQueryParams] = useSearchParams()
+  const [searchQuery, setSearchQuery] = useState(() => searchQueryParams.get("workspace-search") || "");
   const [copiedCode, setCopiedCode] = useState(null);
   const copyTimerRef = useRef(null);
+
+  const handleSearchQuery = useCallback((searchQuery) => {
+    setSearchQuery(searchQuery)
+    setSearchQueryParams((prev) => {
+      if (searchQuery) {
+        prev.set("workspace-search", searchQuery)
+      } else {
+        prev.delete("workspace-search")
+      }
+      return prev
+    })
+  }, [setSearchQueryParams])
 
   useEffect(() => {
     return () => {
@@ -580,7 +593,7 @@ const WorkspaceOverview = () => {
                 <input
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => handleSearchQuery(e.target.value)}
                   placeholder="Filter by name or workspace key..."
                   className="input-kinetic pl-9 h-9 text-body-sm bg-surface-container-lowest"
                 />
@@ -633,7 +646,7 @@ const WorkspaceOverview = () => {
                   type="button"
                   onClick={() => {
                     setRoleFilter("all");
-                    setSearchQuery("");
+                    handleSearchQuery("");
                   }}
                   text="Reset Filters"
                   className="px-4 py-2 rounded-lg text-label-md"

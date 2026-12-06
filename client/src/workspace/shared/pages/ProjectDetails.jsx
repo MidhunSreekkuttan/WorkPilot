@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Helmet } from "react-helmet-async";
+import { FaLock } from "react-icons/fa";
 import {
   useNavigate,
   useOutletContext,
@@ -8,6 +10,10 @@ import {
 } from "react-router-dom";
 import { toast } from "react-toastify";
 import AxiosInstance from "../../../configs/AxiosInstance";
+import {
+  fetchProjectDiscussion,
+  fetchProjectFiles,
+} from "../../../configs/projectDiscussionApi";
 import { getTaskInvalidationKeys } from "../../../configs/taskHelpers";
 import { PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
 import { extractApiError } from "../../../configs/workspaceHelpers";
@@ -15,6 +21,7 @@ import { useGlobalUserContext } from "../../../context/GlobalUserContext";
 import { useSocket } from "../../../context/SocketContext";
 import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
 import WorkspaceSkeleton from "../components/WorkspaceLoaders";
+import ProjectFilesTab from "../components/project-details/ProjectFilesTab";
 import ProjectHeader from "../components/project-details/ProjectHeader";
 import ProjectMembersPanel from "../components/project-details/ProjectMembersPanel";
 import {
@@ -23,7 +30,10 @@ import {
   InspectTaskModal,
   RemoveContributorConfirmModal,
 } from "../components/project-details/ProjectModals";
+import ProjectNavigationTabs from "../components/project-details/ProjectNavigationTabs";
+import ProjectOverviewTab from "../components/project-details/ProjectOverviewTab";
 import ProjectTasksView from "../components/project-details/ProjectTasksView";
+import ProjectDiscussion from "../components/project-details/discussion/ProjectDiscussion";
 import {
   adaptProjectAuditTask,
   formatDateOnly,
@@ -43,20 +53,32 @@ const ProjectDetails = () => {
   const rawRole = outletContext.role || "member";
   const normalizedRole = Array.isArray(rawRole) ? rawRole[0] : rawRole;
   const isManager = normalizedRole === "manager";
-  const tasksRoute = `/work-space/${workspaceId}/${
-    isManager ? "tasks" : "my-tasks"
-  }`;
+  const tasksRoute = `/work-space/${workspaceId}/${isManager ? "tasks" : "my-tasks"
+    }`;
   const tasksCtaLabel = isManager ? "Open in Tasks" : "My Tasks";
 
+  const queryClient = useQueryClient();
   const [boardMode, setBoardMode] = useState("list");
   const [statusFilter, setStatusFilter] = useState("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [onlyMine, setOnlyMine] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [inspectedTask, setInspectedTask] = useState(null);
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("search-task") || "");
+  const [inspectedTaskId, setInspectedTaskId] = useState(null);
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
   const [isMemberModalOpen, setIsMemberModalOpen] = useState(false);
   const [contributorToRemove, setContributorToRemove] = useState(null);
+
+  const handleSearchQuery = useCallback((searchQuery) => {
+    setSearchQuery(searchQuery)
+    setSearchParams((prev) => {
+      if (searchQuery) {
+        prev.set("search-task", searchQuery)
+      } else {
+        prev.delete("search-task")
+      }
+      return prev
+    })
+  }, [setSearchParams])
 
   // Inherit staleTime: Infinity from QueryClient defaults
   const {
@@ -70,8 +92,23 @@ const ProjectDetails = () => {
     `/workspaces/${workspaceId}/projects/${projectId}/`,
     {
       enabled: Boolean(workspaceId && projectId),
+      retry: (failureCount, err) => {
+        const errStatus = err?.response?.status;
+        if (errStatus === 401 || errStatus === 403 || errStatus === 404) {
+          return false;
+        }
+        return failureCount < 2;
+      },
     }
   );
+
+  const projectStatus = projectError?.response?.status;
+  const isAccessDeniedError = projectStatus === 403;
+  const cachedCanAccess = projectResponse?.data?.can_access;
+  const hasProjectAccess =
+    Boolean(projectResponse?.data) &&
+    !isAccessDeniedError &&
+    cachedCanAccess !== false;
 
   const {
     data: tasksResponse,
@@ -83,7 +120,7 @@ const ProjectDetails = () => {
     ["project-tasks", workspaceId, projectId],
     `/workspaces/${workspaceId}/projects/${projectId}/tasks/`,
     {
-      enabled: Boolean(workspaceId && projectId),
+      enabled: Boolean(workspaceId && projectId && hasProjectAccess),
       retry: false,
     }
   );
@@ -92,7 +129,7 @@ const ProjectDetails = () => {
     ["workspace-members", workspaceId],
     `/workspaces/${workspaceId}/members/`,
     {
-      enabled: Boolean(workspaceId) && isManager,
+      enabled: Boolean(workspaceId && isManager && hasProjectAccess),
     }
   );
 
@@ -100,22 +137,30 @@ const ProjectDetails = () => {
 
   const { data: taskCommentsResponse, isLoading: isCommentsLoading } =
     useFetchApi(
-      ["task-comments", workspaceId, projectId, inspectedTask?.id],
-      `/workspaces/${workspaceId}/projects/${projectId}/tasks/${inspectedTask?.id}/comments/`,
+      ["task-comments", workspaceId, projectId, inspectedTaskId],
+      `/workspaces/${workspaceId}/projects/${projectId}/tasks/${inspectedTaskId}/comments/`,
       {
         enabled: Boolean(
-          workspaceId && projectId && inspectedTask?.id && !tasksForbidden
+          workspaceId &&
+          projectId &&
+          inspectedTaskId &&
+          hasProjectAccess &&
+          !tasksForbidden
         ),
       }
     );
 
   const { data: taskAttachmentsResponse, isLoading: isAttachmentsLoading } =
     useFetchApi(
-      ["task-attachments", workspaceId, projectId, inspectedTask?.id],
-      `/workspaces/${workspaceId}/projects/${projectId}/tasks/${inspectedTask?.id}/attachments/`,
+      ["task-attachments", workspaceId, projectId, inspectedTaskId],
+      `/workspaces/${workspaceId}/projects/${projectId}/tasks/${inspectedTaskId}/attachments/`,
       {
         enabled: Boolean(
-          workspaceId && projectId && inspectedTask?.id && !tasksForbidden
+          workspaceId &&
+          projectId &&
+          inspectedTaskId &&
+          hasProjectAccess &&
+          !tasksForbidden
         ),
       }
     );
@@ -135,12 +180,55 @@ const ProjectDetails = () => {
       ),
     {
       invalidateKeys: projectMutationInvalidateKeys,
+      refetchType: "all",
       onSuccess: () => {
         toast.success("Task assigned to project.");
         setIsAssignModalOpen(false);
       },
       onError: (err) => {
         toast.error(extractApiError(err, "Unable to create task."));
+      },
+    }
+  );
+
+  const updateTaskAssigneeMutation = useMutateApi(
+    ({ taskId, assignedToId }) =>
+      AxiosInstance.patch(
+        `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/`,
+        { assigned_to_id: assignedToId || null }
+      ),
+    {
+      invalidateKeys: (_data, variables) => [
+        ...getTaskInvalidationKeys(workspaceId, projectId, {
+          taskId: variables.taskId,
+          includeNotifications: true,
+        }),
+        ["workspace-members", workspaceId],
+      ],
+      refetchType: "all",
+      onSuccess: (response, variables) => {
+        if (response?.data) {
+          queryClient.setQueryData(
+            ["project-tasks", workspaceId, projectId],
+            (oldResponse) => {
+              if (!oldResponse || !Array.isArray(oldResponse.data)) {
+                return oldResponse;
+              }
+              return {
+                ...oldResponse,
+                data: oldResponse.data.map((row) =>
+                  String(row.id) === String(variables.taskId)
+                    ? response.data
+                    : row
+                ),
+              };
+            }
+          );
+        }
+        toast.success("Task assignee updated.");
+      },
+      onError: (err) => {
+        toast.error(extractApiError(err, "Unable to update task assignee."));
       },
     }
   );
@@ -153,6 +241,7 @@ const ProjectDetails = () => {
       ),
     {
       invalidateKeys: projectMutationInvalidateKeys,
+      refetchType: "all",
       onSuccess: () => {
         toast.success("Contributor added to project.");
         setIsMemberModalOpen(false);
@@ -170,6 +259,7 @@ const ProjectDetails = () => {
       ),
     {
       invalidateKeys: projectMutationInvalidateKeys,
+      refetchType: "all",
       onSuccess: () => {
         toast.success("Contributor removed from project.");
         setContributorToRemove(null);
@@ -183,15 +273,15 @@ const ProjectDetails = () => {
   useEffect(() => {
     const anyModalOpen = Boolean(
       isAssignModalOpen ||
-        isMemberModalOpen ||
-        contributorToRemove ||
-        inspectedTask
+      isMemberModalOpen ||
+      contributorToRemove ||
+      inspectedTaskId
     );
     document.body.style.overflow = anyModalOpen ? "hidden" : "";
 
     const handleEsc = (e) => {
       if (e.key === "Escape") {
-        setInspectedTask(null);
+        setInspectedTaskId(null);
         if (!assignTaskMutation.isPending) setIsAssignModalOpen(false);
         if (!addMemberMutation.isPending) setIsMemberModalOpen(false);
         if (!removeMemberMutation.isPending) setContributorToRemove(null);
@@ -207,7 +297,7 @@ const ProjectDetails = () => {
     isAssignModalOpen,
     isMemberModalOpen,
     contributorToRemove,
-    inspectedTask,
+    inspectedTaskId,
     assignTaskMutation.isPending,
     addMemberMutation.isPending,
     removeMemberMutation.isPending,
@@ -223,8 +313,11 @@ const ProjectDetails = () => {
     if (!matchedRaw) return undefined;
 
     const timer = setTimeout(() => {
-      setInspectedTask(adaptProjectAuditTask(matchedRaw));
+      setInspectedTaskId(String(matchedRaw.id));
       const nextParams = new URLSearchParams(searchParams);
+      if (!nextParams.get("tab")) {
+        nextParams.set("tab", "tasks");
+      }
       nextParams.delete("task");
       setSearchParams(nextParams, { replace: true });
     }, 0);
@@ -285,6 +378,33 @@ const ProjectDetails = () => {
       : [];
     return rawTasks.map(adaptProjectAuditTask);
   }, [tasksResponse]);
+
+  const inspectedTask = useMemo(
+    () => tasks.find((t) => t.id === String(inspectedTaskId)) || null,
+    [tasks, inspectedTaskId]
+  );
+
+  const handleInspectTask = useCallback((taskOrId) => {
+    if (!taskOrId) {
+      setInspectedTaskId(null);
+      return;
+    }
+    setInspectedTaskId(
+      typeof taskOrId === "string"
+        ? taskOrId
+        : taskOrId?.id
+          ? String(taskOrId.id)
+          : null
+    );
+  }, []);
+
+  const handleChangeTaskAssignee = useCallback(
+    (taskId, assignedToId) => {
+      if (!taskId || updateTaskAssigneeMutation.isPending) return;
+      updateTaskAssigneeMutation.mutate({ taskId, assignedToId });
+    },
+    [updateTaskAssigneeMutation]
+  );
 
   const filteredTasks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -389,18 +509,134 @@ const ProjectDetails = () => {
     []
   );
   const handleResetFilters = useCallback(() => {
-    setSearchQuery("");
+    handleSearchQuery("");
     setStatusFilter("all");
     setPriorityFilter("all");
     setOnlyMine(false);
   }, []);
 
-  if (isProjectLoading && !projectResponse) {
+  const canQueryScopedTabs = Boolean(
+    workspaceId &&
+    projectId &&
+    rawProject &&
+    rawProject.can_access !== false &&
+    !isAccessDeniedError
+  );
+
+  const { data: discussionSummary } = useQuery({
+    queryKey: ["project-discussion", String(workspaceId), String(projectId)],
+    queryFn: () => fetchProjectDiscussion(workspaceId, projectId),
+    enabled: canQueryScopedTabs,
+    retry: (failureCount, err) => {
+      const code = err?.response?.status;
+      if (code === 403 || code === 404) return false;
+      return failureCount < 1;
+    },
+  });
+
+  const { data: projectFilesSummary } = useQuery({
+    queryKey: ["project-files", String(workspaceId), String(projectId)],
+    queryFn: () => fetchProjectFiles(workspaceId, projectId),
+    enabled: canQueryScopedTabs,
+    retry: (failureCount, err) => {
+      const code = err?.response?.status;
+      if (code === 403 || code === 404) return false;
+      return failureCount < 1;
+    },
+  });
+
+  const rawTabParam = searchParams.get("tab");
+  const activeTab = useMemo(() => {
+    if (
+      rawTabParam === "overview" ||
+      rawTabParam === "tasks" ||
+      rawTabParam === "discussion" ||
+      rawTabParam === "files"
+    ) {
+      return rawTabParam;
+    }
+    return searchParams.get("task") ? "tasks" : "overview";
+  }, [rawTabParam, searchParams]);
+
+  const handleSelectTab = useCallback(
+    (nextTab) => {
+      const nextParams = new URLSearchParams(searchParams);
+      if (!nextTab || nextTab === "overview") {
+        nextParams.delete("tab");
+      } else {
+        nextParams.set("tab", nextTab);
+      }
+      setSearchParams(nextParams, { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
+
+  const handleScopedUnauthorized = useCallback(() => {
+    void refetchProject();
+  }, [refetchProject]);
+
+  const handleOpenFileTask = useCallback(
+    (taskId) => {
+      const matched = tasks.find((t) => String(t.id) === String(taskId));
+      if (matched) {
+        setInspectedTaskId(matched.id);
+      } else {
+        handleSelectTab("tasks");
+      }
+    },
+    [handleSelectTab, tasks]
+  );
+
+  if (isProjectLoading && !projectResponse && !isProjectError) {
     return (
       <WorkspaceSkeleton
         variant="project-detail"
         message="Loading project details & audit trail..."
       />
+    );
+  }
+
+  const isAccessRestricted =
+    isAccessDeniedError || (Boolean(rawProject) && rawProject.can_access === false);
+
+  if (isAccessRestricted) {
+    return (
+      <>
+        <Helmet>
+          <title>WorkPilot | Access Restricted</title>
+        </Helmet>
+        <div className="min-h-[calc(100vh-7.5rem)] surface-level-0 flex items-center justify-center px-6 py-10">
+          <div className="w-full max-w-lg bg-panel dark:bg-surface-container rounded-2xl p-8 border border-outline-variant/40 shadow-level-2 flex flex-col items-center text-center gap-4">
+            <div className="w-14 h-14 rounded-2xl bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center">
+              <FaLock className="text-xl" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-brand-orange">
+                Project Members Only
+              </span>
+              <h1 className="text-headline-sm font-bold text-text-main">
+                Access Restricted
+              </h1>
+            </div>
+            <p className="text-body-md text-text-muted leading-relaxed">
+              {extractApiError(
+                projectError,
+                "Only project members and workspace managers can access this project."
+              )}
+            </p>
+            <p className="text-xs font-mono text-text-muted bg-surface-container-lowest px-3.5 py-2.5 rounded-xl border border-outline-variant/30">
+              Ask a workspace manager to add you to this project squad to view
+              its details, tasks, and attachments.
+            </p>
+            <PrimaryBtn
+              type="button"
+              onClick={handleBackToProjects}
+              text="Back to Workspace Projects"
+              className="mt-1 px-5 py-2.5 rounded-xl"
+            />
+          </div>
+        </div>
+      </>
     );
   }
 
@@ -493,44 +729,112 @@ const ProjectDetails = () => {
             onOpenMemberModal={handleOpenMemberModal}
           />
 
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-            <ProjectTasksView
-              isManager={isManager}
-              tasksCtaLabel={tasksCtaLabel}
-              tasks={tasks}
-              filteredTasks={filteredTasks}
-              boardMode={boardMode}
-              statusFilter={statusFilter}
-              priorityFilter={priorityFilter}
-              onlyMine={onlyMine}
-              searchQuery={searchQuery}
-              isTasksLoading={isTasksLoading && !tasksResponse}
-              tasksForbidden={tasksForbidden}
-              isTasksError={isTasksError && !tasksResponse}
-              tasksError={tasksError}
-              onSearchChange={setSearchQuery}
-              onStatusFilterChange={setStatusFilter}
-              onPriorityFilterChange={setPriorityFilter}
-              onToggleOnlyMine={handleToggleOnlyMine}
-              onBoardModeChange={setBoardMode}
-              onNavigateTasks={handleNavigateTasks}
-              onRetryTasks={refetchTasks}
-              onResetFilters={handleResetFilters}
-              onInspectTask={setInspectedTask}
-            />
+          <ProjectNavigationTabs
+            activeTab={activeTab}
+            onSelectTab={handleSelectTab}
+            tasksCount={tasksTotal || tasks.length}
+            unreadDiscussionCount={Number(discussionSummary?.unread_count) || 0}
+            filesCount={
+              typeof projectFilesSummary?.count === "number"
+                ? projectFilesSummary.count
+                : tasks.reduce(
+                  (acc, task) => acc + (Number(task.attachments_count) || 0),
+                  0
+                )
+            }
+          />
 
-            <ProjectMembersPanel
-              projectMembers={projectMembers}
-              recentActivities={recentActivities}
-              isManager={isManager}
-              tasksCtaLabel={tasksCtaLabel}
-              onOpenMemberModal={handleOpenMemberModal}
-              onRequestRemoveContributor={setContributorToRemove}
-              onNavigateTasks={handleNavigateTasks}
-              onNavigateFiles={handleNavigateFiles}
-              onNavigateAllProjects={handleBackToProjects}
+          {activeTab === "overview" && (
+            <ProjectOverviewTab
+              rawProject={rawProject}
+              tasks={tasks}
+              projectStartLabel={projectStartLabel}
+              projectDueLabel={projectDueLabel}
+              tasksDone={tasksDone}
+              tasksTotal={tasksTotal}
+              progressPct={progressPct}
+              breakdownMetrics={breakdownMetrics}
+              unreadDiscussionCount={
+                Number(discussionSummary?.unread_count) || 0
+              }
+              lastDiscussionMessage={discussionSummary?.last_message || null}
+              filesCount={
+                typeof projectFilesSummary?.count === "number"
+                  ? projectFilesSummary.count
+                  : tasks.reduce(
+                    (acc, task) => acc + (Number(task.attachments_count) || 0),
+                    0
+                  )
+              }
+              onSwitchTab={handleSelectTab}
+              onInspectTask={handleInspectTask}
+              sidebar={
+                <ProjectMembersPanel
+                  projectMembers={projectMembers}
+                  recentActivities={recentActivities}
+                  isManager={isManager}
+                  tasksCtaLabel={tasksCtaLabel}
+                  onOpenMemberModal={handleOpenMemberModal}
+                  onRequestRemoveContributor={setContributorToRemove}
+                  onNavigateTasks={handleNavigateTasks}
+                  onNavigateFiles={handleNavigateFiles}
+                  onNavigateAllProjects={handleBackToProjects}
+                />
+              }
             />
-          </div>
+          )}
+
+          {activeTab === "tasks" && (
+            <div className="w-full">
+              <ProjectTasksView
+                isManager={isManager}
+                tasksCtaLabel={tasksCtaLabel}
+                tasks={tasks}
+                filteredTasks={filteredTasks}
+                boardMode={boardMode}
+                statusFilter={statusFilter}
+                priorityFilter={priorityFilter}
+                onlyMine={onlyMine}
+                searchQuery={searchQuery}
+                isTasksLoading={isTasksLoading && !tasksResponse}
+                tasksForbidden={tasksForbidden}
+                isTasksError={isTasksError && !tasksResponse}
+                tasksError={tasksError}
+                onSearchChange={handleSearchQuery}
+                onStatusFilterChange={setStatusFilter}
+                onPriorityFilterChange={setPriorityFilter}
+                onToggleOnlyMine={handleToggleOnlyMine}
+                onBoardModeChange={setBoardMode}
+                onNavigateTasks={handleNavigateTasks}
+                onRetryTasks={refetchTasks}
+                onResetFilters={handleResetFilters}
+                onInspectTask={handleInspectTask}
+              />
+            </div>
+          )}
+
+          {activeTab === "discussion" && (
+            <ProjectDiscussion
+              key={`discussion-${workspaceId}-${projectId}`}
+              workspaceId={workspaceId}
+              projectId={projectId}
+              projectName={rawProject.name}
+              onUnauthorized={handleScopedUnauthorized}
+            />
+          )}
+
+          {activeTab === "files" && (
+            <ProjectFilesTab
+              key={`files-${workspaceId}-${projectId}`}
+              workspaceId={workspaceId}
+              projectId={projectId}
+              projectName={rawProject.name}
+              onOpenTask={handleOpenFileTask}
+              onOpenDiscussion={() => handleSelectTab("discussion")}
+              onNavigateWorkspaceFiles={handleNavigateFiles}
+              onUnauthorized={handleScopedUnauthorized}
+            />
+          )}
         </main>
 
         <InspectTaskModal
@@ -538,13 +842,17 @@ const ProjectDetails = () => {
           workspaceId={workspaceId}
           projectId={projectId}
           tasksCtaLabel={tasksCtaLabel}
+          isManager={isManager}
+          projectMembers={projectMembers}
+          isUpdatingAssignee={updateTaskAssigneeMutation.isPending}
+          onChangeAssignee={handleChangeTaskAssignee}
           inspectedAttachments={inspectedAttachments}
           inspectedComments={inspectedComments}
           isAttachmentsLoading={isAttachmentsLoading && !taskAttachmentsResponse}
           isCommentsLoading={isCommentsLoading && !taskCommentsResponse}
-          onClose={() => setInspectedTask(null)}
+          onClose={() => setInspectedTaskId(null)}
           onNavigateTasks={() => {
-            setInspectedTask(null);
+            setInspectedTaskId(null);
             handleNavigateTasks();
           }}
         />

@@ -222,13 +222,13 @@ class WorkspaceHomeDashboardView(APIView):
         )
 
         # Match task permission boundaries: managers see all workspace tasks;
-        # members see tasks in projects they belong to or tasks directly assigned to them.
+        # members see tasks only in projects they belong to.
         visible_tasks_filter = Q(project__workspace_id__in=managed_workspace_ids)
         if member_membership_ids:
             visible_tasks_filter |= Q(
                 project__workspace_id__in=active_workspace_ids,
                 project__memberships__membership_id__in=member_membership_ids,
-            ) | Q(assigned_to_id__in=member_membership_ids)
+            )
 
         task_agg = Task.objects.filter(visible_tasks_filter).aggregate(
             tasks_in_progress=Count(

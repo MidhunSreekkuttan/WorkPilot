@@ -172,6 +172,14 @@ class WorkspaceFile(models.Model):
         on_delete=models.CASCADE,
         related_name="files"
     )
+
+    project = models.ForeignKey(
+        "projects.Project",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="files",
+    )
     
     uploaded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -187,6 +195,12 @@ class WorkspaceFile(models.Model):
     size_bytes = models.PositiveIntegerField(default=0)
     
     uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-uploaded_at"]
+        indexes = [
+            models.Index(fields=["workspace", "project", "-uploaded_at"]),
+        ]
     
     def __str__(self):
         return self.name

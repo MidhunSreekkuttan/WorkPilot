@@ -63,6 +63,7 @@ class ProjectSerializer(serializers.ModelSerializer):
     my_tasks_count = serializers.IntegerField(read_only=True, default=0)
     progress = serializers.SerializerMethodField()
     is_member = serializers.BooleanField(read_only=True, default=False)
+    can_access = serializers.SerializerMethodField()
     members = serializers.SerializerMethodField()
     
     class Meta:
@@ -87,6 +88,7 @@ class ProjectSerializer(serializers.ModelSerializer):
             "my_tasks_count",
             "progress",
             "is_member",
+            "can_access",
             "members",
             "created_at",
             "updated_at",
@@ -128,6 +130,14 @@ class ProjectSerializer(serializers.ModelSerializer):
         if total == 0:
             return 0
         return round((done / total) * 100)
+
+    def get_can_access(self, obj):
+        if self.context.get("is_workspace_manager"):
+            return True
+        annotated = getattr(obj, "can_access", None)
+        if annotated is not None:
+            return bool(annotated)
+        return bool(getattr(obj, "is_member", False))
 
     def get_members(self, obj):
         memberships = getattr(obj, "active_project_memberships", None)

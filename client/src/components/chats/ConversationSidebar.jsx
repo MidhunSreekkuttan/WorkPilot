@@ -1,8 +1,9 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { FaCircle, FaSearch, FaSpinner } from "react-icons/fa";
 import { SecondaryBtn } from "../../configs/UseBtn";
 import ChatAvatar from "./ChatAvatar";
 import { formatMessageTime } from "./chatUtils";
+import { useSearchParams } from "react-router-dom";
 
 const CONTACT_SKELETON_ROWS = [
   { id: "csk-1", nameWidth: "w-32", roleWidth: "w-36", previewWidth: "w-44", hasBadge: true, delay: "0ms" },
@@ -60,28 +61,25 @@ const ContactRow = memo(
         type="button"
         disabled={isOpening}
         onClick={() => onSelect(contact)}
-        className={`w-full p-4 flex items-start gap-3.5 text-left transition-all cursor-pointer disabled:opacity-60 ${
-          isSelected
-            ? "bg-brand-orange/10 dark:bg-brand-orange/15 priority-bar-left"
-            : "hover:bg-row-hover"
-        }`}
+        className={`w-full p-4 flex items-start gap-3.5 text-left transition-all cursor-pointer disabled:opacity-60 ${isSelected
+          ? "bg-brand-orange/10 dark:bg-brand-orange/15 priority-bar-left"
+          : "hover:bg-row-hover"
+          }`}
       >
         <div className="relative shrink-0 mt-0.5">
           <ChatAvatar src={contact.avatar} name={contact.name} sizeClass="w-11 h-11" />
           <span
             title={contact.online ? "Online" : "Offline"}
-            className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-panel dark:border-surface-container ${
-              contact.online ? "bg-brand-emerald" : "bg-text-placeholder"
-            }`}
+            className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-panel dark:border-surface-container ${contact.online ? "bg-brand-emerald" : "bg-text-placeholder"
+              }`}
           />
         </div>
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <h3
-              className={`text-title-md truncate ${
-                isSelected ? "text-brand-orange font-bold" : "text-text-main font-semibold"
-              }`}
+              className={`text-title-md truncate ${isSelected ? "text-brand-orange font-bold" : "text-text-main font-semibold"
+                }`}
             >
               {contact.name}
             </h3>
@@ -149,7 +147,20 @@ const ConversationSidebar = memo(
     onSelectContact,
   }) => {
     const [contactFilter, setContactFilter] = useState("all");
-    const [searchQuery, setSearchQuery] = useState("");
+    const [searchQueryParams, setSearchQueryParams] = useSearchParams()
+    const [searchQuery, setSearchQuery] = useState(() => searchQueryParams.get("search-contact") || "");
+
+    const handleSearchQuery = useCallback((searchQuery) => {
+      setSearchQuery(searchQuery?.trim())
+      setSearchQueryParams((prev) => {
+        if (searchQuery) {
+          prev.set("search-contact", searchQuery)
+        } else {
+          prev.delete("search-contact")
+        }
+        return prev
+      })
+    }, [setSearchQueryParams])
 
     const filteredContacts = useMemo(() => {
       const q = searchQuery.trim().toLowerCase();
@@ -203,7 +214,7 @@ const ConversationSidebar = memo(
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => handleSearchQuery(e.target.value)}
               placeholder="Search name, role, or workspace..."
               className="input-kinetic pl-9 bg-surface-container-lowest h-9 text-body-sm"
             />
@@ -217,19 +228,17 @@ const ConversationSidebar = memo(
                   key={tab.id}
                   type="button"
                   onClick={() => setContactFilter(tab.id)}
-                  className={`py-1.5 px-2 rounded-lg text-label-md font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    active
-                      ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
-                      : "text-text-muted hover:text-text-main"
-                  }`}
+                  className={`py-1.5 px-2 rounded-lg text-label-md font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer ${active
+                    ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
+                    : "text-text-muted hover:text-text-main"
+                    }`}
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
-                      active
-                        ? "bg-brand-orange/20 text-brand-orange"
-                        : "bg-surface-container-highest/60 text-text-muted"
-                    }`}
+                    className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${active
+                      ? "bg-brand-orange/20 text-brand-orange"
+                      : "bg-surface-container-highest/60 text-text-muted"
+                      }`}
                   >
                     {tab.count}
                   </span>

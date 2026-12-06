@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
-from django.db.models import Count, Exists, OuterRef, Prefetch, Q
+from django.db.models import BooleanField, Count, Exists, OuterRef, Prefetch, Q, Value
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -240,6 +240,11 @@ class WorkspaceOverviewView(APIView):
             project_id=OuterRef("pk"),
             membership=membership,
         )
+        can_access_expr = (
+            Value(True, output_field=BooleanField())
+            if is_manager
+            else Exists(is_member_subquery)
+        )
         projects_list = list(
             Project.objects
             .filter(workspace=workspace)
@@ -262,6 +267,7 @@ class WorkspaceOverviewView(APIView):
                     distinct=True,
                 ),
                 is_member=Exists(is_member_subquery),
+                can_access=can_access_expr,
             )
             .prefetch_related(project_members_prefetch)
             .order_by("created_at")
@@ -270,7 +276,7 @@ class WorkspaceOverviewView(APIView):
             project.code = f"PRJ-{index:02d}"
         projects_list.reverse()  # Show newest projects first while keeping stable PRJ-XX codes.
 
-        # Scope tasks to match Task permission rules: managers see all, members see project/assigned tasks.
+        # Scope tasks to match Task permission rules: managers see all, members see assigned project tasks.
         tasks_qs = (
             Task.objects
             .filter(project__workspace=workspace)
@@ -278,7 +284,7 @@ class WorkspaceOverviewView(APIView):
         )
         if not is_manager:
             tasks_qs = tasks_qs.filter(
-                Q(project__memberships__membership=membership) | Q(assigned_to=membership)
+                project__memberships__membership=membership
             ).distinct()
         tasks_list = list(tasks_qs.order_by("-created_at"))
 
@@ -343,7 +349,11 @@ class WorkspaceOverviewView(APIView):
                 "created_at": workspace.created_at.isoformat(),
             },
             "kpis": kpis,
-            "projects": WorkspaceOverviewProjectSerializer(projects_list, many=True).data,
+            "projects": WorkspaceOverviewProjectSerializer(
+                projects_list,
+                many=True,
+                context={"is_workspace_manager": is_manager},
+            ).data,
             "tasks": WorkspaceOverviewTaskSerializer(
                 tasks_list,
                 many=True,

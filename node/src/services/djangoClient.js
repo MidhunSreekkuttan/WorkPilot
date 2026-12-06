@@ -73,3 +73,37 @@ export function markConversationRead(token, conversationId, messageIds) {
   );
 }
 
+export function getProjectDiscussion(token, workspaceId, projectId) {
+  return djangoRequest(
+    token,
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/discussion/`,
+    { method: "GET" }
+  );
+}
+
+export function postProjectDiscussionMessage(token, workspaceId, projectId, content) {
+  return djangoRequest(
+    token,
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/discussion/messages/`,
+    {
+      method: "POST",
+      headers: {
+        "X-WorkPilot-Internal-Auth": INTERNAL_AUTH_TOKEN,
+      },
+      body: { content },
+    }
+  );
+}
+
+export function markProjectDiscussionRead(token, workspaceId, projectId, messageId = null) {
+  const body = messageId ? { message_id: messageId } : {};
+  return djangoRequest(
+    token,
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/discussion/read/`,
+    {
+      method: "POST",
+      body,
+    }
+  );
+}
+

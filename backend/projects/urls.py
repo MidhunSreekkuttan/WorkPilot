@@ -6,6 +6,13 @@ from .views import (
     ProjectMembersView,
     ProjectMemberDetailView,
 )
+from .discussion_views import (
+    ProjectDiscussionView,
+    ProjectDiscussionMessagesView,
+    ProjectDiscussionReadView,
+    ProjectFilesView,
+    ProjectFileDetailView,
+)
 
 urlpatterns = [
     # /api/workspaces/<workspace_id>/projects/
@@ -19,6 +26,13 @@ urlpatterns = [
     
     # /api/workspaces/<workspace_id>/projects/<project_id>/members/<membership_id>/
     path("<uuid:project_id>/members/<uuid:membership_id>/", ProjectMemberDetailView.as_view(), name="project-member-detail"),
+
+    # Project discussion & scoped files
+    path("<uuid:project_id>/discussion/", ProjectDiscussionView.as_view(), name="project-discussion"),
+    path("<uuid:project_id>/discussion/messages/", ProjectDiscussionMessagesView.as_view(), name="project-discussion-messages"),
+    path("<uuid:project_id>/discussion/read/", ProjectDiscussionReadView.as_view(), name="project-discussion-read"),
+    path("<uuid:project_id>/files/", ProjectFilesView.as_view(), name="project-files"),
+    path("<uuid:project_id>/files/<int:file_id>/", ProjectFileDetailView.as_view(), name="project-file-detail"),
     
     # Project tasks
     path("<uuid:project_id>/tasks/", include("tasks.urls"))
