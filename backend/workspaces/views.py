@@ -21,8 +21,16 @@ from notifications.services import (
     create_notification,
     get_actor_display_name,
 )
-from projects.models import ProjectMembership
+from projects.models import Project, ProjectMembership
+from projects.permissions import (
+    get_workspace_project_code_map,
+    require_project_member_or_manager,
+)
 from tasks.models import Task
+from .file_services import (
+    create_workspace_or_project_file,
+    delete_workspace_or_project_file,
+)
 
 from .serializers import (
     WorkspaceSerializer,
@@ -49,6 +57,7 @@ from .services import (
 
 import hashlib
 import secrets
+import uuid
 
 from datetime import timedelta
 
@@ -790,15 +799,30 @@ class WorkspaceFilesView(APIView):
         membership = get_workspace_membership(request.user, workspace_id)
         files_qs = (
             WorkspaceFile.objects.filter(workspace=membership.workspace)
-            .select_related("uploaded_by")
+            .select_related("uploaded_by", "project")
             .defer("file_data")
             .order_by("-uploaded_at")
         )
+
+        scope = request.query_params.get("scope", "").strip().lower()
+        if scope == "workspace":
+            files_qs = files_qs.filter(project__isnull=True)
+        elif scope == "project":
+            files_qs = files_qs.filter(project__isnull=False)
+
+        project_filter = request.query_params.get("project", "").strip()
+        if project_filter and project_filter != "all":
+            try:
+                project_uuid = uuid.UUID(project_filter)
+            except (ValueError, TypeError):
+                raise ValidationError({"project": "Invalid project ID format."})
+            files_qs = files_qs.filter(project_id=project_uuid)
 
         search = request.query_params.get("search", "").strip()
         if search:
             files_qs = files_qs.filter(
                 Q(name__icontains=search)
+                | Q(project__name__icontains=search)
                 | Q(uploaded_by__email__icontains=search)
                 | Q(uploaded_by__first_name__icontains=search)
                 | Q(uploaded_by__last_name__icontains=search)
@@ -812,7 +836,15 @@ class WorkspaceFilesView(APIView):
             ]
 
         return Response(
-            WorkspaceFileSerializer(file_list, many=True).data,
+            WorkspaceFileSerializer(
+                file_list,
+                many=True,
+                context={
+                    "project_code_map": get_workspace_project_code_map(
+                        membership.workspace
+                    )
+                },
+            ).data,
             status=status.HTTP_200_OK,
         )
 
@@ -822,64 +854,33 @@ class WorkspaceFilesView(APIView):
         serializer = WorkspaceFileUploadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        uploaded_file = serializer.validated_data["file"]
-        raw_custom_name = serializer.validated_data.get("name", "").strip()
-        base_name = raw_custom_name or uploaded_file.name
-        clean_name = base_name.replace("\\", "/").split("/")[-1].strip()[:255]
-        if not clean_name:
-            clean_name = uploaded_file.name.replace("\\", "/").split("/")[-1][:255]
-
-        file_bytes = uploaded_file.read()
-
-        workspace_file = WorkspaceFile.objects.create(
-            workspace=membership.workspace,
-            uploaded_by=request.user,
-            name=clean_name,
-            file_data=file_bytes,
-            content_type=uploaded_file.content_type or "application/octet-stream",
-            size_bytes=len(file_bytes),
-        )
-
-        ActivityLog.objects.create(
-            workspace=membership.workspace,
-            actor=request.user,
-            action="workspace.file_uploaded",
-            target_type="file",
-            target_id=str(workspace_file.id),
-            summary=f'Uploaded document "{workspace_file.name}"',
-            metadata={"size_bytes": workspace_file.size_bytes},
-        )
-
-        actor_name = get_actor_display_name(request.user)
-        recipients = [
-            m.user
-            for m in WorkspaceMembership.objects.filter(
+        target_project = None
+        project_id = serializer.validated_data.get("project_id")
+        if project_id is not None:
+            target_project = get_object_or_404(
+                Project,
+                id=project_id,
                 workspace=membership.workspace,
-                status=WorkspaceMembership.Status.ACTIVE,
-            ).select_related("user")
-        ]
-        if recipients:
-            create_bulk_notifications(
-                recipients=recipients,
-                actor=request.user,
-                workspace=membership.workspace,
-                category=Notification.Category.PROJECT,
-                notification_type=Notification.NotificationType.WORKSPACE_FILE_UPLOADED,
-                priority=Notification.Priority.LOW,
-                title="New File Uploaded",
-                message=(
-                    f'{actor_name} uploaded "{workspace_file.name}" '
-                    f'to {membership.workspace.name}.'
-                ),
-                target_url=f"/work-space/{membership.workspace_id}/files",
-                data={
-                    "file_id": workspace_file.id,
-                    "file_name": workspace_file.name,
-                },
             )
+            require_project_member_or_manager(membership, target_project)
+
+        workspace_file = create_workspace_or_project_file(
+            membership=membership,
+            user=request.user,
+            uploaded_file=serializer.validated_data["file"],
+            custom_name=serializer.validated_data.get("name", ""),
+            project=target_project,
+        )
 
         return Response(
-            WorkspaceFileSerializer(workspace_file).data,
+            WorkspaceFileSerializer(
+                workspace_file,
+                context={
+                    "project_code_map": get_workspace_project_code_map(
+                        membership.workspace
+                    )
+                },
+            ).data,
             status=status.HTTP_201_CREATED,
         )
 
@@ -891,28 +892,15 @@ class WorkspaceFileDetailView(APIView):
     def delete(self, request, workspace_id, file_id):
         membership = get_workspace_membership(request.user, workspace_id)
         workspace_file = get_object_or_404(
-            WorkspaceFile.objects.select_related("uploaded_by").defer("file_data"),
+            WorkspaceFile.objects.select_related("uploaded_by", "project").defer("file_data"),
             id=file_id,
             workspace=membership.workspace,
         )
 
-        if (
-            membership.role != WorkspaceMembership.Role.MANAGER
-            and workspace_file.uploaded_by_id != request.user.id
-        ):
-            raise PermissionDenied("You can only delete files you uploaded.")
-
-        file_name = workspace_file.name
-        file_id_str = str(workspace_file.id)
-        workspace_file.delete()
-
-        ActivityLog.objects.create(
-            workspace=membership.workspace,
-            actor=request.user,
-            action="workspace.file_deleted",
-            target_type="file",
-            target_id=file_id_str,
-            summary=f'Removed document "{file_name}"',
+        delete_workspace_or_project_file(
+            membership=membership,
+            user=request.user,
+            workspace_file=workspace_file,
         )
 
         return Response(status=status.HTTP_204_NO_CONTENT)

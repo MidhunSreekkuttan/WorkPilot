@@ -143,7 +143,15 @@ class ProjectMessage(models.Model):
         on_delete=models.CASCADE,
         related_name="sent_project_messages",
     )
-    content = models.TextField()
+    content = models.TextField(blank=True, default="")
+    attachment = models.ForeignKey(
+        "workspaces.WorkspaceFile",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="discussion_messages",
+    )
+    attachment_name = models.CharField(max_length=255, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:

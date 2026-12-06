@@ -3,6 +3,7 @@ import json
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -1081,5 +1082,286 @@ class ProjectDiscussionAndFilesTests(APITestCase):
                     str(self.temp_member.id),
                 }.issubset(set(event_body["userIds"]))
             )
+
+    def test_dedicated_project_file_upload_marks_workspace_files_and_enforces_access(self):
+        workspace_files_url = reverse(
+            "workspace-files",
+            kwargs={"workspace_id": self.workspace.id},
+        )
+        other_project_files_url = reverse(
+            "project-files",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "project_id": self.other_project.id,
+            },
+        )
+
+        # Unassigned member cannot upload directly to project
+        self.client.force_authenticate(user=self.unassigned_member)
+        denied_upload = self.client.post(
+            self.files_url,
+            data={
+                "file": SimpleUploadedFile(
+                    "blocked.txt",
+                    b"blocked",
+                    content_type="text/plain",
+                )
+            },
+            format="multipart",
+        )
+        self.assertEqual(denied_upload.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Unassigned member cannot upload via workspace endpoint tagged with unassigned project
+        denied_ws_tagged = self.client.post(
+            workspace_files_url,
+            data={
+                "file": SimpleUploadedFile(
+                    "blocked-ws.txt",
+                    b"blocked",
+                    content_type="text/plain",
+                ),
+                "project_id": str(self.project.id),
+            },
+            format="multipart",
+        )
+        self.assertEqual(denied_ws_tagged.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Assigned member uploads a general workspace file (scope=workspace)
+        self.client.force_authenticate(user=self.member_user)
+        ws_upload = self.client.post(
+            workspace_files_url,
+            data={
+                "file": SimpleUploadedFile(
+                    "handbook.md",
+                    b"# Handbook",
+                    content_type="text/markdown",
+                )
+            },
+            format="multipart",
+        )
+        self.assertEqual(ws_upload.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(ws_upload.json()["scope"], "workspace")
+        self.assertIsNone(ws_upload.json()["project_id"])
+
+        # Assigned member uploads a dedicated project file
+        proj_upload = self.client.post(
+            self.files_url,
+            data={
+                "file": SimpleUploadedFile(
+                    "sprint-roadmap.pdf",
+                    b"%PDF-1.7 roadmap",
+                    content_type="application/pdf",
+                ),
+                "name": "Sprint Roadmap v2.pdf",
+            },
+            format="multipart",
+        )
+        self.assertEqual(proj_upload.status_code, status.HTTP_201_CREATED)
+        proj_file_payload = proj_upload.json()
+        proj_file_id = proj_file_payload["id"]
+        self.assertEqual(proj_file_payload["source_type"], "project_file")
+        self.assertEqual(proj_file_payload["scope"], "project")
+        self.assertEqual(proj_file_payload["name"], "Sprint Roadmap v2.pdf")
+        self.assertEqual(proj_file_payload["project_id"], str(self.project.id))
+        self.assertEqual(proj_file_payload["project_name"], self.project.name)
+        self.assertTrue(proj_file_payload["can_delete"])
+
+        # Also add a task attachment to verify project /files/ lists both cleanly
+        task = Task.objects.create(
+            project=self.project,
+            title="Design DB",
+            created_by=self.manager_user,
+            assigned_to=self.member_membership,
+        )
+        TaskAttachment.objects.create(
+            task=task,
+            uploaded_by=self.manager_user,
+            original_filename="erd.png",
+            content_type="image/png",
+            size_bytes=16,
+            file_data=b"pngbytes",
+        )
+
+        # Project Files endpoint lists both project upload & task attachment
+        proj_list = self.client.get(self.files_url).json()
+        self.assertEqual(proj_list["count"], 2)
+        self.assertEqual(proj_list["project_files_count"], 1)
+        self.assertEqual(proj_list["task_attachments_count"], 1)
+
+        # Workspace entire files endpoint lists BOTH and clearly marks the project file
+        ws_list = self.client.get(workspace_files_url).json()
+        self.assertEqual(len(ws_list), 2)
+        ws_by_id = {str(item["id"]): item for item in ws_list}
+        marked_item = ws_by_id[str(proj_file_id)]
+        self.assertEqual(marked_item["scope"], "project")
+        self.assertEqual(marked_item["project_id"], str(self.project.id))
+        self.assertEqual(marked_item["project_name"], self.project.name)
+        self.assertTrue(marked_item["project_code"].startswith("PRJ-"))
+
+        general_item = ws_by_id[str(ws_upload.json()["id"])]
+        self.assertEqual(general_item["scope"], "workspace")
+        self.assertIsNone(general_item["project_id"])
+
+        # Workspace scope & project query filters work accurately
+        only_proj_ws = self.client.get(
+            workspace_files_url, {"scope": "project"}
+        ).json()
+        self.assertEqual([str(i["id"]) for i in only_proj_ws], [str(proj_file_id)])
+        only_ws = self.client.get(
+            workspace_files_url, {"scope": "workspace"}
+        ).json()
+        self.assertEqual(len(only_ws), 1)
+
+        # Does not leak into another project's files list
+        self.client.force_authenticate(user=self.manager_user)
+        other_list = self.client.get(other_project_files_url).json()
+        self.assertEqual(other_list["count"], 0)
+
+        # Another non-uploader member cannot delete member_user's project file
+        project_file_detail_url = reverse(
+            "project-file-detail",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "project_id": self.project.id,
+                "file_id": proj_file_id,
+            },
+        )
+        self.client.force_authenticate(user=self.temp_member)
+        self.assertEqual(
+            self.client.delete(project_file_detail_url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Uploader can delete via dedicated project file endpoint -> removes from workspace too
+        self.client.force_authenticate(user=self.member_user)
+        self.assertEqual(
+            self.client.delete(project_file_detail_url).status_code,
+            status.HTTP_204_NO_CONTENT,
+        )
+        self.assertEqual(
+            self.client.get(workspace_files_url, {"scope": "project"}).json(),
+            [],
+        )
+
+    @override_settings(REALTIME_ENABLED=True)
+    def test_discussion_file_upload_saves_to_project_and_marks_workspace_files(self):
+        workspace_files_url = reverse(
+            "workspace-files",
+            kwargs={"workspace_id": self.workspace.id},
+        )
+
+        # Unassigned member cannot upload via discussion messages endpoint
+        self.client.force_authenticate(user=self.unassigned_member)
+        denied = self.client.post(
+            self.messages_url,
+            data={
+                "content": "Blocked upload",
+                "file": SimpleUploadedFile("secret.pdf", b"%PDF-1.4", content_type="application/pdf"),
+            },
+            format="multipart",
+        )
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Assigned member uploads a file through Discussion with optional caption
+        mock_response = MagicMock(status_code=200, text='{"ok":true}')
+        with patch("notifications.realtime.requests.post", return_value=mock_response) as mock_post:
+            self.client.force_authenticate(user=self.member_user)
+            with self.captureOnCommitCallbacks(execute=True):
+                resp = self.client.post(
+                    self.messages_url,
+                    data={
+                        "content": "Here is the updated Q4 release plan",
+                        "file": SimpleUploadedFile(
+                            "q4-release-plan.pdf",
+                            b"%PDF-1.7 q4-plan",
+                            content_type="application/pdf",
+                        ),
+                    },
+                    format="multipart",
+                )
+
+            self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+            body = resp.json()
+            msg = body["message"]
+            self.assertEqual(msg["content"], "Here is the updated Q4 release plan")
+            self.assertIsNotNone(msg["attachment"])
+            self.assertEqual(msg["attachment"]["name"], "q4-release-plan.pdf")
+            self.assertEqual(msg["attachment"]["file_type"], "pdf")
+            self.assertEqual(msg["attachment"]["project_id"], str(self.project.id))
+            self.assertIn("/download/", msg["attachment"]["download_path"])
+
+            # File-only discussion post (no text caption) also succeeds
+            with self.captureOnCommitCallbacks(execute=True):
+                file_only_resp = self.client.post(
+                    self.messages_url,
+                    data={
+                        "file": SimpleUploadedFile(
+                            "wireframe.png",
+                            b"pngdata",
+                            content_type="image/png",
+                        ),
+                    },
+                    format="multipart",
+                )
+            self.assertEqual(file_only_resp.status_code, status.HTTP_201_CREATED)
+            self.assertEqual(file_only_resp.json()["message"]["content"], "")
+            self.assertEqual(
+                file_only_resp.json()["message"]["attachment"]["name"],
+                "wireframe.png",
+            )
+
+            # Verify realtime events: both workspace:file_changed and project-chat:message emitted
+            emitted_events = [
+                (call.kwargs.get("json") or {}).get("event")
+                for call in mock_post.call_args_list
+            ]
+            self.assertIn("workspace:file_changed", emitted_events)
+            self.assertIn("project-chat:message", emitted_events)
+
+        # Uploaded discussion files appear in Project Files tab
+        proj_files = self.client.get(self.files_url).json()
+        self.assertEqual(proj_files["count"], 2)
+        self.assertEqual(proj_files["project_files_count"], 2)
+        self.assertEqual(
+            {item["name"] for item in proj_files["results"]},
+            {"q4-release-plan.pdf", "wireframe.png"},
+        )
+
+        # Uploaded discussion files appear in Workspace entire files marked with this project
+        ws_files = self.client.get(workspace_files_url).json()
+        self.assertEqual(len(ws_files), 2)
+        for ws_item in ws_files:
+            self.assertEqual(ws_item["scope"], "project")
+            self.assertEqual(ws_item["project_id"], str(self.project.id))
+            self.assertEqual(ws_item["project_name"], self.project.name)
+            self.assertTrue(ws_item["project_code"].startswith("PRJ-"))
+
+        # Image download endpoint returns binary PNG bytes cleanly
+        img_download_path = f"/api{file_only_resp.json()['message']['attachment']['download_path']}"
+        img_dl = self.client.get(img_download_path)
+        self.assertEqual(img_dl.status_code, status.HTTP_200_OK)
+        self.assertEqual(b"".join(img_dl.streaming_content), b"pngdata")
+
+        # Delete BOTH files via Workspace Files endpoint (caption+PDF and file-only PNG)
+        for ws_item in ws_files:
+            del_url = reverse(
+                "workspace-file-detail",
+                kwargs={"workspace_id": self.workspace.id, "file_id": ws_item["id"]},
+            )
+            self.assertEqual(self.client.delete(del_url).status_code, status.HTTP_204_NO_CONTENT)
+
+        # Discussion messages now show attachment_deleted=True and deleted_attachment_name for ALL file types
+        msgs_after_delete = self.client.get(self.messages_url).json()["results"]
+        self.assertEqual(len(msgs_after_delete), 2)
+        by_msg_id = {m["id"]: m for m in msgs_after_delete}
+        pdf_msg = by_msg_id[msg["id"]]
+        self.assertIsNone(pdf_msg["attachment"])
+        self.assertTrue(pdf_msg["attachment_deleted"])
+        self.assertEqual(pdf_msg["deleted_attachment_name"], "q4-release-plan.pdf")
+
+        img_msg = by_msg_id[file_only_resp.json()["message"]["id"]]
+        self.assertIsNone(img_msg["attachment"])
+        self.assertTrue(img_msg["attachment_deleted"])
+        self.assertEqual(img_msg["deleted_attachment_name"], "wireframe.png")
 
 

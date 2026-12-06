@@ -11,6 +11,7 @@ import {
 import { useGlobalUserContext } from "../../../../../context/GlobalUserContext";
 import { useSocket } from "../../../../../context/SocketContext";
 import DiscussionHeader from "./DiscussionHeader";
+import { ImageLightboxModal } from "./AuthorizedAttachmentImage";
 import MessageComposer from "./MessageComposer";
 import MessageList from "./MessageList";
 
@@ -41,6 +42,7 @@ const ProjectDiscussion = ({
   const [typingUserIds, setTypingUserIds] = useState([]);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [pendingNewBelowCount, setPendingNewBelowCount] = useState(0);
+  const [previewImage, setPreviewImage] = useState(null);
 
   const scrollContainerRef = useRef(null);
   const messagesEndRef = useRef(null);
@@ -68,6 +70,7 @@ const ProjectDiscussion = ({
     queryKey: discussionQueryKey,
     queryFn: () => fetchProjectDiscussion(workspaceId, projectId),
     enabled: Boolean(workspaceId && projectId),
+    refetchOnMount: "always",
     retry: (failureCount, err) => {
       const code = err?.response?.status;
       if (code === 403 || code === 404) return false;
@@ -85,6 +88,7 @@ const ProjectDiscussion = ({
     queryFn: () =>
       fetchProjectDiscussionMessages(workspaceId, projectId, { limit: 30 }),
     enabled: Boolean(workspaceId && projectId),
+    refetchOnMount: "always",
     retry: (failureCount, err) => {
       const code = err?.response?.status;
       if (code === 403 || code === 404) return false;
@@ -420,6 +424,27 @@ const ProjectDiscussion = ({
     void refetchMessages();
   }, [refetchDiscussion, refetchMessages]);
 
+  const handleAttachmentMissing = useCallback(() => {
+    const wId = String(workspaceId);
+    const pId = String(projectId);
+    queryClient.invalidateQueries({
+      queryKey: ["project-discussion-messages", wId, pId],
+      refetchType: "all",
+    });
+    queryClient.invalidateQueries({
+      queryKey: ["project-discussion", wId, pId],
+      refetchType: "all",
+    });
+    queryClient.invalidateQueries({
+      queryKey: ["project-files", wId, pId],
+      refetchType: "all",
+    });
+    queryClient.invalidateQueries({
+      queryKey: ["workspace-files", wId],
+      refetchType: "all",
+    });
+  }, [projectId, queryClient, workspaceId]);
+
   return (
     <section
       aria-label="Project Discussion"
@@ -454,6 +479,8 @@ const ProjectDiscussion = ({
           pendingNewBelowCount={pendingNewBelowCount}
           showScrollToBottom={showScrollToBottom}
           onJumpToLatest={handleJumpToLatest}
+          onPreviewImage={setPreviewImage}
+          onAttachmentMissing={handleAttachmentMissing}
         />
 
         <MessageComposer
@@ -533,6 +560,11 @@ const ProjectDiscussion = ({
           </div>
         </aside>
       )}
+
+      <ImageLightboxModal
+        preview={previewImage}
+        onClose={() => setPreviewImage(null)}
+      />
     </section>
   );
 };

@@ -109,6 +109,8 @@ const MessageList = memo(
     pendingNewBelowCount = 0,
     showScrollToBottom = false,
     onJumpToLatest,
+    onPreviewImage,
+    onAttachmentMissing,
   }) => {
     // Map furthest-read message ID -> reader array, excluding current user on their own read receipt pills.
     const { readersByMessageId, maxOtherReadTs } = useMemo(() => {
@@ -235,6 +237,8 @@ const MessageList = memo(
                     showSenderHeader={shouldShowSenderHeader(prevMsg, msg)}
                     seenAtThisMessage={seenAtThisMessage}
                     isReadByAnyone={isReadByAnyone}
+                    onPreviewImage={onPreviewImage}
+                    onAttachmentMissing={onAttachmentMissing}
                   />
                 </Fragment>
               );

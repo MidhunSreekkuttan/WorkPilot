@@ -1,15 +1,20 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   FaCode,
   FaPaperclip,
   FaPaperPlane,
+  FaRegFileAlt,
   FaSmile,
   FaSpinner,
+  FaTimes,
 } from "react-icons/fa";
+import { toast } from "react-toastify";
 import { QUICK_EMOJIS } from "../../../../../components/chats/chatUtils";
+import { formatFileSize } from "../../../../../configs/taskHelpers";
 import { PrimaryBtn } from "../../../../../configs/UseBtn";
 
 const MAX_LENGTH = 4000;
+const MAX_FILE_SIZE = 25 * 1024 * 1024;
 
 const MessageComposer = memo(
   ({
@@ -20,10 +25,13 @@ const MessageComposer = memo(
     onEmitStopTyping,
   }) => {
     const [messageText, setMessageText] = useState("");
+    const [selectedFile, setSelectedFile] = useState(null);
     const [showEmojiPicker, setShowEmojiPicker] = useState(false);
     const [isSending, setIsSending] = useState(false);
+    const [isDragActive, setIsDragActive] = useState(false);
 
     const textareaRef = useRef(null);
+    const fileInputRef = useRef(null);
     const typingStopTimerRef = useRef(null);
     const lastTypingEmitRef = useRef(0);
 
@@ -57,6 +65,29 @@ const MessageComposer = memo(
         onEmitStopTyping?.();
       };
     }, [onEmitStopTyping]);
+
+    const validateAndSetFile = (file) => {
+      if (!file) return;
+      if (file.size > MAX_FILE_SIZE) {
+        toast.error("File size cannot exceed 25 MB.");
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        return;
+      }
+      setSelectedFile(file);
+      textareaRef.current?.focus();
+    };
+
+    const handleFilePicked = (e) => {
+      const file = e.target.files?.[0];
+      validateAndSetFile(file);
+    };
+
+    const handleClearFile = () => {
+      setSelectedFile(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    };
 
     const handleChange = (e) => {
       const val = e.target.value;
@@ -99,7 +130,7 @@ const MessageComposer = memo(
 
     const submitMessage = async () => {
       const trimmed = messageText.trim();
-      if (!trimmed || isSending || disabled) return;
+      if ((!trimmed && !selectedFile) || isSending || disabled) return;
 
       setIsSending(true);
       setShowEmojiPicker(false);
@@ -111,9 +142,13 @@ const MessageComposer = memo(
       onEmitStopTyping?.();
 
       try {
-        const sent = await onSendMessage(trimmed);
+        const payload = selectedFile
+          ? { content: trimmed, file: selectedFile }
+          : trimmed;
+        const sent = await onSendMessage(payload);
         if (sent !== false) {
           setMessageText("");
+          handleClearFile();
         }
       } finally {
         setIsSending(false);
@@ -133,13 +168,62 @@ const MessageComposer = memo(
       }
     };
 
+    const handleDragOver = (e) => {
+      if (disabled) return;
+      e.preventDefault();
+      if (!isDragActive) setIsDragActive(true);
+    };
+
+    const handleDragLeave = (e) => {
+      e.preventDefault();
+      setIsDragActive(false);
+    };
+
+    const handleDrop = (e) => {
+      e.preventDefault();
+      setIsDragActive(false);
+      if (disabled) return;
+      const droppedFile = e.dataTransfer?.files?.[0];
+      if (droppedFile) validateAndSetFile(droppedFile);
+    };
+
+    const imagePreviewUrl = useMemo(() => {
+      if (!selectedFile || !selectedFile.type?.startsWith("image/")) {
+        return "";
+      }
+      return window.URL.createObjectURL(selectedFile);
+    }, [selectedFile]);
+
+    useEffect(() => {
+      return () => {
+        if (imagePreviewUrl) {
+          window.URL.revokeObjectURL(imagePreviewUrl);
+        }
+      };
+    }, [imagePreviewUrl]);
+
     const remainingChars = MAX_LENGTH - messageText.length;
 
     return (
       <form
         onSubmit={handleSubmit}
-        className="p-3 sm:p-4 bg-panel dark:bg-surface-container border-t border-outline-variant/40 shrink-0 relative"
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        className={`p-3 sm:p-4 bg-panel dark:bg-surface-container border-t shrink-0 relative transition-colors ${
+          isDragActive
+            ? "border-brand-orange bg-brand-orange/5"
+            : "border-outline-variant/40"
+        }`}
       >
+        <input
+          ref={fileInputRef}
+          type="file"
+          aria-label="Attach file for project discussion"
+          onChange={handleFilePicked}
+          className="hidden"
+        />
+
         {showEmojiPicker && (
           <div className="absolute bottom-18 right-4 z-20 p-2 rounded-xl bg-panel dark:bg-surface-container-high border border-outline-variant/50 shadow-level-3 flex items-center gap-1.5">
             {QUICK_EMOJIS.map((emoji) => (
@@ -155,14 +239,55 @@ const MessageComposer = memo(
           </div>
         )}
 
+        {selectedFile && (
+          <div className="mb-2.5 p-2.5 rounded-xl bg-card/80 dark:bg-surface-container-high border border-brand-orange/35 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              {imagePreviewUrl ? (
+                <img
+                  src={imagePreviewUrl}
+                  alt={selectedFile.name}
+                  className="w-12 h-12 rounded-lg object-cover border border-outline-variant/40 shrink-0"
+                />
+              ) : (
+                <div className="w-9 h-9 rounded-lg bg-brand-orange/15 text-brand-orange flex items-center justify-center shrink-0">
+                  <FaRegFileAlt className="text-sm" />
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="text-body-sm font-semibold text-text-main truncate">
+                  {selectedFile.name}
+                </p>
+                <p className="text-[11px] font-mono text-text-muted truncate">
+                  {formatFileSize(selectedFile.size)} · Saved to{" "}
+                  {projectName || "project"} &amp; marked in Workspace Files
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={isSending}
+              onClick={handleClearFile}
+              aria-label="Remove selected attachment"
+              title="Remove attachment"
+              className="p-1.5 rounded-lg text-text-muted hover:text-error hover:bg-error/10 transition-colors cursor-pointer shrink-0"
+            >
+              <FaTimes className="text-xs" />
+            </button>
+          </div>
+        )}
+
         <div className="flex items-end gap-2">
-          {/* Future attachment upload trigger slot */}
           <button
             type="button"
-            disabled
-            aria-label="Attachments coming soon"
-            title="File attachments in discussion coming soon"
-            className="p-2.5 rounded-xl text-text-placeholder bg-card/60 dark:bg-surface-container-high/50 border border-outline-variant/30 opacity-55 cursor-not-allowed shrink-0"
+            disabled={disabled || isSending}
+            onClick={() => fileInputRef.current?.click()}
+            aria-label="Upload file to project discussion"
+            title="Attach & upload file to project (max 25 MB)"
+            className={`p-2.5 rounded-xl border transition-colors cursor-pointer shrink-0 disabled:opacity-50 ${
+              selectedFile
+                ? "bg-brand-orange/15 text-brand-orange border-brand-orange/40"
+                : "text-text-muted hover:text-brand-orange hover:bg-card bg-card/60 dark:bg-surface-container-high/50 border-outline-variant/40"
+            }`}
           >
             <FaPaperclip className="text-sm" />
           </button>
@@ -188,7 +313,11 @@ const MessageComposer = memo(
               onKeyDown={handleKeyDown}
               disabled={disabled}
               maxLength={MAX_LENGTH}
-              placeholder={`Message ${projectName || "project team"}...`}
+              placeholder={
+                selectedFile
+                  ? "Add an optional caption for this file..."
+                  : `Message ${projectName || "project team"} or attach a file...`
+              }
               className="input-kinetic pr-10 py-2.5 min-h-[42px] max-h-[132px] resize-none overflow-y-auto bg-surface-container-lowest leading-snug"
             />
             <button
@@ -205,8 +334,8 @@ const MessageComposer = memo(
 
           <PrimaryBtn
             type="submit"
-            disabled={!messageText.trim() || isSending || disabled}
-            text={isSending ? "Sending" : "Send"}
+            disabled={(!messageText.trim() && !selectedFile) || isSending || disabled}
+            text={isSending ? (selectedFile ? "Uploading" : "Sending") : "Send"}
             icon={
               isSending ? (
                 <FaSpinner className="animate-spin text-xs" />
@@ -221,7 +350,7 @@ const MessageComposer = memo(
 
         <div className="mt-1.5 px-1 flex items-center justify-between text-[11px] font-mono text-text-muted">
           <span className="hidden sm:inline">
-            Press Enter to send · Shift+Enter for new line
+            Enter to send · Shift+Enter for new line · Drag &amp; drop or click paperclip to upload project files
           </span>
           {remainingChars <= 400 && (
             <span

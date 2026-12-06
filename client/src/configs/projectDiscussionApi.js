@@ -26,8 +26,32 @@ export const fetchProjectDiscussionMessages = async (
 export const sendProjectDiscussionMessageHttp = async (
   workspaceId,
   projectId,
-  content
+  contentOrPayload
 ) => {
+  const isObj =
+    contentOrPayload &&
+    typeof contentOrPayload === "object" &&
+    !(contentOrPayload instanceof String);
+  const content = isObj ? contentOrPayload.content || "" : contentOrPayload || "";
+  const file = isObj ? contentOrPayload.file || null : null;
+  const name = isObj ? contentOrPayload.name || "" : "";
+
+  if (file) {
+    const formData = new FormData();
+    formData.append("file", file);
+    if (content.trim()) {
+      formData.append("content", content.trim());
+    }
+    if (name && name.trim()) {
+      formData.append("name", name.trim());
+    }
+    const { data } = await AxiosInstance.post(
+      `/workspaces/${workspaceId}/projects/${projectId}/discussion/messages/`,
+      formData
+    );
+    return data;
+  }
+
   const { data } = await AxiosInstance.post(
     `/workspaces/${workspaceId}/projects/${projectId}/discussion/messages/`,
     { content }
@@ -58,6 +82,12 @@ export const fetchProjectFiles = async (workspaceId, projectId, searchQuery = ""
     { params }
   );
   return data;
+};
+
+export const deleteProjectFile = async (workspaceId, projectId, fileId) => {
+  await AxiosInstance.delete(
+    `/workspaces/${workspaceId}/projects/${projectId}/files/${fileId}/`
+  );
 };
 
 export const downloadProjectAttachmentFile = async (downloadPath, fallbackFilename) => {

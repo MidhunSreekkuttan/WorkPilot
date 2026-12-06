@@ -11,6 +11,7 @@ import {
   FaFilePdf,
   FaFileWord,
   FaFolderOpen,
+  FaGlobe,
   FaRegFileAlt,
   FaSearch,
   FaSpinner,
@@ -70,11 +71,13 @@ const WorkspaceFiles = () => {
     outletContext.workspace?.name || `Workspace #${workspaceId}`;
 
   const [typeFilter, setTypeFilter] = useState("all");
+  const [scopeFilter, setScopeFilter] = useState("all");
   const [searchQueryParams, setSearchQueryParams] = useSearchParams()
   const [searchQuery, setSearchQuery] = useState(() => searchQueryParams.get("search-project") || "");
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
   const [customFileName, setCustomFileName] = useState("");
+  const [uploadProjectId, setUploadProjectId] = useState("");
   const [fileToDelete, setFileToDelete] = useState(null);
 
   const handleSearchQuery = useCallback((searchQuery) => {
@@ -103,8 +106,20 @@ const WorkspaceFiles = () => {
     }
   );
 
+  const { data: projectsResponse } = useFetchApi(
+    ["workspace-projects", workspaceId],
+    `/workspaces/${workspaceId}/projects/`,
+    {
+      enabled: Boolean(workspaceId),
+    }
+  );
+
   const fileInvalidationKeys = () => [
     ["workspace-files", workspaceId],
+    ["project-files", workspaceId],
+    ["project-details", workspaceId],
+    ["project-discussion", workspaceId],
+    ["project-discussion-messages", workspaceId],
     ["workspace-overview", workspaceId],
     ["workspace-detail", workspaceId],
     ["workspace-dashboard"],
@@ -114,20 +129,25 @@ const WorkspaceFiles = () => {
   ];
 
   const uploadFileMutation = useMutateApi(
-    ({ file, name }) => {
+    ({ file, name, projectId }) => {
       const formData = new FormData();
       formData.append("file", file);
       if (name) {
         formData.append("name", name);
       }
+      if (projectId) {
+        formData.append("project_id", projectId);
+      }
       return AxiosInstance.post(`/workspaces/${workspaceId}/files/`, formData);
     },
     {
       invalidateKeys: fileInvalidationKeys,
+      refetchType: "all",
       onSuccess: (response) => {
         toast.success(`Uploaded "${response?.data?.name || "document"}".`);
         setSelectedFile(null);
         setCustomFileName("");
+        setUploadProjectId("");
         if (fileInputRef.current) {
           fileInputRef.current.value = "";
         }
@@ -143,6 +163,7 @@ const WorkspaceFiles = () => {
     (fileId) => AxiosInstance.delete(`/workspaces/${workspaceId}/files/${fileId}/`),
     {
       invalidateKeys: fileInvalidationKeys,
+      refetchType: "all",
       onSuccess: () => {
         toast.success("Document removed from workspace.");
         setFileToDelete(null);
@@ -211,11 +232,29 @@ const WorkspaceFiles = () => {
     );
   }
 
+  const rawProjects = Array.isArray(projectsResponse?.data)
+    ? projectsResponse.data
+    : [];
+  const accessibleProjects = rawProjects
+    .filter((p) => isManager || p.can_access !== false)
+    .map((p) => ({
+      id: String(p.id),
+      name: p.name || "Untitled Project",
+      code:
+        p.code ||
+        `PRJ-${String(p.id).split("-")[0].slice(0, 4).toUpperCase()}`,
+    }));
+  const accessibleProjectIds = new Set(accessibleProjects.map((p) => p.id));
+
   const rawFiles = Array.isArray(filesResponse.data) ? filesResponse.data : [];
   const files = rawFiles.map((f) => ({
     id: f.id,
     name: f.name || "Untitled File",
     fileType: f.file_type || "other",
+    scope: f.scope || (f.project_id ? "project" : "workspace"),
+    projectId: f.project_id ? String(f.project_id) : null,
+    projectName: f.project_name || null,
+    projectCode: f.project_code || null,
     sizeBytes: Number(f.size_bytes) || 0,
     uploadedById: f.uploaded_by ? String(f.uploaded_by) : null,
     uploaderName: f.uploaded_by_name || "Member",
@@ -224,15 +263,40 @@ const WorkspaceFiles = () => {
     uploadedAt: f.uploaded_at,
   }));
 
+  const projectFilterOptions = Array.from(
+    files.reduce((map, file) => {
+      if (file.projectId && !map.has(file.projectId)) {
+        map.set(file.projectId, {
+          id: file.projectId,
+          name: file.projectName || "Project",
+          code: file.projectCode || "PRJ",
+        });
+      }
+      return map;
+    }, new Map()).values()
+  );
+
   const q = searchQuery.trim().toLowerCase();
   const filteredFiles = files.filter((file) => {
     if (typeFilter !== "all" && file.fileType !== typeFilter) return false;
+    if (scopeFilter === "workspace" && file.scope !== "workspace") return false;
+    if (scopeFilter === "project" && file.scope !== "project") return false;
+    if (
+      scopeFilter !== "all" &&
+      scopeFilter !== "workspace" &&
+      scopeFilter !== "project" &&
+      file.projectId !== scopeFilter
+    ) {
+      return false;
+    }
     if (!q) return true;
     return (
       file.name.toLowerCase().includes(q) ||
       file.fileType.toLowerCase().includes(q) ||
       file.uploaderName.toLowerCase().includes(q) ||
-      file.uploaderEmail.toLowerCase().includes(q)
+      file.uploaderEmail.toLowerCase().includes(q) ||
+      (file.projectName || "").toLowerCase().includes(q) ||
+      (file.projectCode || "").toLowerCase().includes(q)
     );
   });
 
@@ -261,6 +325,7 @@ const WorkspaceFiles = () => {
     uploadFileMutation.mutate({
       file: selectedFile,
       name: customFileName.trim(),
+      projectId: uploadProjectId || null,
     });
   };
 
@@ -307,16 +372,34 @@ const WorkspaceFiles = () => {
           </section>
 
           {/* Search & File-Type Filter Bar */}
-          <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3.5">
-            <div className="relative flex-1 flex items-center">
-              <FaSearch className="absolute left-3.5 text-text-muted text-xs pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => handleSearchQuery(e.target.value)}
-                placeholder="Search workspace files by name, type, or uploader..."
-                className="input-kinetic pl-9 bg-surface-container-lowest h-10"
-              />
+          <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col gap-3.5">
+            <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+              <div className="relative flex-1 flex items-center">
+                <FaSearch className="absolute left-3.5 text-text-muted text-xs pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => handleSearchQuery(e.target.value)}
+                  placeholder="Search workspace files by name, project, type, or uploader..."
+                  className="input-kinetic pl-9 bg-surface-container-lowest h-10"
+                />
+              </div>
+
+              <select
+                aria-label="Filter by file scope or project"
+                value={scopeFilter}
+                onChange={(e) => setScopeFilter(e.target.value)}
+                className="input-kinetic h-10 bg-surface-container-lowest text-body-sm md:w-64 pr-8"
+              >
+                <option value="all">All Scopes (Workspace + Projects)</option>
+                <option value="workspace">Workspace-wide only</option>
+                <option value="project">Project Files only</option>
+                {projectFilterOptions.map((proj) => (
+                  <option key={proj.id} value={proj.id}>
+                    {proj.code} · {proj.name}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 md:pb-0">
@@ -353,6 +436,7 @@ const WorkspaceFiles = () => {
                 <thead>
                   <tr className="border-b border-outline-variant/40 bg-surface-container-low text-label-caps text-text-muted">
                     <th className="py-3.5 px-5">Document Name</th>
+                    <th className="py-3.5 px-5">Project / Scope</th>
                     <th className="py-3.5 px-5">Type</th>
                     <th className="py-3.5 px-5">File Size</th>
                     <th className="py-3.5 px-5">Uploaded</th>
@@ -367,6 +451,9 @@ const WorkspaceFiles = () => {
                         isManager ||
                         (userData?.id &&
                           file.uploadedById === String(userData.id));
+                      const canOpenProject = Boolean(
+                        file.projectId && accessibleProjectIds.has(file.projectId)
+                      );
 
                       return (
                         <tr key={file.id} className="table-row-kinetic">
@@ -377,11 +464,45 @@ const WorkspaceFiles = () => {
                               </div>
                               <span
                                 title={file.name}
-                                className="font-semibold text-text-main truncate max-w-[40vw]"
+                                className="font-semibold text-text-main truncate max-w-[34vw]"
                               >
                                 {file.name}
                               </span>
                             </div>
+                          </td>
+
+                          <td className="py-4 px-5">
+                            {file.projectId ? (
+                              canOpenProject ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    navigate(
+                                      `/work-space/${workspaceId}/projects/${file.projectId}?tab=files`
+                                    )
+                                  }
+                                  title={`Open ${file.projectName || "project"} files`}
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-brand-cyan/15 text-brand-cyan border border-brand-cyan/30 hover:bg-brand-cyan hover:text-white text-xs font-mono font-semibold transition-colors cursor-pointer max-w-[220px]"
+                                >
+                                  <FaFolderOpen className="text-[10px] shrink-0" />
+                                  <span className="truncate">
+                                    {file.projectCode} · {file.projectName}
+                                  </span>
+                                </button>
+                              ) : (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-brand-cyan/15 text-brand-cyan border border-brand-cyan/30 text-xs font-mono font-semibold max-w-[220px]">
+                                  <FaFolderOpen className="text-[10px] shrink-0" />
+                                  <span className="truncate">
+                                    {file.projectCode} · {file.projectName}
+                                  </span>
+                                </span>
+                              )
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-card dark:bg-surface-container-highest text-text-muted border border-outline-variant/40 text-xs font-mono">
+                                <FaGlobe className="text-[10px]" />
+                                <span>Workspace-wide</span>
+                              </span>
+                            )}
                           </td>
 
                           <td className="py-4 px-5">
@@ -444,7 +565,7 @@ const WorkspaceFiles = () => {
                   ) : (
                     <tr>
                       <td
-                        colSpan={6}
+                        colSpan={7}
                         className="py-12 text-center text-text-muted"
                       >
                         {files.length === 0
@@ -536,6 +657,27 @@ const WorkspaceFiles = () => {
                     className="input-kinetic bg-surface-container-lowest"
                   />
                 </div>
+
+                {accessibleProjects.length > 0 && (
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-label-md text-text-main">
+                      Scope / Project (Optional)
+                    </label>
+                    <select
+                      disabled={uploadFileMutation.isPending}
+                      value={uploadProjectId}
+                      onChange={(e) => setUploadProjectId(e.target.value)}
+                      className="input-kinetic bg-surface-container-lowest"
+                    >
+                      <option value="">Entire Workspace (Workspace-wide)</option>
+                      {accessibleProjects.map((proj) => (
+                        <option key={proj.id} value={proj.id}>
+                          {proj.code} · {proj.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 <div className="pt-4 mt-2 border-t border-outline-variant/30 flex items-center justify-end gap-2.5">
                   <GhostBtn

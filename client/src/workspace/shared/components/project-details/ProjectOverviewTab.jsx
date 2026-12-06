@@ -92,7 +92,9 @@ const ProjectOverviewTab = memo(
                   <FaComments className="text-brand-orange text-xs shrink-0" />
                   <span className="truncate">
                     {lastDiscussionMessage
-                      ? lastDiscussionMessage.sender_name
+                      ? lastDiscussionMessage.attachment
+                        ? `${lastDiscussionMessage.sender_name}: ${lastDiscussionMessage.attachment.name}`
+                        : lastDiscussionMessage.sender_name
                       : "Open channel"}
                   </span>
                 </p>

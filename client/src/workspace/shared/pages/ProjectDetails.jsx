@@ -828,7 +828,9 @@ const ProjectDetails = () => {
               key={`files-${workspaceId}-${projectId}`}
               workspaceId={workspaceId}
               projectId={projectId}
+              projectName={rawProject.name}
               onOpenTask={handleOpenFileTask}
+              onOpenDiscussion={() => handleSelectTab("discussion")}
               onNavigateWorkspaceFiles={handleNavigateFiles}
               onUnauthorized={handleScopedUnauthorized}
             />

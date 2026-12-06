@@ -152,12 +152,20 @@ def mark_project_discussion_read(conversation, user, *, message_id=None):
         return read_state, False
 
 
-def create_project_discussion_message(conversation, sender, content):
+def create_project_discussion_message(
+    conversation,
+    sender,
+    content="",
+    *,
+    attachment=None,
+):
     with transaction.atomic():
         msg = ProjectMessage.objects.create(
             conversation=conversation,
             sender=sender,
-            content=content,
+            content=content or "",
+            attachment=attachment,
+            attachment_name=attachment.name if attachment else "",
         )
         conversation.last_message_at = msg.created_at
         conversation.save(update_fields=["last_message_at", "updated_at"])

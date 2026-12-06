@@ -431,6 +431,37 @@ export const SocketContextProvider = ({ children }) => {
         "task_attachment_uploaded",
       ]);
 
+      client.on("workspace:file_changed", (payload) => {
+        if (cancelled || !payload?.workspace_id) return;
+        const wId = String(payload.workspace_id);
+        const pId = payload.project_id ? String(payload.project_id) : null;
+        queryClient.invalidateQueries({
+          queryKey: ["workspace-files", wId],
+          refetchType: "all",
+        });
+        if (pId) {
+          queryClient.invalidateQueries({
+            queryKey: ["project-discussion", wId, pId],
+            refetchType: "all",
+          });
+          queryClient.invalidateQueries({
+            queryKey: ["project-discussion-messages", wId, pId],
+            refetchType: "all",
+          });
+        } else {
+          queryClient.invalidateQueries({
+            queryKey: ["project-discussion", wId],
+            refetchType: "all",
+          });
+          queryClient.invalidateQueries({
+            queryKey: ["project-discussion-messages", wId],
+            refetchType: "all",
+          });
+        }
+        invalidateProjectQueries(wId, payload.project_id || null);
+        notifySubscribers("workspace:file_changed", payload);
+      });
+
       client.on("project:task_changed", (payload) => {
         if (cancelled || !payload?.workspace_id) return;
         invalidateProjectQueries(
@@ -450,6 +481,24 @@ export const SocketContextProvider = ({ children }) => {
           refetchType: "active",
         });
         if (
+          notif?.workspace_id &&
+          notif.notification_type === "workspace_file_uploaded"
+        ) {
+          const nwId = String(notif.workspace_id);
+          queryClient.invalidateQueries({
+            queryKey: ["workspace-files", nwId],
+            refetchType: "all",
+          });
+          queryClient.invalidateQueries({
+            queryKey: ["project-discussion", nwId],
+            refetchType: "all",
+          });
+          queryClient.invalidateQueries({
+            queryKey: ["project-discussion-messages", nwId],
+            refetchType: "all",
+          });
+          invalidateProjectQueries(notif.workspace_id, notif.project_id);
+        } else if (
           notif?.workspace_id &&
           (notif.notification_type === "project_member_added" ||
             notif.notification_type === "project_status_changed" ||
@@ -946,12 +995,22 @@ export const SocketContextProvider = ({ children }) => {
   );
 
   const sendProjectMessage = useCallback(
-    async (workspaceId, projectId, content) => {
+    async (workspaceId, projectId, contentOrPayload) => {
       if (!workspaceId || !projectId) {
         throw new Error("Workspace and project identifiers are required.");
       }
 
-      if (activeSocket && activeSocket.connected) {
+      const isObj =
+        contentOrPayload &&
+        typeof contentOrPayload === "object" &&
+        !(contentOrPayload instanceof String);
+      const content = isObj
+        ? contentOrPayload.content || ""
+        : contentOrPayload || "";
+      const file = isObj ? contentOrPayload.file || null : null;
+      const name = isObj ? contentOrPayload.name || "" : "";
+
+      if (!file && activeSocket && activeSocket.connected) {
         const socketResponse = await new Promise((resolve) => {
           const timeout = window.setTimeout(
             () => resolve({ ok: false, timedOut: true }),
@@ -988,7 +1047,7 @@ export const SocketContextProvider = ({ children }) => {
       const httpResponse = await sendProjectDiscussionMessageHttp(
         workspaceId,
         projectId,
-        content
+        file ? { content, file, name } : content
       );
       applyIncomingProjectMessageToCache(
         queryClient,
@@ -1003,6 +1062,38 @@ export const SocketContextProvider = ({ children }) => {
         },
         currentUserId
       );
+
+      if (file) {
+        const wId = String(workspaceId);
+        const pId = String(projectId);
+        await Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: ["project-files", wId, pId],
+            refetchType: "all",
+          }),
+          queryClient.invalidateQueries({
+            queryKey: ["workspace-files", wId],
+            refetchType: "all",
+          }),
+          queryClient.invalidateQueries({
+            queryKey: ["project-details", wId, pId],
+            refetchType: "all",
+          }),
+          queryClient.invalidateQueries({
+            queryKey: ["workspace-overview", wId],
+            refetchType: "all",
+          }),
+          queryClient.invalidateQueries({
+            queryKey: ["notifications-unread-count"],
+            refetchType: "all",
+          }),
+          queryClient.invalidateQueries({
+            queryKey: ["notifications-feed"],
+            refetchType: "all",
+          }),
+        ]);
+      }
+
       return httpResponse;
     },
     [activeSocket, currentUserId, queryClient]

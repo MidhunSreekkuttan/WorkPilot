@@ -1,14 +1,25 @@
 import uuid
 
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_datetime
 from rest_framework import status
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from chats.services import verify_internal_node_request
+from notifications.realtime import emit_realtime_event, is_realtime_enabled
 from tasks.models import TaskAttachment
+from workspaces.file_services import (
+    create_workspace_or_project_file,
+    delete_workspace_or_project_file,
+)
+from workspaces.models import WorkspaceFile, WorkspaceMembership
+from workspaces.permissions import get_workspace_membership
+from workspaces.serializers import WorkspaceFileUploadSerializer
 
 from .discussion_serializers import (
     ProjectAttachmentItemSerializer,
@@ -17,6 +28,7 @@ from .discussion_serializers import (
     ProjectMessageSerializer,
     serialize_discussion_participant,
     serialize_discussion_read_state,
+    serialize_project_uploaded_file,
 )
 from .discussion_services import (
     create_project_discussion_message,
@@ -28,7 +40,10 @@ from .discussion_services import (
     mark_project_discussion_read,
 )
 from .models import Project
-from .permissions import IsProjectMemberOrWorkspaceManager
+from .permissions import (
+    IsProjectMemberOrWorkspaceManager,
+    get_workspace_project_code_map,
+)
 
 
 def _get_scoped_project(workspace_id, project_id):
@@ -56,9 +71,11 @@ class ProjectDiscussionView(APIView):
         last_message = (
             conversation.messages.select_related(
                 "sender",
+                "attachment",
                 "conversation",
                 "conversation__project",
             )
+            .defer("attachment__file_data")
             .order_by("-created_at", "-id")
             .first()
         )
@@ -102,6 +119,7 @@ class ProjectDiscussionView(APIView):
 
 class ProjectDiscussionMessagesView(APIView):
     permission_classes = [IsAuthenticated, IsProjectMemberOrWorkspaceManager]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get(self, request, workspace_id, project_id):
         project = _get_scoped_project(workspace_id, project_id)
@@ -118,9 +136,10 @@ class ProjectDiscussionMessagesView(APIView):
 
         qs = conversation.messages.select_related(
             "sender",
+            "attachment",
             "conversation",
             "conversation__project",
-        )
+        ).defer("attachment__file_data")
 
         before = (request.query_params.get("before") or "").strip()
         if before:
@@ -182,17 +201,31 @@ class ProjectDiscussionMessagesView(APIView):
             status=status.HTTP_200_OK,
         )
 
+    @transaction.atomic
     def post(self, request, workspace_id, project_id):
+        membership = get_workspace_membership(request.user, workspace_id)
         project = _get_scoped_project(workspace_id, project_id)
         conversation = get_or_create_project_discussion(project)
 
         input_serializer = ProjectMessageCreateSerializer(data=request.data)
         input_serializer.is_valid(raise_exception=True)
 
+        uploaded_file = input_serializer.validated_data.get("file")
+        workspace_file = None
+        if uploaded_file is not None:
+            workspace_file = create_workspace_or_project_file(
+                membership=membership,
+                user=request.user,
+                uploaded_file=uploaded_file,
+                custom_name=input_serializer.validated_data.get("name", ""),
+                project=project,
+            )
+
         msg = create_project_discussion_message(
             conversation,
             request.user,
-            input_serializer.validated_data["content"],
+            input_serializer.validated_data.get("content", ""),
+            attachment=workspace_file,
         )
 
         memberships, _ = get_project_authorized_memberships(project)
@@ -212,23 +245,43 @@ class ProjectDiscussionMessagesView(APIView):
             (s for s in read_states if str(s.user_id) == str(request.user.id)),
             None,
         )
+        response_payload = {
+            "message": msg_data,
+            "conversation_id": str(conversation.id),
+            "project_id": str(project.id),
+            "workspace_id": str(project.workspace_id),
+            "participant_ids": participant_ids,
+            "read_state": (
+                serialize_discussion_read_state(sender_read_state)
+                if sender_read_state
+                else None
+            ),
+            "read_states": [
+                serialize_discussion_read_state(state) for state in read_states
+            ],
+        }
+
+        # When posted directly via HTTP (e.g. multipart file upload or socket fallback),
+        # broadcast the new message in real time across active project & participant rooms.
+        if is_realtime_enabled() and not verify_internal_node_request(request):
+            emit_realtime_event(
+                event="project-chat:message",
+                room=f"project-chat:{project.id}",
+                user_ids=participant_ids,
+                payload={
+                    "conversationId": str(conversation.id),
+                    "projectId": str(project.id),
+                    "workspaceId": str(project.workspace_id),
+                    "message": msg_data,
+                    "readState": response_payload["read_state"],
+                    "readStates": response_payload["read_states"],
+                    "participantIds": participant_ids,
+                },
+                on_commit=True,
+            )
 
         return Response(
-            {
-                "message": msg_data,
-                "conversation_id": str(conversation.id),
-                "project_id": str(project.id),
-                "workspace_id": str(project.workspace_id),
-                "participant_ids": participant_ids,
-                "read_state": (
-                    serialize_discussion_read_state(sender_read_state)
-                    if sender_read_state
-                    else None
-                ),
-                "read_states": [
-                    serialize_discussion_read_state(state) for state in read_states
-                ],
-            },
+            response_payload,
             status=status.HTTP_201_CREATED,
         )
 
@@ -284,39 +337,141 @@ class ProjectDiscussionReadView(APIView):
 
 class ProjectFilesView(APIView):
     permission_classes = [IsAuthenticated, IsProjectMemberOrWorkspaceManager]
+    parser_classes = [MultiPartParser, FormParser]
 
     def get(self, request, workspace_id, project_id):
+        membership = get_workspace_membership(request.user, workspace_id)
         project = _get_scoped_project(workspace_id, project_id)
         search_q = (request.query_params.get("q") or "").strip()
+        project_code = get_workspace_project_code_map(project.workspace).get(
+            project.id
+        ) or f"PRJ-{str(project.id).split('-')[0][:4].upper()}"
+        is_manager = membership.role == WorkspaceMembership.Role.MANAGER
 
-        qs = (
+        project_files_qs = (
+            WorkspaceFile.objects.filter(
+                workspace=project.workspace,
+                project=project,
+            )
+            .select_related("uploaded_by", "project")
+            .defer("file_data")
+            .order_by("-uploaded_at", "-id")
+        )
+        attachments_qs = (
             TaskAttachment.objects.filter(task__project=project)
             .select_related("task", "uploaded_by")
             .defer("file_data")
             .order_by("-uploaded_at", "-id")
         )
         if search_q:
-            qs = qs.filter(
+            project_files_qs = project_files_qs.filter(
+                Q(name__icontains=search_q)
+                | Q(uploaded_by__email__icontains=search_q)
+                | Q(uploaded_by__first_name__icontains=search_q)
+                | Q(uploaded_by__last_name__icontains=search_q)
+            )
+            attachments_qs = attachments_qs.filter(
                 Q(original_filename__icontains=search_q)
                 | Q(task__title__icontains=search_q)
             )
 
-        attachments = list(qs)
-        serializer = ProjectAttachmentItemSerializer(
-            attachments,
+        project_file_rows = list(project_files_qs)
+        attachment_rows = list(attachments_qs)
+
+        serialized_project_files = [
+            serialize_project_uploaded_file(
+                wf,
+                workspace_id=str(project.workspace_id),
+                project=project,
+                project_code=project_code,
+                current_user_id=request.user.id,
+                is_manager=is_manager,
+            )
+            for wf in project_file_rows
+        ]
+        serialized_attachments = ProjectAttachmentItemSerializer(
+            attachment_rows,
             many=True,
             context={
                 "workspace_id": str(project.workspace_id),
                 "project_id": str(project.id),
+                "project_name": project.name,
+                "project_code": project_code,
             },
+        ).data
+
+        merged_results = sorted(
+            [*serialized_project_files, *serialized_attachments],
+            key=lambda item: item.get("uploaded_at") or "",
+            reverse=True,
         )
 
         return Response(
             {
                 "project_id": str(project.id),
                 "workspace_id": str(project.workspace_id),
-                "count": len(serializer.data),
-                "results": serializer.data,
+                "project_name": project.name,
+                "project_code": project_code,
+                "count": len(merged_results),
+                "project_files_count": len(serialized_project_files),
+                "task_attachments_count": len(serialized_attachments),
+                "results": merged_results,
             },
             status=status.HTTP_200_OK,
         )
+
+    @transaction.atomic
+    def post(self, request, workspace_id, project_id):
+        membership = get_workspace_membership(request.user, workspace_id)
+        project = _get_scoped_project(workspace_id, project_id)
+        serializer = WorkspaceFileUploadSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        workspace_file = create_workspace_or_project_file(
+            membership=membership,
+            user=request.user,
+            uploaded_file=serializer.validated_data["file"],
+            custom_name=serializer.validated_data.get("name", ""),
+            project=project,
+        )
+
+        project_code = get_workspace_project_code_map(project.workspace).get(
+            project.id
+        ) or f"PRJ-{str(project.id).split('-')[0][:4].upper()}"
+        is_manager = membership.role == WorkspaceMembership.Role.MANAGER
+
+        return Response(
+            serialize_project_uploaded_file(
+                workspace_file,
+                workspace_id=str(project.workspace_id),
+                project=project,
+                project_code=project_code,
+                current_user_id=request.user.id,
+                is_manager=is_manager,
+            ),
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class ProjectFileDetailView(APIView):
+    permission_classes = [IsAuthenticated, IsProjectMemberOrWorkspaceManager]
+
+    @transaction.atomic
+    def delete(self, request, workspace_id, project_id, file_id):
+        membership = get_workspace_membership(request.user, workspace_id)
+        project = _get_scoped_project(workspace_id, project_id)
+        workspace_file = get_object_or_404(
+            WorkspaceFile.objects.select_related("uploaded_by", "project").defer(
+                "file_data"
+            ),
+            id=file_id,
+            workspace=project.workspace,
+            project=project,
+        )
+
+        delete_workspace_or_project_file(
+            membership=membership,
+            user=request.user,
+            workspace_file=workspace_file,
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)

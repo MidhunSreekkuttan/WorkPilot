@@ -11,6 +11,7 @@ from .discussion_views import (
     ProjectDiscussionMessagesView,
     ProjectDiscussionReadView,
     ProjectFilesView,
+    ProjectFileDetailView,
 )
 
 urlpatterns = [
@@ -31,6 +32,7 @@ urlpatterns = [
     path("<uuid:project_id>/discussion/messages/", ProjectDiscussionMessagesView.as_view(), name="project-discussion-messages"),
     path("<uuid:project_id>/discussion/read/", ProjectDiscussionReadView.as_view(), name="project-discussion-read"),
     path("<uuid:project_id>/files/", ProjectFilesView.as_view(), name="project-files"),
+    path("<uuid:project_id>/files/<int:file_id>/", ProjectFileDetailView.as_view(), name="project-file-detail"),
     
     # Project tasks
     path("<uuid:project_id>/tasks/", include("tasks.urls"))
