@@ -34,6 +34,7 @@ import {
   applyNotificationReadToCache,
   applyProjectMembershipChangedToCache,
   applyProjectReadStateToCache,
+  applyWorkspaceFileDeletedToCache,
   applyWorkspaceInvitationAcceptedToCache,
   applyWorkspaceInvitationCreatedToCache,
   applyWorkspaceInvitationRemovedToCache,
@@ -419,6 +420,40 @@ export const SocketContextProvider = ({ children }) => {
         });
       };
 
+      const invalidateWorkspaceFileQueries = (wsId, projId = null) => {
+        if (!wsId) return;
+        const wId = String(wsId);
+        const keys = [
+          ["workspace-files", wId],
+          ["workspace-overview", wId],
+          ["workspace-detail", wId],
+          ["workspace-dashboard"],
+          ["dashboard"],
+        ];
+        if (projId) {
+          const pId = String(projId);
+          keys.push(
+            ["project-files", wId, pId],
+            ["project-details", wId, pId],
+            ["project-discussion", wId, pId],
+            ["project-discussion-messages", wId, pId]
+          );
+        } else {
+          keys.push(
+            ["project-files", wId],
+            ["project-details", wId],
+            ["project-discussion", wId],
+            ["project-discussion-messages", wId]
+          );
+        }
+        keys.forEach((queryKey) => {
+          queryClient.invalidateQueries({
+            queryKey,
+            refetchType: "active",
+          });
+        });
+      };
+
       const TASK_NOTIFICATION_TYPES = new Set([
         "task_assigned",
         "task_status_updated",
@@ -435,30 +470,20 @@ export const SocketContextProvider = ({ children }) => {
         if (cancelled || !payload?.workspace_id) return;
         const wId = String(payload.workspace_id);
         const pId = payload.project_id ? String(payload.project_id) : null;
-        queryClient.invalidateQueries({
-          queryKey: ["workspace-files", wId],
-          refetchType: "all",
-        });
-        if (pId) {
-          queryClient.invalidateQueries({
-            queryKey: ["project-discussion", wId, pId],
-            refetchType: "all",
-          });
-          queryClient.invalidateQueries({
-            queryKey: ["project-discussion-messages", wId, pId],
-            refetchType: "all",
-          });
-        } else {
-          queryClient.invalidateQueries({
-            queryKey: ["project-discussion", wId],
-            refetchType: "all",
-          });
-          queryClient.invalidateQueries({
-            queryKey: ["project-discussion-messages", wId],
-            refetchType: "all",
+
+        if (payload.action === "deleted" && payload.file_id) {
+          applyWorkspaceFileDeletedToCache(queryClient, {
+            workspaceId: wId,
+            projectId: pId,
+            fileId: payload.file_id,
+            sourceType: "project_file",
           });
         }
-        invalidateProjectQueries(wId, payload.project_id || null);
+
+        if (queryClient.isMutating({ mutationKey: ["file-delete"] }) === 0) {
+          invalidateWorkspaceFileQueries(wId, pId);
+        }
+
         notifySubscribers("workspace:file_changed", payload);
       });
 
@@ -484,20 +509,10 @@ export const SocketContextProvider = ({ children }) => {
           notif?.workspace_id &&
           notif.notification_type === "workspace_file_uploaded"
         ) {
-          const nwId = String(notif.workspace_id);
-          queryClient.invalidateQueries({
-            queryKey: ["workspace-files", nwId],
-            refetchType: "all",
-          });
-          queryClient.invalidateQueries({
-            queryKey: ["project-discussion", nwId],
-            refetchType: "all",
-          });
-          queryClient.invalidateQueries({
-            queryKey: ["project-discussion-messages", nwId],
-            refetchType: "all",
-          });
-          invalidateProjectQueries(notif.workspace_id, notif.project_id);
+          invalidateWorkspaceFileQueries(
+            notif.workspace_id,
+            notif.project_id || null
+          );
         } else if (
           notif?.workspace_id &&
           (notif.notification_type === "project_member_added" ||

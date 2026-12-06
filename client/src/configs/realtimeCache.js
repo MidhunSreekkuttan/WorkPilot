@@ -1,3 +1,5 @@
+import { evictAuthorizedPreview } from "./projectDiscussionApi";
+
 export const doesNotificationMatchFeedKey = (notification, queryKey) => {
   if (!notification) return false;
   const filter =
@@ -1479,4 +1481,255 @@ export const applyProjectReadStateToCache = (
       };
     }
   );
+};
+
+const patchDeletedAttachmentInMessage = (msg, fileIdStr) => {
+  if (!msg?.attachment || msg.attachment.id == null) return msg;
+  if (String(msg.attachment.id) !== fileIdStr) return msg;
+  return {
+    ...msg,
+    attachment: null,
+    attachment_deleted: true,
+    deleted_attachment_name:
+      msg.deleted_attachment_name || msg.attachment.name || null,
+  };
+};
+
+const filterItemFromListOrAxiosResponse = (oldValue, fileIdStr) => {
+  if (Array.isArray(oldValue)) {
+    const nextList = oldValue.filter((item) => String(item?.id) !== fileIdStr);
+    return nextList.length === oldValue.length ? oldValue : nextList;
+  }
+  if (!oldValue || !Array.isArray(oldValue.data)) return oldValue;
+  const nextData = oldValue.data.filter(
+    (item) => String(item?.id) !== fileIdStr
+  );
+  if (nextData.length === oldValue.data.length) return oldValue;
+  return {
+    ...oldValue,
+    data: nextData,
+  };
+};
+
+const getFileRelatedQueryKeys = ({
+  workspaceId,
+  projectId = null,
+  taskId = null,
+} = {}) => {
+  const wsIdStr = workspaceId ? String(workspaceId) : null;
+  if (!wsIdStr) return [];
+
+  const projectIdStr = projectId ? String(projectId) : null;
+  const keys = [
+    projectIdStr
+      ? ["project-files", wsIdStr, projectIdStr]
+      : ["project-files", wsIdStr],
+    ["workspace-files", wsIdStr],
+    projectIdStr
+      ? ["project-discussion", wsIdStr, projectIdStr]
+      : ["project-discussion", wsIdStr],
+    projectIdStr
+      ? ["project-discussion-messages", wsIdStr, projectIdStr]
+      : ["project-discussion-messages", wsIdStr],
+  ];
+
+  if (taskId) {
+    keys.push(
+      projectIdStr
+        ? ["task-attachments", wsIdStr, projectIdStr, String(taskId)]
+        : ["task-attachments", wsIdStr]
+    );
+  }
+
+  return keys;
+};
+
+export const snapshotFileRelatedCaches = (queryClient, scope) => {
+  const keyPrefixes = getFileRelatedQueryKeys(scope);
+  if (keyPrefixes.length === 0) return { entries: [] };
+
+  const seen = new Set();
+  const entries = [];
+  for (const queryKey of keyPrefixes) {
+    const matches = queryClient.getQueriesData({ queryKey });
+    for (const [exactKey, data] of matches) {
+      const serialized = JSON.stringify(exactKey);
+      if (seen.has(serialized)) continue;
+      seen.add(serialized);
+      entries.push([exactKey, data]);
+    }
+  }
+
+  return { entries };
+};
+
+export const restoreFileRelatedCaches = (queryClient, snapshot) => {
+  if (!snapshot?.entries?.length) return;
+  for (const [queryKey, previousData] of snapshot.entries) {
+    queryClient.setQueryData(queryKey, previousData);
+  }
+};
+
+export const applyWorkspaceFileDeletedToCache = (
+  queryClient,
+  {
+    workspaceId,
+    projectId = null,
+    fileId,
+    sourceType = null,
+    taskId = null,
+  } = {}
+) => {
+  const wsIdStr = workspaceId ? String(workspaceId) : null;
+  const projectIdStr = projectId ? String(projectId) : null;
+  const fileIdStr =
+    fileId !== undefined && fileId !== null ? String(fileId) : null;
+  if (!wsIdStr || !fileIdStr) return;
+
+  const isTaskAttachment = sourceType === "task_attachment";
+
+  // 1. Remove from Project Files lists and keep tab/breakdown counts exact
+  queryClient.setQueriesData(
+    {
+      queryKey: projectIdStr
+        ? ["project-files", wsIdStr, projectIdStr]
+        : ["project-files", wsIdStr],
+    },
+    (oldData) => {
+      if (!oldData || !Array.isArray(oldData.results)) return oldData;
+      const nextResults = oldData.results.filter((item) => {
+        if (String(item?.id) !== fileIdStr) return true;
+        if (
+          sourceType &&
+          (item?.source_type || "task_attachment") !== sourceType
+        ) {
+          return true;
+        }
+        return false;
+      });
+      if (nextResults.length === oldData.results.length) return oldData;
+
+      const nextProjectFilesCount = nextResults.filter(
+        (item) => (item?.source_type || "task_attachment") === "project_file"
+      ).length;
+      const nextTaskAttachmentsCount =
+        nextResults.length - nextProjectFilesCount;
+
+      return {
+        ...oldData,
+        results: nextResults,
+        count: nextResults.length,
+        project_files_count: nextProjectFilesCount,
+        task_attachments_count: nextTaskAttachmentsCount,
+      };
+    }
+  );
+
+  // 2. For WorkspaceFile deletions, remove from Workspace Files, Discussion snapshots, and blob cache
+  if (!isTaskAttachment) {
+    queryClient.setQueriesData(
+      { queryKey: ["workspace-files", wsIdStr] },
+      (oldResponse) => filterItemFromListOrAxiosResponse(oldResponse, fileIdStr)
+    );
+
+    queryClient.setQueriesData(
+      {
+        queryKey: projectIdStr
+          ? ["project-discussion-messages", wsIdStr, projectIdStr]
+          : ["project-discussion-messages", wsIdStr],
+      },
+      (oldData) => {
+        if (!oldData || !Array.isArray(oldData.results)) return oldData;
+        let changed = false;
+        const nextResults = oldData.results.map((msg) => {
+          const patched = patchDeletedAttachmentInMessage(msg, fileIdStr);
+          if (patched !== msg) changed = true;
+          return patched;
+        });
+        return changed ? { ...oldData, results: nextResults } : oldData;
+      }
+    );
+
+    queryClient.setQueriesData(
+      {
+        queryKey: projectIdStr
+          ? ["project-discussion", wsIdStr, projectIdStr]
+          : ["project-discussion", wsIdStr],
+      },
+      (oldData) => {
+        if (!oldData?.last_message) return oldData;
+        const patchedLast = patchDeletedAttachmentInMessage(
+          oldData.last_message,
+          fileIdStr
+        );
+        if (patchedLast === oldData.last_message) return oldData;
+        return {
+          ...oldData,
+          last_message: patchedLast,
+        };
+      }
+    );
+
+    evictAuthorizedPreview(`/workspaces/${wsIdStr}/files/${fileIdStr}/download/`);
+  }
+
+  // 3. For task attachment deletions, remove from Task Attachments list immediately
+  if (taskId) {
+    queryClient.setQueriesData(
+      {
+        queryKey: projectIdStr
+          ? ["task-attachments", wsIdStr, projectIdStr, String(taskId)]
+          : ["task-attachments", wsIdStr],
+      },
+      (oldResponse) => filterItemFromListOrAxiosResponse(oldResponse, fileIdStr)
+    );
+  }
+};
+
+export const createOptimisticFileDeleteHandlers = ({
+  queryClient,
+  resolveTarget,
+  invalidate,
+  onClose,
+  onSuccessToast,
+  onAlreadyRemovedToast,
+  onErrorToast,
+}) => {
+  const triggerSyncIfLast = () => {
+    if (queryClient.isMutating({ mutationKey: ["file-delete"] }) <= 1) {
+      void invalidate?.();
+    }
+  };
+
+  return {
+    onMutate: async (variables) => {
+      const target = resolveTarget(variables);
+      const cancelKeys = getFileRelatedQueryKeys(target);
+      await Promise.all(
+        cancelKeys.map((queryKey) => queryClient.cancelQueries({ queryKey }))
+      );
+      const snapshot = snapshotFileRelatedCaches(queryClient, target);
+      applyWorkspaceFileDeletedToCache(queryClient, target);
+      return { snapshot };
+    },
+    onSuccess: (_data, variables) => {
+      const target = resolveTarget(variables);
+      applyWorkspaceFileDeletedToCache(queryClient, target);
+      onClose?.();
+      onSuccessToast?.();
+      triggerSyncIfLast();
+    },
+    onError: (err, variables, context) => {
+      if (err?.response?.status === 404) {
+        const target = resolveTarget(variables);
+        applyWorkspaceFileDeletedToCache(queryClient, target);
+        onClose?.();
+        onAlreadyRemovedToast?.();
+        triggerSyncIfLast();
+        return;
+      }
+      restoreFileRelatedCaches(queryClient, context?.snapshot);
+      onErrorToast?.(err);
+    },
+  };
 };

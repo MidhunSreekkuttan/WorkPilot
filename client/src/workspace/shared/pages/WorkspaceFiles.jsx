@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Helmet } from "react-helmet-async";
 import { useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
@@ -26,6 +27,7 @@ import {
   formatRelativeTime,
 } from "../../../configs/taskHelpers";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
+import { createOptimisticFileDeleteHandlers } from "../../../configs/realtimeCache";
 import { extractApiError } from "../../../configs/workspaceHelpers";
 import { useGlobalUserContext } from "../../../context/GlobalUserContext";
 import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
@@ -61,6 +63,7 @@ const getFileIcon = (type) => {
 const WorkspaceFiles = () => {
   const { workspaceId } = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const fileInputRef = useRef(null);
   const { userData } = useGlobalUserContext();
   const outletContext = useOutletContext() || {};
@@ -128,6 +131,18 @@ const WorkspaceFiles = () => {
     ["notifications-feed"],
   ];
 
+  const invalidateWorkspaceFileQueries = async () => {
+    const keys = fileInvalidationKeys();
+    await Promise.all(
+      keys.map((queryKey) =>
+        queryClient.invalidateQueries({
+          queryKey,
+          refetchType: "active",
+        })
+      )
+    );
+  };
+
   const uploadFileMutation = useMutateApi(
     ({ file, name, projectId }) => {
       const formData = new FormData();
@@ -142,7 +157,7 @@ const WorkspaceFiles = () => {
     },
     {
       invalidateKeys: fileInvalidationKeys,
-      refetchType: "all",
+      refetchType: "active",
       onSuccess: (response) => {
         toast.success(`Uploaded "${response?.data?.name || "document"}".`);
         setSelectedFile(null);
@@ -159,20 +174,28 @@ const WorkspaceFiles = () => {
     }
   );
 
-  const deleteFileMutation = useMutateApi(
-    (fileId) => AxiosInstance.delete(`/workspaces/${workspaceId}/files/${fileId}/`),
-    {
-      invalidateKeys: fileInvalidationKeys,
-      refetchType: "all",
-      onSuccess: () => {
-        toast.success("Document removed from workspace.");
-        setFileToDelete(null);
-      },
-      onError: (err) => {
-        toast.error(extractApiError(err, "Unable to delete document."));
-      },
-    }
-  );
+  const deleteFileMutation = useMutation({
+    mutationKey: ["file-delete"],
+    mutationFn: (target) => {
+      const fileId = target?.id ?? target;
+      return AxiosInstance.delete(`/workspaces/${workspaceId}/files/${fileId}/`);
+    },
+    ...createOptimisticFileDeleteHandlers({
+      queryClient,
+      resolveTarget: (target) => ({
+        workspaceId,
+        projectId: target?.projectId ?? null,
+        fileId: target?.id ?? target,
+        sourceType: "project_file",
+      }),
+      invalidate: invalidateWorkspaceFileQueries,
+      onClose: () => setFileToDelete(null),
+      onSuccessToast: () => toast.success("Document removed from workspace."),
+      onAlreadyRemovedToast: () => toast.info("Document was already removed."),
+      onErrorToast: (err) =>
+        toast.error(extractApiError(err, "Unable to delete document.")),
+    }),
+  });
 
   useEffect(() => {
     const anyModalOpen = Boolean(isUploadModalOpen || fileToDelete);
@@ -755,7 +778,7 @@ const WorkspaceFiles = () => {
                 <button
                   type="button"
                   disabled={deleteFileMutation.isPending}
-                  onClick={() => deleteFileMutation.mutate(fileToDelete.id)}
+                  onClick={() => deleteFileMutation.mutate(fileToDelete)}
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-error hover:brightness-110 text-white text-label-md font-semibold transition-all cursor-pointer disabled:opacity-60"
                 >
                   {deleteFileMutation.isPending && (

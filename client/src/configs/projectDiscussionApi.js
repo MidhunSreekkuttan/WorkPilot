@@ -103,3 +103,88 @@ export const downloadProjectAttachmentFile = async (downloadPath, fallbackFilena
   anchor.remove();
   window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000);
 };
+
+export const openProjectAttachmentFile = async (
+  downloadPath,
+  fallbackFilename = "attachment",
+  contentType = ""
+) => {
+  const response = await AxiosInstance.get(downloadPath, {
+    responseType: "blob",
+  });
+  const resolvedMime = (
+    contentType ||
+    response.data?.type ||
+    "application/octet-stream"
+  ).toLowerCase();
+  const isInlinePreviewable =
+    resolvedMime.includes("pdf") ||
+    resolvedMime.startsWith("text/") ||
+    resolvedMime.includes("json") ||
+    resolvedMime.startsWith("image/") ||
+    /\.(pdf|txt|md|csv|json|xml|html|png|jpe?g|gif|webp|svg)$/i.test(
+      fallbackFilename || ""
+    );
+
+  const typedBlob = new Blob([response.data], {
+    type: resolvedMime || "application/octet-stream",
+  });
+  const blobUrl = window.URL.createObjectURL(typedBlob);
+
+  if (isInlinePreviewable) {
+    const win = window.open(blobUrl, "_blank", "noopener,noreferrer");
+    if (win) {
+      window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 60000);
+      return;
+    }
+  }
+
+  const anchor = document.createElement("a");
+  anchor.href = blobUrl;
+  anchor.download = fallbackFilename || "attachment";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000);
+};
+
+const blobPreviewCache = new Map();
+
+export const getCachedAuthorizedPreview = (downloadPath) =>
+  blobPreviewCache.get(downloadPath);
+
+export const evictAuthorizedPreview = (downloadPath) => {
+  if (!downloadPath) return;
+  blobPreviewCache.delete(downloadPath);
+};
+
+export const loadAuthorizedPreview = (downloadPath) => {
+  const existing = blobPreviewCache.get(downloadPath);
+  if (existing?.status === "loaded" && existing.url) {
+    return Promise.resolve({ status: "loaded", url: existing.url });
+  }
+  if (existing?.promise) {
+    return existing.promise;
+  }
+
+  const promise = AxiosInstance.get(downloadPath, { responseType: "blob" })
+    .then((resp) => {
+      const url = window.URL.createObjectURL(resp.data);
+      const entry = { status: "loaded", url };
+      if (blobPreviewCache.size >= 120) {
+        const oldestKey = blobPreviewCache.keys().next().value;
+        const oldest = blobPreviewCache.get(oldestKey);
+        if (oldest?.url) window.URL.revokeObjectURL(oldest.url);
+        blobPreviewCache.delete(oldestKey);
+      }
+      blobPreviewCache.set(downloadPath, entry);
+      return entry;
+    })
+    .catch(() => {
+      blobPreviewCache.delete(downloadPath);
+      return { status: "error", url: "" };
+    });
+
+  blobPreviewCache.set(downloadPath, { status: "loading", promise });
+  return promise;
+};

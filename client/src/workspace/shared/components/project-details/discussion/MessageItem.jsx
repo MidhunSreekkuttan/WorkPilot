@@ -15,7 +15,10 @@ import {
 import { toast } from "react-toastify";
 import ChatAvatar from "../../../../../components/chats/ChatAvatar";
 import { formatMessageTime } from "../../../../../components/chats/chatUtils";
-import { downloadProjectAttachmentFile } from "../../../../../configs/projectDiscussionApi";
+import {
+  downloadProjectAttachmentFile,
+  openProjectAttachmentFile,
+} from "../../../../../configs/projectDiscussionApi";
 import { formatFileSize } from "../../../../../configs/taskHelpers";
 import { AuthorizedAttachmentImage } from "./AuthorizedAttachmentImage";
 
@@ -114,6 +117,28 @@ const MessageItem = memo(
           toast.info("This file no longer exists.");
         } else {
           toast.error("Unable to download attachment.");
+        }
+      } finally {
+        setIsDownloading(false);
+      }
+    };
+
+    const handleOpenNonImageAttachment = async () => {
+      if (!activeAttachment?.download_path || isDownloading) return;
+      setIsDownloading(true);
+      try {
+        await openProjectAttachmentFile(
+          activeAttachment.download_path,
+          activeAttachment.name,
+          activeAttachment.content_type
+        );
+      } catch (err) {
+        const status = err?.response?.status;
+        if (status === 404 || status === 400) {
+          markMissingAndSync();
+          toast.info("This file no longer exists.");
+        } else {
+          toast.error("Unable to open attachment.");
         }
       } finally {
         setIsDownloading(false);
@@ -254,7 +279,20 @@ const MessageItem = memo(
 
               {activeAttachment && (
                 <div
-                  className={`p-3 rounded-2xl border shadow-xs flex items-center justify-between gap-3 min-w-[230px] max-w-sm ${
+                  onClick={handleOpenNonImageAttachment}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (
+                      e.target === e.currentTarget &&
+                      (e.key === "Enter" || e.key === " ")
+                    ) {
+                      e.preventDefault();
+                      void handleOpenNonImageAttachment();
+                    }
+                  }}
+                  title={`Open ${activeAttachment.name}`}
+                  className={`p-3 rounded-2xl border shadow-xs flex items-center justify-between gap-3 min-w-[230px] max-w-sm cursor-pointer transition-colors hover:border-brand-orange/50 ${
                     isMe
                       ? "bg-card dark:bg-surface-container-high border-brand-orange/35"
                       : "bg-card dark:bg-surface-container-high border-outline-variant/45"

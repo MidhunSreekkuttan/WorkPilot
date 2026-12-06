@@ -1,42 +1,12 @@
 import { memo, useEffect, useState } from "react";
 import { FaBan, FaDownload, FaSpinner, FaTimes } from "react-icons/fa";
 import { toast } from "react-toastify";
-import AxiosInstance from "../../../../../configs/AxiosInstance";
-import { downloadProjectAttachmentFile } from "../../../../../configs/projectDiscussionApi";
+import {
+  downloadProjectAttachmentFile,
+  getCachedAuthorizedPreview,
+  loadAuthorizedPreview,
+} from "../../../../../configs/projectDiscussionApi";
 import { formatFileSize } from "../../../../../configs/taskHelpers";
-
-const blobPreviewCache = new Map();
-
-const loadAuthorizedPreview = (downloadPath) => {
-  const existing = blobPreviewCache.get(downloadPath);
-  if (existing?.status === "loaded" && existing.url) {
-    return Promise.resolve({ status: "loaded", url: existing.url });
-  }
-  if (existing?.promise) {
-    return existing.promise;
-  }
-
-  const promise = AxiosInstance.get(downloadPath, { responseType: "blob" })
-    .then((resp) => {
-      const url = window.URL.createObjectURL(resp.data);
-      const entry = { status: "loaded", url };
-      if (blobPreviewCache.size >= 120) {
-        const oldestKey = blobPreviewCache.keys().next().value;
-        const oldest = blobPreviewCache.get(oldestKey);
-        if (oldest?.url) window.URL.revokeObjectURL(oldest.url);
-        blobPreviewCache.delete(oldestKey);
-      }
-      blobPreviewCache.set(downloadPath, entry);
-      return entry;
-    })
-    .catch(() => {
-      blobPreviewCache.delete(downloadPath);
-      return { status: "error", url: "" };
-    });
-
-  blobPreviewCache.set(downloadPath, { status: "loading", promise });
-  return promise;
-};
 
 export const AuthorizedAttachmentImage = memo(
   ({
@@ -47,7 +17,7 @@ export const AuthorizedAttachmentImage = memo(
     onClick,
     onMissing,
   }) => {
-    const cached = blobPreviewCache.get(downloadPath);
+    const cached = getCachedAuthorizedPreview(downloadPath);
     const [resolved, setResolved] = useState(() =>
       cached?.status === "loaded"
         ? { path: downloadPath, status: "loaded", url: cached.url }

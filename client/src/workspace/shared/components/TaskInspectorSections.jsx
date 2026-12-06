@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import {
   FaCheck,
@@ -20,6 +21,7 @@ import {
   getTaskInvalidationKeys,
 } from "../../../configs/taskHelpers";
 import { extractApiError } from "../../../configs/workspaceHelpers";
+import { createOptimisticFileDeleteHandlers } from "../../../configs/realtimeCache";
 import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
 import { InspectorListSkeleton } from "./WorkspaceLoaders";
 
@@ -98,6 +100,7 @@ export const TaskDiscussionAndFiles = ({
   currentUserId = null,
 }) => {
   const fileInputRef = useRef(null);
+  const queryClient = useQueryClient();
 
   const [commentText, setCommentText] = useState("");
   const [editingCommentId, setEditingCommentId] = useState(null);
@@ -138,13 +141,19 @@ export const TaskDiscussionAndFiles = ({
     }),
   ];
 
-  const attachmentInvalidateKeys = () => [
-    attachmentsQueryKey,
-    ...getTaskInvalidationKeys(workspaceId, projectId, {
-      taskId,
-      includeNotifications: true,
-    }),
-  ];
+  const attachmentInvalidateKeys = () => {
+    const keys = [
+      attachmentsQueryKey,
+      ...getTaskInvalidationKeys(workspaceId, projectId, {
+        taskId,
+        includeNotifications: true,
+      }),
+    ];
+    if (workspaceId && projectId) {
+      keys.push(["project-files", String(workspaceId), String(projectId)]);
+    }
+    return keys;
+  };
 
   const addCommentMutation = useMutateApi(
     (content) =>
@@ -225,22 +234,36 @@ export const TaskDiscussionAndFiles = ({
     }
   );
 
-  const deleteAttachmentMutation = useMutateApi(
-    (attachmentId) =>
+  const deleteAttachmentMutation = useMutation({
+    mutationKey: ["file-delete"],
+    mutationFn: (attachmentId) =>
       AxiosInstance.delete(
         `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/attachments/${attachmentId}/`
       ),
-    {
-      invalidateKeys: attachmentInvalidateKeys,
-      onSuccess: () => {
-        toast.success("Attachment removed.");
+    ...createOptimisticFileDeleteHandlers({
+      queryClient,
+      resolveTarget: (attachmentId) => ({
+        workspaceId,
+        projectId,
+        fileId: attachmentId,
+        sourceType: "task_attachment",
+        taskId,
+      }),
+      invalidate: async () => {
+        const keys = attachmentInvalidateKeys();
+        await Promise.all(
+          keys.map((queryKey) =>
+            queryClient.invalidateQueries({ queryKey, refetchType: "active" })
+          )
+        );
       },
-      onError: (err) => {
-        toast.error(extractApiError(err, "Unable to remove attachment."));
-      },
-      onSettled: () => setPendingAttachmentId(null),
-    }
-  );
+      onSuccessToast: () => toast.success("Attachment removed."),
+      onAlreadyRemovedToast: () => toast.info("Attachment was already removed."),
+      onErrorToast: (err) =>
+        toast.error(extractApiError(err, "Unable to remove attachment.")),
+    }),
+    onSettled: () => setPendingAttachmentId(null),
+  });
 
   const comments = Array.isArray(commentsResponse?.data)
     ? commentsResponse.data

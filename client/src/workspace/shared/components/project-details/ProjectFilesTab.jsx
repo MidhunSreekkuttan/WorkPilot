@@ -1,4 +1,5 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   FaComments,
@@ -22,7 +23,10 @@ import {
   deleteProjectFile,
   downloadProjectAttachmentFile,
   fetchProjectFiles,
+  loadAuthorizedPreview,
+  openProjectAttachmentFile,
 } from "../../../../configs/projectDiscussionApi";
+import { createOptimisticFileDeleteHandlers } from "../../../../configs/realtimeCache";
 import {
   formatFileSize,
   formatRelativeTime,
@@ -81,11 +85,25 @@ const ProjectFilesTab = memo(
   }) => {
     const queryClient = useQueryClient();
 
-    const [searchQuery, setSearchQuery] = useState("");
+    const [searchQueryParams, setSearchQueryParams] = useSearchParams()
+    const [searchQuery, setSearchQuery] = useState(() => searchQueryParams.get("search-files") || "");
     const [sourceFilter, setSourceFilter] = useState("all");
     const [downloadingKey, setDownloadingKey] = useState(null);
+    const [openingKey, setOpeningKey] = useState(null);
     const [fileToDelete, setFileToDelete] = useState(null);
     const [previewImage, setPreviewImage] = useState(null);
+
+    const handlesearchQuery = useCallback((searchQuery) => {
+      setSearchQuery(searchQuery)
+      setSearchQueryParams((prev) => {
+        if (searchQuery) {
+          prev.set("search-files", searchQuery)
+        } else {
+          prev.delete("search-files")
+        }
+        return prev
+      })
+    }, [setSearchQueryParams])
 
     const {
       data,
@@ -113,49 +131,58 @@ const ProjectFilesTab = memo(
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: ["project-files", wId, pId],
-          refetchType: "all",
+          refetchType: "active",
         }),
         queryClient.invalidateQueries({
           queryKey: ["project-details", wId, pId],
-          refetchType: "all",
+          refetchType: "active",
         }),
         queryClient.invalidateQueries({
           queryKey: ["project-discussion", wId, pId],
-          refetchType: "all",
+          refetchType: "active",
         }),
         queryClient.invalidateQueries({
           queryKey: ["project-discussion-messages", wId, pId],
-          refetchType: "all",
+          refetchType: "active",
         }),
         queryClient.invalidateQueries({
           queryKey: ["workspace-files", wId],
-          refetchType: "all",
+          refetchType: "active",
         }),
         queryClient.invalidateQueries({
           queryKey: ["workspace-overview", wId],
-          refetchType: "all",
+          refetchType: "active",
         }),
         queryClient.invalidateQueries({
           queryKey: ["workspace-dashboard"],
-          refetchType: "all",
+          refetchType: "active",
         }),
         queryClient.invalidateQueries({
           queryKey: ["dashboard"],
-          refetchType: "all",
+          refetchType: "active",
         }),
       ]);
     };
 
     const deleteMutation = useMutation({
+      mutationKey: ["file-delete"],
       mutationFn: (fileId) => deleteProjectFile(workspaceId, projectId, fileId),
-      onSuccess: async () => {
-        toast.success("Project file removed.");
-        setFileToDelete(null);
-        await invalidateAllFileQueries();
-      },
-      onError: (err) => {
-        toast.error(extractApiError(err, "Unable to remove project file."));
-      },
+      ...createOptimisticFileDeleteHandlers({
+        queryClient,
+        resolveTarget: (fileId) => ({
+          workspaceId,
+          projectId,
+          fileId,
+          sourceType: "project_file",
+        }),
+        invalidate: invalidateAllFileQueries,
+        onClose: () => setFileToDelete(null),
+        onSuccessToast: () => toast.success("Project file removed."),
+        onAlreadyRemovedToast: () =>
+          toast.info("This file was already removed."),
+        onErrorToast: (err) =>
+          toast.error(extractApiError(err, "Unable to remove project file.")),
+      }),
     });
 
     useEffect(() => {
@@ -215,10 +242,51 @@ const ProjectFilesTab = memo(
       } catch (err) {
         toast.error(
           err?.response?.data?.detail ||
-            "Could not download file. Check your access and try again."
+          "Could not download file. Check your access and try again."
         );
       } finally {
         setDownloadingKey(null);
+      }
+    };
+
+    const handleOpenFile = async (file) => {
+      const displayName = file.name || file.original_filename || "Untitled";
+      const sourceType = file.source_type || "task_attachment";
+      const itemKey = `${sourceType}-${file.id}`;
+      if (!file?.download_path || openingKey) return;
+
+      const fileType =
+        file.file_type || classifyFileType(displayName, file.content_type);
+      setOpeningKey(itemKey);
+      try {
+        if (fileType === "image") {
+          const entry = await loadAuthorizedPreview(file.download_path);
+          if (entry?.status === "loaded" && entry.url) {
+            setPreviewImage({
+              src: entry.url,
+              name: displayName,
+              sizeBytes: file.size_bytes,
+              downloadPath: file.download_path,
+              senderName: file.uploaded_by_name,
+            });
+          } else {
+            toast.error("Unable to preview image.");
+          }
+          return;
+        }
+
+        await openProjectAttachmentFile(
+          file.download_path,
+          displayName,
+          file.content_type
+        );
+      } catch (err) {
+        toast.error(
+          err?.response?.data?.detail ||
+          "Could not open file. Check your access and try again."
+        );
+      } finally {
+        setOpeningKey(null);
       }
     };
 
@@ -276,7 +344,7 @@ const ProjectFilesTab = memo(
                 <input
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => handlesearchQuery(e.target.value)}
                   placeholder="Search files by name, uploader, task..."
                   className="input-kinetic pl-9 py-2 text-body-sm bg-surface-container-lowest"
                 />
@@ -333,7 +401,7 @@ const ProjectFilesTab = memo(
                     <FaPaperclip className="text-xs" />
                   </span>
                 </div>
-                <div className="space-y-1.5 max-w-md">
+                <div className="space-y-1.5 max-w-[40vw]">
                   <h3 className="text-title-md font-semibold text-text-main">
                     No files or media shared yet
                   </h3>
@@ -382,32 +450,42 @@ const ProjectFilesTab = memo(
                     classifyFileType(displayName, file.content_type);
                   const isImage = type === "image";
                   const isDownloading = downloadingKey === itemKey;
+                  const isOpening = openingKey === itemKey;
 
                   return (
                     <div
                       key={itemKey}
-                      className="p-3.5 rounded-xl bg-card/60 dark:bg-surface-container-high/50 border border-outline-variant/35 hover:border-brand-cyan/40 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      onClick={() => handleOpenFile(file)}
+                      onKeyDown={(e) => {
+                        if (
+                          e.target === e.currentTarget &&
+                          (e.key === "Enter" || e.key === " ")
+                        ) {
+                          e.preventDefault();
+                          void handleOpenFile(file);
+                        }
+                      }}
+                      tabIndex={0}
+                      role="button"
+                      aria-label={`Open ${displayName}`}
+                      title={`Click to open ${displayName}`}
+                      className="p-3.5 rounded-xl bg-card/60 dark:bg-surface-container-high/50 border border-outline-variant/35 hover:border-brand-orange/45 hover:bg-card dark:hover:bg-surface-container-high transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
                     >
-                      <div className="flex items-start sm:items-center gap-3 min-w-0">
+                      <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
                         {isImage && file.download_path ? (
                           <AuthorizedAttachmentImage
                             downloadPath={file.download_path}
                             alt={displayName}
-                            onClick={(src) =>
-                              setPreviewImage({
-                                src,
-                                name: displayName,
-                                sizeBytes: file.size_bytes,
-                                downloadPath: file.download_path,
-                                senderName: file.uploaded_by_name,
-                              })
-                            }
-                            className="w-11 h-11 rounded-xl object-cover border border-outline-variant/40 cursor-pointer hover:opacity-90 shrink-0"
+                            className="w-11 h-11 rounded-xl object-cover border border-outline-variant/40 shrink-0"
                             fallbackClassName="w-11 h-11 rounded-xl shrink-0"
                           />
                         ) : (
                           <div className="w-11 h-11 rounded-xl bg-panel dark:bg-surface-container border border-outline-variant/40 flex items-center justify-center shrink-0">
-                            {renderFileIcon(type)}
+                            {isOpening ? (
+                              <FaSpinner className="animate-spin text-brand-orange text-sm" />
+                            ) : (
+                              renderFileIcon(type)
+                            )}
                           </div>
                         )}
 
@@ -425,7 +503,10 @@ const ProjectFilesTab = memo(
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="flex items-center gap-2 shrink-0 self-end sm:self-center"
+                      >
                         {file.task_id && onOpenTask && (
                           <button
                             type="button"
@@ -487,7 +568,7 @@ const ProjectFilesTab = memo(
             }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
           >
-            <div className="w-full max-w-md bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl p-6 flex flex-col gap-4">
+            <div className="w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl p-6 flex flex-col gap-4">
               <div className="flex items-start gap-3">
                 <div className="w-10 h-10 rounded-xl bg-error/15 border border-error/30 text-error flex items-center justify-center shrink-0">
                   <FaExclamationTriangle className="text-base" />
