@@ -20,6 +20,10 @@ import {
   FaTrashAlt,
 } from "react-icons/fa";
 import AxiosInstance from "../../../configs/AxiosInstance";
+import {
+  downloadProjectAttachmentFile,
+  fetchProjectFilePreview,
+} from "../../../configs/projectDiscussionApi";
 import WorkspaceSkeleton from "../components/WorkspaceLoaders";
 import {
   formatDateTime,
@@ -32,6 +36,10 @@ import { extractApiError } from "../../../configs/workspaceHelpers";
 import { useGlobalUserContext } from "../../../context/GlobalUserContext";
 import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
 import { UserAvatar } from "../components/TaskInspectorSections";
+import {
+  AuthorizedAttachmentImage,
+  FilePreviewModal,
+} from "../components/project-details/discussion/AuthorizedAttachmentImage";
 
 const FILE_TYPE_FILTERS = [
   { id: "all", label: "All Files" },
@@ -82,6 +90,9 @@ const WorkspaceFiles = () => {
   const [customFileName, setCustomFileName] = useState("");
   const [uploadProjectId, setUploadProjectId] = useState("");
   const [fileToDelete, setFileToDelete] = useState(null);
+  const [previewFile, setPreviewFile] = useState(null);
+  const [openingFileId, setOpeningFileId] = useState(null);
+  const [downloadingFileId, setDownloadingFileId] = useState(null);
 
   const handleSearchQuery = useCallback((searchQuery) => {
     setSearchQuery(searchQuery?.trim())
@@ -274,6 +285,7 @@ const WorkspaceFiles = () => {
     id: f.id,
     name: f.name || "Untitled File",
     fileType: f.file_type || "other",
+    contentType: f.content_type || "",
     scope: f.scope || (f.project_id ? "project" : "workspace"),
     projectId: f.project_id ? String(f.project_id) : null,
     projectName: f.project_name || null,
@@ -284,7 +296,49 @@ const WorkspaceFiles = () => {
     uploaderEmail: f.uploaded_by_email || "",
     uploaderAvatarUrl: f.uploaded_by_avatar_url || "",
     uploadedAt: f.uploaded_at,
+    downloadPath: `/workspaces/${workspaceId}/files/${f.id}/download/`,
   }));
+
+  const handleOpenFile = async (file) => {
+    if (!file?.downloadPath || openingFileId) return;
+    setOpeningFileId(file.id);
+    try {
+      const preview = await fetchProjectFilePreview(
+        file.downloadPath,
+        file.name,
+        file.contentType
+      );
+      setPreviewFile({
+        ...preview,
+        name: file.name,
+        sizeBytes: file.sizeBytes,
+        downloadPath: file.downloadPath,
+        senderName: file.uploaderName,
+      });
+    } catch (err) {
+      toast.error(
+        err?.response?.data?.detail ||
+          "Could not preview file. Check your access and try again."
+      );
+    } finally {
+      setOpeningFileId(null);
+    }
+  };
+
+  const handleDownloadFile = async (file) => {
+    if (!file?.downloadPath || downloadingFileId) return;
+    setDownloadingFileId(file.id);
+    try {
+      await downloadProjectAttachmentFile(file.downloadPath, file.name);
+    } catch (err) {
+      toast.error(
+        err?.response?.data?.detail ||
+          "Could not download file. Check your access and try again."
+      );
+    } finally {
+      setDownloadingFileId(null);
+    }
+  };
 
   const projectFilterOptions = Array.from(
     files.reduce((map, file) => {
@@ -478,13 +532,49 @@ const WorkspaceFiles = () => {
                         file.projectId && accessibleProjectIds.has(file.projectId)
                       );
 
+                      const isImage =
+                        file.fileType === "image" ||
+                        file.contentType.toLowerCase().startsWith("image/");
+                      const isOpening = openingFileId === file.id;
+                      const isDownloading = downloadingFileId === file.id;
+
                       return (
-                        <tr key={file.id} className="table-row-kinetic">
+                        <tr
+                          key={file.id}
+                          onClick={() => handleOpenFile(file)}
+                          onKeyDown={(e) => {
+                            if (
+                              e.target === e.currentTarget &&
+                              (e.key === "Enter" || e.key === " ")
+                            ) {
+                              e.preventDefault();
+                              void handleOpenFile(file);
+                            }
+                          }}
+                          tabIndex={0}
+                          aria-label={`Preview ${file.name}`}
+                          title={`Click to preview ${file.name}`}
+                          className="table-row-kinetic cursor-pointer hover:bg-card/60 dark:hover:bg-surface-container-high/45 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
+                        >
                           <td className="py-4 px-5">
                             <div className="flex items-center gap-3 min-w-0">
-                              <div className="w-10 h-10 rounded-lg bg-surface-container-lowest border border-outline-variant/30 flex items-center justify-center shrink-0">
-                                {getFileIcon(file.fileType)}
-                              </div>
+                              {isImage && file.downloadPath ? (
+                                <AuthorizedAttachmentImage
+                                  downloadPath={file.downloadPath}
+                                  alt={file.name}
+                                  compact
+                                  className="w-10 h-10 rounded-lg object-cover border border-outline-variant/40 shrink-0"
+                                  fallbackClassName="w-10 h-10 rounded-lg border border-outline-variant/30 shrink-0"
+                                />
+                              ) : (
+                                <div className="w-10 h-10 rounded-lg bg-surface-container-lowest border border-outline-variant/30 flex items-center justify-center shrink-0">
+                                  {isOpening ? (
+                                    <FaSpinner className="animate-spin text-brand-orange text-sm" />
+                                  ) : (
+                                    getFileIcon(file.fileType)
+                                  )}
+                                </div>
+                              )}
                               <span
                                 title={file.name}
                                 className="font-semibold text-text-main truncate max-w-[34vw]"
@@ -499,11 +589,12 @@ const WorkspaceFiles = () => {
                               canOpenProject ? (
                                 <button
                                   type="button"
-                                  onClick={() =>
+                                  onClick={(e) => {
+                                    e.stopPropagation();
                                     navigate(
                                       `/work-space/${workspaceId}/projects/${file.projectId}?tab=files`
-                                    )
-                                  }
+                                    );
+                                  }}
                                   title={`Open ${file.projectName || "project"} files`}
                                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-brand-cyan/15 text-brand-cyan border border-brand-cyan/30 hover:bg-brand-cyan hover:text-white text-xs font-mono font-semibold transition-colors cursor-pointer max-w-[220px]"
                                 >
@@ -558,17 +649,25 @@ const WorkspaceFiles = () => {
                             </div>
                           </td>
 
-                          <td className="py-4 px-5 text-right">
+                          <td
+                            onClick={(e) => e.stopPropagation()}
+                            className="py-4 px-5 text-right"
+                          >
                             <div className="inline-flex items-center gap-2">
-                              <a
-                                href={`/api/workspaces/${workspaceId}/files/${file.id}/download/`}
-                                target="_blank"
-                                rel="noreferrer"
-                                title="Download document"
-                                className="p-2 rounded-lg bg-card hover:bg-brand-orange hover:text-white text-text-main transition-colors inline-flex items-center justify-center"
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadFile(file)}
+                                disabled={isDownloading}
+                                title={`Download ${file.name}`}
+                                aria-label={`Download ${file.name}`}
+                                className="p-2 rounded-lg bg-card hover:bg-brand-orange hover:text-white text-text-main transition-colors inline-flex items-center justify-center cursor-pointer disabled:opacity-60"
                               >
-                                <FaDownload className="text-xs" />
-                              </a>
+                                {isDownloading ? (
+                                  <FaSpinner className="animate-spin text-xs" />
+                                ) : (
+                                  <FaDownload className="text-xs" />
+                                )}
+                              </button>
                               {canDelete && (
                                 <button
                                   type="button"
@@ -794,6 +893,11 @@ const WorkspaceFiles = () => {
             </div>
           </div>
         )}
+
+        <FilePreviewModal
+          preview={previewFile}
+          onClose={() => setPreviewFile(null)}
+        />
       </div>
     </>
   );

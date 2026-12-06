@@ -22,9 +22,8 @@ import { toast } from "react-toastify";
 import {
   deleteProjectFile,
   downloadProjectAttachmentFile,
+  fetchProjectFilePreview,
   fetchProjectFiles,
-  loadAuthorizedPreview,
-  openProjectAttachmentFile,
 } from "../../../../configs/projectDiscussionApi";
 import { createOptimisticFileDeleteHandlers } from "../../../../configs/realtimeCache";
 import {
@@ -35,7 +34,7 @@ import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../../configs/UseBtn";
 import { extractApiError } from "../../../../configs/workspaceHelpers";
 import {
   AuthorizedAttachmentImage,
-  ImageLightboxModal,
+  FilePreviewModal,
 } from "./discussion/AuthorizedAttachmentImage";
 
 const classifyFileType = (filename = "", contentType = "") => {
@@ -255,35 +254,24 @@ const ProjectFilesTab = memo(
       const itemKey = `${sourceType}-${file.id}`;
       if (!file?.download_path || openingKey) return;
 
-      const fileType =
-        file.file_type || classifyFileType(displayName, file.content_type);
       setOpeningKey(itemKey);
       try {
-        if (fileType === "image") {
-          const entry = await loadAuthorizedPreview(file.download_path);
-          if (entry?.status === "loaded" && entry.url) {
-            setPreviewImage({
-              src: entry.url,
-              name: displayName,
-              sizeBytes: file.size_bytes,
-              downloadPath: file.download_path,
-              senderName: file.uploaded_by_name,
-            });
-          } else {
-            toast.error("Unable to preview image.");
-          }
-          return;
-        }
-
-        await openProjectAttachmentFile(
+        const preview = await fetchProjectFilePreview(
           file.download_path,
           displayName,
           file.content_type
         );
+        setPreviewImage({
+          ...preview,
+          name: displayName,
+          sizeBytes: file.size_bytes,
+          downloadPath: file.download_path,
+          senderName: file.uploaded_by_name,
+        });
       } catch (err) {
         toast.error(
           err?.response?.data?.detail ||
-          "Could not open file. Check your access and try again."
+          "Could not preview file. Check your access and try again."
         );
       } finally {
         setOpeningKey(null);
@@ -448,7 +436,9 @@ const ProjectFilesTab = memo(
                   const type =
                     file.file_type ||
                     classifyFileType(displayName, file.content_type);
-                  const isImage = type === "image";
+                  const isImage =
+                    type === "image" ||
+                    (file.content_type || "").toLowerCase().startsWith("image/");
                   const isDownloading = downloadingKey === itemKey;
                   const isOpening = openingKey === itemKey;
 
@@ -467,8 +457,8 @@ const ProjectFilesTab = memo(
                       }}
                       tabIndex={0}
                       role="button"
-                      aria-label={`Open ${displayName}`}
-                      title={`Click to open ${displayName}`}
+                      aria-label={`Preview ${displayName}`}
+                      title={`Click to preview ${displayName}`}
                       className="p-3.5 rounded-xl bg-card/60 dark:bg-surface-container-high/50 border border-outline-variant/35 hover:border-brand-orange/45 hover:bg-card dark:hover:bg-surface-container-high transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
                     >
                       <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
@@ -476,8 +466,9 @@ const ProjectFilesTab = memo(
                           <AuthorizedAttachmentImage
                             downloadPath={file.download_path}
                             alt={displayName}
+                            compact
                             className="w-11 h-11 rounded-xl object-cover border border-outline-variant/40 shrink-0"
-                            fallbackClassName="w-11 h-11 rounded-xl shrink-0"
+                            fallbackClassName="w-11 h-11 rounded-xl border border-outline-variant/40 shrink-0"
                           />
                         ) : (
                           <div className="w-11 h-11 rounded-xl bg-panel dark:bg-surface-container border border-outline-variant/40 flex items-center justify-center shrink-0">
@@ -553,7 +544,7 @@ const ProjectFilesTab = memo(
           </div>
         </section>
 
-        <ImageLightboxModal
+        <FilePreviewModal
           preview={previewImage}
           onClose={() => setPreviewImage(null)}
         />

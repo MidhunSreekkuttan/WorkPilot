@@ -104,11 +104,98 @@ export const downloadProjectAttachmentFile = async (downloadPath, fallbackFilena
   window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000);
 };
 
-export const openProjectAttachmentFile = async (
+export const classifyPreviewKind = (filename = "", contentType = "") => {
+  const lowerName = (filename || "").toLowerCase();
+  const lowerMime = (contentType || "").toLowerCase();
+  if (
+    lowerMime.startsWith("image/") ||
+    /\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i.test(lowerName)
+  ) {
+    return "image";
+  }
+  if (lowerMime.includes("pdf") || lowerName.endsWith(".pdf")) {
+    return "pdf";
+  }
+  if (
+    lowerMime.startsWith("video/") ||
+    /\.(mp4|webm|mov|m4v)$/i.test(lowerName)
+  ) {
+    return "video";
+  }
+  if (
+    lowerMime.startsWith("audio/") ||
+    /\.(mp3|wav|ogg|m4a|flac|aac)$/i.test(lowerName)
+  ) {
+    return "audio";
+  }
+  if (
+    lowerMime.includes("officedocument") ||
+    lowerMime.includes("msword") ||
+    lowerMime.includes("ms-excel") ||
+    lowerMime.includes("ms-powerpoint") ||
+    /\.(docx?|xlsx?|pptx?|odt|ods|odp|zip|rar|7z|tar|gz)$/i.test(lowerName)
+  ) {
+    return "unsupported";
+  }
+  if (
+    lowerMime.startsWith("text/") ||
+    lowerMime === "application/json" ||
+    lowerMime.endsWith("+json") ||
+    lowerMime === "application/xml" ||
+    lowerMime.endsWith("+xml") ||
+    lowerMime.includes("javascript") ||
+    lowerMime.includes("yaml") ||
+    /\.(txt|md|csv|json|js|jsx|ts|tsx|py|html|css|scss|yml|yaml|sql|xml|log|ini|conf|sh|env)$/i.test(
+      lowerName
+    )
+  ) {
+    return "text";
+  }
+  return "unsupported";
+};
+
+const MAX_TEXT_PREVIEW_CHARS = 250000;
+
+const classifyFileCategory = (filename = "", contentType = "") => {
+  const lowerName = (filename || "").toLowerCase();
+  const lowerMime = (contentType || "").toLowerCase();
+  if (lowerMime.includes("word") || /\.(docx?|rtf|odt)$/i.test(lowerName)) {
+    return "word";
+  }
+  return "other";
+};
+
+export const fetchProjectFilePreview = async (
   downloadPath,
   fallbackFilename = "attachment",
   contentType = ""
 ) => {
+  const initialKind = classifyPreviewKind(fallbackFilename, contentType);
+
+  if (initialKind === "image") {
+    const entry = await loadAuthorizedPreview(downloadPath);
+    if (entry?.status !== "loaded" || !entry.url) {
+      const err = new Error("Unable to load image preview.");
+      if (entry?.httpStatus) {
+        err.response = { status: entry.httpStatus };
+      }
+      throw err;
+    }
+    return {
+      kind: "image",
+      src: entry.url,
+      revokeOnClose: false,
+    };
+  }
+
+  if (initialKind === "unsupported") {
+    return {
+      kind: "unsupported",
+      fileType: classifyFileCategory(fallbackFilename, contentType),
+      revokeOnClose: false,
+    };
+  }
+
   const response = await AxiosInstance.get(downloadPath, {
     responseType: "blob",
   });
@@ -117,35 +204,33 @@ export const openProjectAttachmentFile = async (
     response.data?.type ||
     "application/octet-stream"
   ).toLowerCase();
-  const isInlinePreviewable =
-    resolvedMime.includes("pdf") ||
-    resolvedMime.startsWith("text/") ||
-    resolvedMime.includes("json") ||
-    resolvedMime.startsWith("image/") ||
-    /\.(pdf|txt|md|csv|json|xml|html|png|jpe?g|gif|webp|svg)$/i.test(
-      fallbackFilename || ""
-    );
+  const kind = classifyPreviewKind(fallbackFilename, resolvedMime);
 
-  const typedBlob = new Blob([response.data], {
-    type: resolvedMime || "application/octet-stream",
-  });
-  const blobUrl = window.URL.createObjectURL(typedBlob);
-
-  if (isInlinePreviewable) {
-    const win = window.open(blobUrl, "_blank", "noopener,noreferrer");
-    if (win) {
-      window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 60000);
-      return;
-    }
+  if (kind === "text") {
+    const rawText = await response.data.text();
+    const isTruncated = rawText.length > MAX_TEXT_PREVIEW_CHARS;
+    return {
+      kind: "text",
+      textContent: isTruncated
+        ? rawText.slice(0, MAX_TEXT_PREVIEW_CHARS)
+        : rawText,
+      isTruncated,
+      revokeOnClose: false,
+    };
   }
 
-  const anchor = document.createElement("a");
-  anchor.href = blobUrl;
-  anchor.download = fallbackFilename || "attachment";
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000);
+  const typedBlob = new Blob([response.data], {
+    type:
+      kind === "pdf"
+        ? "application/pdf"
+        : resolvedMime || "application/octet-stream",
+  });
+  const blobUrl = window.URL.createObjectURL(typedBlob);
+  return {
+    kind,
+    src: blobUrl,
+    revokeOnClose: true,
+  };
 };
 
 const blobPreviewCache = new Map();
@@ -180,9 +265,13 @@ export const loadAuthorizedPreview = (downloadPath) => {
       blobPreviewCache.set(downloadPath, entry);
       return entry;
     })
-    .catch(() => {
+    .catch((err) => {
       blobPreviewCache.delete(downloadPath);
-      return { status: "error", url: "" };
+      return {
+        status: "error",
+        url: "",
+        httpStatus: err?.response?.status,
+      };
     });
 
   blobPreviewCache.set(downloadPath, { status: "loading", promise });

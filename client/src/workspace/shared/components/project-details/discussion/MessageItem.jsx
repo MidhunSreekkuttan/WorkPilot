@@ -17,7 +17,7 @@ import ChatAvatar from "../../../../../components/chats/ChatAvatar";
 import { formatMessageTime } from "../../../../../components/chats/chatUtils";
 import {
   downloadProjectAttachmentFile,
-  openProjectAttachmentFile,
+  fetchProjectFilePreview,
 } from "../../../../../configs/projectDiscussionApi";
 import { formatFileSize } from "../../../../../configs/taskHelpers";
 import { AuthorizedAttachmentImage } from "./AuthorizedAttachmentImage";
@@ -70,6 +70,7 @@ const MessageItem = memo(
     onAttachmentMissing,
   }) => {
     const [isDownloading, setIsDownloading] = useState(false);
+    const [isOpeningPreview, setIsOpeningPreview] = useState(false);
     const [missingAttachmentKey, setMissingAttachmentKey] = useState("");
 
     const visibleReaders = seenAtThisMessage.slice(0, 4);
@@ -124,24 +125,32 @@ const MessageItem = memo(
     };
 
     const handleOpenNonImageAttachment = async () => {
-      if (!activeAttachment?.download_path || isDownloading) return;
-      setIsDownloading(true);
+      if (!activeAttachment?.download_path || isOpeningPreview) return;
+      setIsOpeningPreview(true);
       try {
-        await openProjectAttachmentFile(
+        const preview = await fetchProjectFilePreview(
           activeAttachment.download_path,
           activeAttachment.name,
           activeAttachment.content_type
         );
+        onPreviewImage?.({
+          ...preview,
+          name: activeAttachment.name,
+          sizeBytes: activeAttachment.size_bytes,
+          downloadPath: activeAttachment.download_path,
+          senderName: msg.sender_name || (isMe ? "You" : "Teammate"),
+          caption: msg.content || "",
+        });
       } catch (err) {
         const status = err?.response?.status;
         if (status === 404 || status === 400) {
           markMissingAndSync();
           toast.info("This file no longer exists.");
         } else {
-          toast.error("Unable to open attachment.");
+          toast.error("Unable to preview attachment.");
         }
       } finally {
-        setIsDownloading(false);
+        setIsOpeningPreview(false);
       }
     };
 
@@ -291,7 +300,7 @@ const MessageItem = memo(
                       void handleOpenNonImageAttachment();
                     }
                   }}
-                  title={`Open ${activeAttachment.name}`}
+                  title={`Preview ${activeAttachment.name}`}
                   className={`p-3 rounded-2xl border shadow-xs flex items-center justify-between gap-3 min-w-[230px] max-w-sm cursor-pointer transition-colors hover:border-brand-orange/50 ${
                     isMe
                       ? "bg-card dark:bg-surface-container-high border-brand-orange/35"
@@ -300,7 +309,11 @@ const MessageItem = memo(
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-9 h-9 rounded-xl bg-panel dark:bg-surface-container border border-outline-variant/40 flex items-center justify-center shrink-0">
-                      {renderAttachmentIcon(activeAttachment.file_type)}
+                      {isOpeningPreview ? (
+                        <FaSpinner className="animate-spin text-brand-orange text-xs" />
+                      ) : (
+                        renderAttachmentIcon(activeAttachment.file_type)
+                      )}
                     </div>
                     <div className="min-w-0">
                       <p
