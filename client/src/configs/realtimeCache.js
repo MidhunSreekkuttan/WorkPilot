@@ -1281,6 +1281,202 @@ export const applyProjectMembershipChangedToCache = (
       queryClient.removeQueries({
         queryKey: ["project-tasks", wsIdStr, projectIdStr],
       });
+      queryClient.removeQueries({
+        queryKey: ["project-discussion", wsIdStr, projectIdStr],
+      });
+      queryClient.removeQueries({
+        queryKey: ["project-discussion-messages", wsIdStr, projectIdStr],
+      });
+      queryClient.removeQueries({
+        queryKey: ["project-files", wsIdStr, projectIdStr],
+      });
     }
   }
+
+  if (action === "added" || action === "removed") {
+    queryClient.invalidateQueries({
+      queryKey: ["project-discussion", wsIdStr, projectIdStr],
+    });
+  }
+};
+
+const mergeProjectDiscussionMessagesList = (existing = [], incoming = []) => {
+  const byId = new Map();
+  for (const item of existing) {
+    if (item?.id) byId.set(String(item.id), item);
+  }
+  for (const item of incoming) {
+    if (item?.id) byId.set(String(item.id), item);
+  }
+  return Array.from(byId.values()).sort((a, b) => {
+    const timeDiff =
+      new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+    if (timeDiff !== 0) return timeDiff;
+    return String(a.id).localeCompare(String(b.id));
+  });
+};
+
+const mergeProjectReadStatesList = (existing = [], incomingStates = [], singleState = null) => {
+  const byUser = new Map();
+  if (Array.isArray(existing)) {
+    for (const st of existing) {
+      if (st?.user_id) byUser.set(String(st.user_id), st);
+    }
+  }
+  if (Array.isArray(incomingStates)) {
+    for (const st of incomingStates) {
+      if (st?.user_id) byUser.set(String(st.user_id), st);
+    }
+  }
+  if (singleState?.user_id) {
+    byUser.set(String(singleState.user_id), singleState);
+  }
+  return Array.from(byUser.values());
+};
+
+export const applyIncomingProjectMessageToCache = (
+  queryClient,
+  payload,
+  currentUserId = null
+) => {
+  const wsIdStr = payload?.workspaceId ? String(payload.workspaceId) : null;
+  const projectIdStr = payload?.projectId ? String(payload.projectId) : null;
+  const message = payload?.message;
+  if (!wsIdStr || !projectIdStr || !message?.id) return { inserted: false };
+
+  const msgIdStr = String(message.id);
+  const senderIdStr = message.sender_id ? String(message.sender_id) : null;
+  const isFromCurrentUser = Boolean(
+    currentUserId && senderIdStr && String(currentUserId) === senderIdStr
+  );
+
+  let alreadyExisted = false;
+  const existingMessagesData = queryClient.getQueryData([
+    "project-discussion-messages",
+    wsIdStr,
+    projectIdStr,
+  ]);
+  if (Array.isArray(existingMessagesData?.results)) {
+    alreadyExisted = existingMessagesData.results.some(
+      (item) => String(item.id) === msgIdStr
+    );
+  }
+
+  const existingDiscussionData = queryClient.getQueryData([
+    "project-discussion",
+    wsIdStr,
+    projectIdStr,
+  ]);
+  if (
+    !alreadyExisted &&
+    existingDiscussionData?.last_message?.id &&
+    String(existingDiscussionData.last_message.id) === msgIdStr
+  ) {
+    alreadyExisted = true;
+  }
+
+  queryClient.setQueryData(
+    ["project-discussion-messages", wsIdStr, projectIdStr],
+    (oldData) => {
+      if (!oldData) return oldData;
+      const merged = mergeProjectDiscussionMessagesList(oldData.results || [], [message]);
+      const nextReadStates = mergeProjectReadStatesList(
+        oldData.read_states,
+        payload.readStates,
+        payload.readState
+      );
+      return {
+        ...oldData,
+        results: merged,
+        read_states: nextReadStates,
+        participant_ids: Array.isArray(payload.participantIds)
+          ? payload.participantIds
+          : oldData.participant_ids,
+      };
+    }
+  );
+
+  queryClient.setQueryData(
+    ["project-discussion", wsIdStr, projectIdStr],
+    (oldData) => {
+      if (!oldData) return oldData;
+      const nextReadStates = mergeProjectReadStatesList(
+        oldData.read_states,
+        payload.readStates,
+        payload.readState
+      );
+      const prevUnread = Number(oldData.unread_count) || 0;
+      const nextUnread = isFromCurrentUser
+        ? 0
+        : alreadyExisted
+          ? prevUnread
+          : prevUnread + 1;
+
+      return {
+        ...oldData,
+        last_message: message,
+        last_message_at: message.created_at || oldData.last_message_at,
+        unread_count: nextUnread,
+        read_states: nextReadStates,
+        participant_ids: Array.isArray(payload.participantIds)
+          ? payload.participantIds
+          : oldData.participant_ids,
+      };
+    }
+  );
+
+  return { inserted: !alreadyExisted, message };
+};
+
+export const applyProjectReadStateToCache = (
+  queryClient,
+  payload,
+  currentUserId = null
+) => {
+  const wsIdStr = payload?.workspaceId ? String(payload.workspaceId) : null;
+  const projectIdStr = payload?.projectId ? String(payload.projectId) : null;
+  if (!wsIdStr || !projectIdStr) return;
+
+  const readerIdStr = payload?.readerId ? String(payload.readerId) : null;
+  const isCurrentUser = Boolean(
+    currentUserId && readerIdStr && String(currentUserId) === readerIdStr
+  );
+
+  queryClient.setQueryData(
+    ["project-discussion", wsIdStr, projectIdStr],
+    (oldData) => {
+      if (!oldData) return oldData;
+      const nextReadStates = mergeProjectReadStatesList(
+        oldData.read_states,
+        payload.readStates,
+        payload.reader
+      );
+      return {
+        ...oldData,
+        read_states: nextReadStates,
+        unread_count: isCurrentUser
+          ? Number(payload.unreadCount ?? 0)
+          : oldData.unread_count,
+      };
+    }
+  );
+
+  queryClient.setQueryData(
+    ["project-discussion-messages", wsIdStr, projectIdStr],
+    (oldData) => {
+      if (!oldData) return oldData;
+      const nextReadStates = mergeProjectReadStatesList(
+        oldData.read_states,
+        payload.readStates,
+        payload.reader
+      );
+      return {
+        ...oldData,
+        read_states: nextReadStates,
+        unread_count: isCurrentUser
+          ? Number(payload.unreadCount ?? 0)
+          : oldData.unread_count,
+      };
+    }
+  );
 };

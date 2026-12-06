@@ -15,6 +15,10 @@ const {
   getUserRoom,
   registerNotificationHandlers,
 } = await import("../src/socket/notifications.js");
+const {
+  getProjectChatRoom,
+  registerProjectChatHandlers,
+} = await import("../src/socket/projectChat.js");
 
 function makeFakeIo() {
   const emitted = [];
@@ -502,6 +506,215 @@ test("HTTP /internal/events/emit delivers workspace invitation acceptance to inv
     assert.ok(invitedText.includes("workspace:member_joined"), invitedText);
     assert.ok(invitedText.includes("ws-exam-1"), invitedText);
     assert.ok(!invitedText.includes("workspace:invitation_accepted"), invitedText);
+  } finally {
+    await new Promise((resolve) => io.close(() => resolve()));
+    if (httpServer.listening) {
+      await new Promise((resolve) => httpServer.close(() => resolve()));
+    }
+  }
+});
+
+test("registerProjectChatHandlers authorizes join, persists messages via Django before broadcast, tracks typing and read", async () => {
+  const io = makeFakeIo();
+  const aliceSocket = makeFakeSocket("s-alice");
+  aliceSocket.userId = "user-alice";
+  aliceSocket.authToken = "token-alice";
+  aliceSocket.roomEmits = [];
+  aliceSocket.to = (room) => ({
+    emit(event, payload) {
+      aliceSocket.roomEmits.push({ room, event, payload });
+    },
+  });
+
+  const savedCalls = [];
+  const readCalls = [];
+  const fakeDjango = {
+    async getProjectDiscussion(token, workspaceId, projectId) {
+      if (token === "token-denied") {
+        const err = new Error("Forbidden");
+        err.status = 403;
+        throw err;
+      }
+      return {
+        id: "conv-proj-1",
+        project_id: projectId,
+        workspace_id: workspaceId,
+        participant_ids: ["user-alice", "user-bob"],
+      };
+    },
+    async postProjectDiscussionMessage(token, workspaceId, projectId, content) {
+      savedCalls.push({ token, workspaceId, projectId, content });
+      return {
+        conversation_id: "conv-proj-1",
+        project_id: projectId,
+        workspace_id: workspaceId,
+        message: {
+          id: "msg-101",
+          conversation_id: "conv-proj-1",
+          project_id: projectId,
+          workspace_id: workspaceId,
+          sender_id: "user-alice",
+          sender_name: "Alice",
+          content,
+          created_at: "2026-12-06T12:00:00Z",
+        },
+        read_state: { user_id: "user-alice", last_read_message_id: "msg-101" },
+        read_states: [{ user_id: "user-alice", last_read_message_id: "msg-101" }],
+        participant_ids: ["user-alice", "user-bob"],
+      };
+    },
+    async markProjectDiscussionRead(token, workspaceId, projectId, messageId) {
+      readCalls.push({ token, workspaceId, projectId, messageId });
+      return {
+        conversation_id: "conv-proj-1",
+        project_id: projectId,
+        workspace_id: workspaceId,
+        reader_id: "user-alice",
+        reader: { user_id: "user-alice", last_read_message_id: messageId },
+        advanced: true,
+        unread_count: 0,
+        read_states: [{ user_id: "user-alice", last_read_message_id: messageId }],
+        participant_ids: ["user-alice", "user-bob"],
+      };
+    },
+  };
+
+  registerProjectChatHandlers(io, aliceSocket, { djangoClient: fakeDjango });
+
+  // Join project discussion room
+  let joinAck = null;
+  await aliceSocket.handlers["project-chat:join"](
+    { workspaceId: "ws-1", projectId: "proj-1" },
+    (res) => {
+      joinAck = res;
+    }
+  );
+  assert.equal(joinAck.ok, true);
+  assert.ok(aliceSocket.joinedRooms.has(getProjectChatRoom("proj-1")));
+
+  // Empty message rejected cleanly before Django POST
+  let emptyAck = null;
+  await aliceSocket.handlers["project-chat:send"](
+    { workspaceId: "ws-1", projectId: "proj-1", content: "   " },
+    (res) => {
+      emptyAck = res;
+    }
+  );
+  assert.equal(emptyAck.ok, false);
+  assert.equal(savedCalls.length, 0);
+
+  // Valid message persisted via Django before broadcast to room + participant rooms
+  let sendAck = null;
+  await aliceSocket.handlers["project-chat:send"](
+    { workspaceId: "ws-1", projectId: "proj-1", content: "Hello project squad!" },
+    (res) => {
+      sendAck = res;
+    }
+  );
+  assert.equal(sendAck.ok, true);
+  assert.equal(savedCalls.length, 1);
+  const msgBroadcast = io.roomEmitted.find((e) => e.event === "project-chat:message");
+  assert.ok(msgBroadcast);
+  assert.deepEqual(
+    new Set(msgBroadcast.rooms),
+    new Set(["project-chat:proj-1", "user:user-alice", "user:user-bob"])
+  );
+  assert.equal(msgBroadcast.payload.message.content, "Hello project squad!");
+
+  // Typing emits to room only while joined
+  aliceSocket.handlers["project-chat:typing"]({ workspaceId: "ws-1", projectId: "proj-1" });
+  assert.equal(aliceSocket.roomEmits.length, 1);
+  assert.equal(aliceSocket.roomEmits[0].event, "project-chat:typing");
+
+  // Mark read persists via Django and broadcasts read receipt
+  let readAck = null;
+  await aliceSocket.handlers["project-chat:read"](
+    { workspaceId: "ws-1", projectId: "proj-1", messageId: "msg-101" },
+    (res) => {
+      readAck = res;
+    }
+  );
+  assert.equal(readAck.ok, true);
+  assert.equal(readCalls.length, 1);
+  const readBroadcast = io.roomEmitted.find((e) => e.event === "project-chat:read");
+  assert.ok(readBroadcast);
+  assert.equal(readBroadcast.payload.readerId, "user-alice");
+
+  // Denied user fails join cleanly and does not join room
+  const deniedSocket = makeFakeSocket("s-denied");
+  deniedSocket.userId = "user-outsider";
+  deniedSocket.authToken = "token-denied";
+  deniedSocket.leave = (room) => deniedSocket.joinedRooms.delete(room);
+  registerProjectChatHandlers(io, deniedSocket, { djangoClient: fakeDjango });
+
+  let deniedAck = null;
+  await deniedSocket.handlers["project-chat:join"](
+    { workspaceId: "ws-1", projectId: "proj-1" },
+    (res) => {
+      deniedAck = res;
+    }
+  );
+  assert.equal(deniedAck.ok, false);
+  assert.equal(deniedAck.status, 403);
+  assert.equal(deniedSocket.joinedRooms.has(getProjectChatRoom("proj-1")), false);
+});
+
+test("HTTP /internal/events/emit evicts removed project member from live project-chat Socket.IO room", async () => {
+  const { httpServer, io } = createRealtimeServer({ graceMs: 50 });
+
+  await new Promise((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
+  const address = httpServer.address();
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const handshakeResp = await fetch(`${baseUrl}/socket.io/?EIO=4&transport=polling`);
+    const handshakeText = await handshakeResp.text();
+    const { sid } = JSON.parse(handshakeText.slice(1));
+    const token = jwt.sign({ user_id: "removed-member-9" }, process.env.JWT_SECRET, {
+      algorithm: "HS256",
+    });
+
+    await fetch(
+      `${baseUrl}/socket.io/?EIO=4&transport=polling&sid=${encodeURIComponent(sid)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=UTF-8" },
+        body: `40${JSON.stringify({ token })}`,
+      }
+    );
+
+    const initialPoll = await fetch(
+      `${baseUrl}/socket.io/?EIO=4&transport=polling&sid=${encodeURIComponent(sid)}`
+    );
+    await initialPoll.text();
+
+    // Put the live socket into project-chat room and confirm membership
+    const projectRoom = getProjectChatRoom("proj-live-9");
+    await io.in(getUserRoom("removed-member-9")).socketsJoin(projectRoom);
+    const socketsBefore = await io.in(projectRoom).fetchSockets();
+    assert.equal(socketsBefore.length, 1);
+
+    // Trigger Django internal membership removal broadcast
+    const emitResp = await fetch(`${baseUrl}/internal/events/emit`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Internal-Secret": REALTIME_INTERNAL_SECRET,
+      },
+      body: JSON.stringify({
+        userIds: ["removed-member-9"],
+        event: "project:membership_changed",
+        payload: {
+          action: "removed",
+          project_id: "proj-live-9",
+          user_id: "removed-member-9",
+        },
+      }),
+    });
+    assert.equal(emitResp.status, 200);
+
+    const socketsAfter = await io.in(projectRoom).fetchSockets();
+    assert.equal(socketsAfter.length, 0);
   } finally {
     await new Promise((resolve) => io.close(() => resolve()));
     if (httpServer.listening) {

@@ -674,3 +674,339 @@ class ProjectDetailsAccessControlTests(APITestCase):
                 row["id"]: row for row in self.client.get(self.projects_list_url).json()
             }
             self.assertFalse(list_after_remove[str(self.project.id)]["can_access"])
+
+
+class ProjectDiscussionAndFilesTests(APITestCase):
+    def setUp(self):
+        self.manager_user = User.objects.create_user(
+            email="disc-manager@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="Maya",
+            last_name="Lin",
+            job_title="Engineering Manager",
+        )
+        self.member_user = User.objects.create_user(
+            email="disc-member@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="Noah",
+            last_name="Patel",
+            job_title="Frontend Dev",
+        )
+        self.temp_member = User.objects.create_user(
+            email="disc-temp@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="Elena",
+            last_name="Gomez",
+            job_title="QA Engineer",
+        )
+        self.unassigned_member = User.objects.create_user(
+            email="disc-unassigned@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="Sam",
+            last_name="Other",
+        )
+        self.outsider = User.objects.create_user(
+            email="disc-outsider@workpilot.dev",
+            password="StrongPassword123!",
+            first_name="Eva",
+            last_name="External",
+        )
+
+        self.workspace = Workspace.objects.create(
+            name="Discussion Workspace",
+            slug="discussion-workspace--1234",
+            created_by=self.manager_user,
+        )
+        self.manager_membership = WorkspaceMembership.objects.create(
+            workspace=self.workspace,
+            user=self.manager_user,
+            role=WorkspaceMembership.Role.MANAGER,
+        )
+        self.member_membership = WorkspaceMembership.objects.create(
+            workspace=self.workspace,
+            user=self.member_user,
+            role=WorkspaceMembership.Role.MEMBER,
+        )
+        self.temp_membership = WorkspaceMembership.objects.create(
+            workspace=self.workspace,
+            user=self.temp_member,
+            role=WorkspaceMembership.Role.MEMBER,
+        )
+        WorkspaceMembership.objects.create(
+            workspace=self.workspace,
+            user=self.unassigned_member,
+            role=WorkspaceMembership.Role.MEMBER,
+        )
+
+        self.project = Project.objects.create(
+            workspace=self.workspace,
+            name="Realtime Portal",
+            status=Project.Status.ACTIVE,
+            created_by=self.manager_user,
+        )
+        self.other_project = Project.objects.create(
+            workspace=self.workspace,
+            name="Separate Project",
+            status=Project.Status.ACTIVE,
+            created_by=self.manager_user,
+        )
+        # Note: manager_user is NOT added to ProjectMembership intentionally,
+        # verifying managers still participate in project discussion.
+        ProjectMembership.objects.create(
+            project=self.project,
+            membership=self.member_membership,
+            added_by=self.manager_user,
+        )
+        ProjectMembership.objects.create(
+            project=self.project,
+            membership=self.temp_membership,
+            added_by=self.manager_user,
+        )
+
+        self.discussion_url = reverse(
+            "project-discussion",
+            kwargs={"workspace_id": self.workspace.id, "project_id": self.project.id},
+        )
+        self.messages_url = reverse(
+            "project-discussion-messages",
+            kwargs={"workspace_id": self.workspace.id, "project_id": self.project.id},
+        )
+        self.read_url = reverse(
+            "project-discussion-read",
+            kwargs={"workspace_id": self.workspace.id, "project_id": self.project.id},
+        )
+        self.files_url = reverse(
+            "project-files",
+            kwargs={"workspace_id": self.workspace.id, "project_id": self.project.id},
+        )
+
+    def test_discussion_access_control_and_participants(self):
+        # Unassigned workspace member gets 403 everywhere
+        self.client.force_authenticate(user=self.unassigned_member)
+        for url in [self.discussion_url, self.messages_url, self.files_url]:
+            self.assertEqual(self.client.get(url).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(
+            self.client.post(
+                self.messages_url,
+                data={"content": "Should fail"},
+                format="json",
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.post(self.read_url, data={}, format="json").status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Workspace outsider gets 404 everywhere
+        self.client.force_authenticate(user=self.outsider)
+        self.assertEqual(
+            self.client.get(self.discussion_url).status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+        self.assertEqual(
+            self.client.get(self.messages_url).status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+        # Unassigned Workspace Manager gets 200 and appears in participants
+        self.client.force_authenticate(user=self.manager_user)
+        resp = self.client.get(self.discussion_url)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        data = resp.json()
+        self.assertEqual(data["project_id"], str(self.project.id))
+        self.assertEqual(data["unread_count"], 0)
+        self.assertEqual(
+            set(data["participant_ids"]),
+            {
+                str(self.manager_user.id),
+                str(self.member_user.id),
+                str(self.temp_member.id),
+            },
+        )
+        by_id = {p["id"]: p for p in data["participants"]}
+        self.assertTrue(by_id[str(self.manager_user.id)]["is_workspace_manager"])
+        self.assertFalse(by_id[str(self.manager_user.id)]["is_project_member"])
+        self.assertFalse(by_id[str(self.member_user.id)]["is_workspace_manager"])
+        self.assertTrue(by_id[str(self.member_user.id)]["is_project_member"])
+
+    def test_messages_pagination_validation_read_tracking_and_removal(self):
+        # Empty / whitespace content validation
+        self.client.force_authenticate(user=self.manager_user)
+        self.assertEqual(
+            self.client.post(
+                self.messages_url,
+                data={"content": "   "},
+                format="json",
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # Manager sends M1 & M2 -> Member sees 2 unread messages
+        m1 = self.client.post(
+            self.messages_url, data={"content": "Message 1"}, format="json"
+        )
+        self.assertEqual(m1.status_code, status.HTTP_201_CREATED)
+        m1_id = m1.json()["message"]["id"]
+
+        m2 = self.client.post(
+            self.messages_url, data={"content": "Message 2"}, format="json"
+        )
+        self.assertEqual(m2.status_code, status.HTTP_201_CREATED)
+
+        self.client.force_authenticate(user=self.member_user)
+        self.assertEqual(self.client.get(self.discussion_url).json()["unread_count"], 2)
+
+        # Member replies with M3 -> active sender cursor advances cleanly (unread=0)
+        m3 = self.client.post(
+            self.messages_url, data={"content": "Message 3"}, format="json"
+        )
+        self.assertEqual(m3.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(self.client.get(self.discussion_url).json()["unread_count"], 0)
+
+        # Manager sends M4, M5, M6 -> Member now has 3 unread messages
+        self.client.force_authenticate(user=self.manager_user)
+        m4 = self.client.post(
+            self.messages_url, data={"content": "Message 4"}, format="json"
+        )
+        self.assertEqual(m4.status_code, status.HTTP_201_CREATED)
+        m4_id = m4.json()["message"]["id"]
+
+        m5 = self.client.post(
+            self.messages_url, data={"content": "Message 5"}, format="json"
+        )
+        self.assertEqual(m5.status_code, status.HTTP_201_CREATED)
+
+        m6 = self.client.post(
+            self.messages_url, data={"content": "Message 6"}, format="json"
+        )
+        self.assertEqual(m6.status_code, status.HTTP_201_CREATED)
+
+        # Pagination: limit=2 returns [M5, M6], then [M3, M4], then [M1, M2]
+        self.client.force_authenticate(user=self.member_user)
+        page1 = self.client.get(self.messages_url, {"limit": 2}).json()
+        self.assertEqual(
+            [row["content"] for row in page1["results"]],
+            ["Message 5", "Message 6"],
+        )
+        self.assertTrue(page1["has_more"])
+        self.assertIsNotNone(page1["next_before"])
+
+        page2 = self.client.get(
+            self.messages_url,
+            {"limit": 2, "before": page1["next_before"]},
+        ).json()
+        self.assertEqual(
+            [row["content"] for row in page2["results"]],
+            ["Message 3", "Message 4"],
+        )
+        self.assertTrue(page2["has_more"])
+
+        page3 = self.client.get(
+            self.messages_url,
+            {"limit": 2, "before": page2["next_before"]},
+        ).json()
+        self.assertEqual(
+            [row["content"] for row in page3["results"]],
+            ["Message 1", "Message 2"],
+        )
+        self.assertFalse(page3["has_more"])
+
+        # Independent read cursor tracking per member (read up to M4, then monotonic check on M1)
+        read_m4 = self.client.post(
+            self.read_url,
+            data={"message_id": m4_id},
+            format="json",
+        )
+        self.assertEqual(read_m4.status_code, status.HTTP_200_OK)
+        self.assertTrue(read_m4.json()["advanced"])
+        self.assertEqual(read_m4.json()["reader"]["last_read_message_id"], m4_id)
+        # M5 & M6 remain unread -> unread_count == 2
+        self.assertEqual(read_m4.json()["unread_count"], 2)
+
+        # Passing older M1 must not move cursor backwards
+        read_m1 = self.client.post(
+            self.read_url,
+            data={"message_id": m1_id},
+            format="json",
+        )
+        self.assertEqual(read_m1.status_code, status.HTTP_200_OK)
+        self.assertFalse(read_m1.json()["advanced"])
+        self.assertEqual(read_m1.json()["reader"]["last_read_message_id"], m4_id)
+        self.assertEqual(read_m1.json()["unread_count"], 2)
+
+        # Marking read with no message_id marks up to latest message cleanly
+        read_all = self.client.post(self.read_url, data={}, format="json")
+        self.assertEqual(read_all.status_code, status.HTTP_200_OK)
+        self.assertTrue(read_all.json()["advanced"])
+        self.assertEqual(read_all.json()["unread_count"], 0)
+
+        # Temp member still has all 6 non-self messages unread
+        self.client.force_authenticate(user=self.temp_member)
+        self.assertEqual(self.client.get(self.discussion_url).json()["unread_count"], 6)
+
+        # Manager removes temp_member -> immediate 403 & removed from participant_ids
+        self.client.force_authenticate(user=self.manager_user)
+        remove_url = reverse(
+            "project-member-detail",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "project_id": self.project.id,
+                "membership_id": self.temp_membership.id,
+            },
+        )
+        self.assertEqual(self.client.delete(remove_url).status_code, status.HTTP_204_NO_CONTENT)
+
+        self.client.force_authenticate(user=self.temp_member)
+        self.assertEqual(self.client.get(self.discussion_url).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(
+            self.client.post(
+                self.messages_url, data={"content": "After removal"}, format="json"
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_project_files_endpoint_is_project_scoped_and_searchable(self):
+        t_proj = Task.objects.create(
+            project=self.project,
+            title="Implement WebSocket UI",
+            created_by=self.manager_user,
+            assigned_to=self.member_membership,
+        )
+        t_other = Task.objects.create(
+            project=self.other_project,
+            title="Separate Secret Task",
+            created_by=self.manager_user,
+        )
+        att1 = TaskAttachment.objects.create(
+            task=t_proj,
+            uploaded_by=self.member_user,
+            original_filename="architecture-spec.pdf",
+            content_type="application/pdf",
+            size_bytes=512,
+            file_data=b"%PDF-1.4",
+        )
+        TaskAttachment.objects.create(
+            task=t_other,
+            uploaded_by=self.manager_user,
+            original_filename="unrelated-secret.txt",
+            content_type="text/plain",
+            size_bytes=64,
+            file_data=b"secret",
+        )
+
+        self.client.force_authenticate(user=self.member_user)
+        resp = self.client.get(self.files_url)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        payload = resp.json()
+        self.assertEqual(payload["count"], 1)
+        self.assertEqual(payload["results"][0]["id"], str(att1.id))
+        self.assertEqual(
+            payload["results"][0]["original_filename"],
+            "architecture-spec.pdf",
+        )
+        self.assertIn("/attachments/", payload["results"][0]["download_path"])
+
+        filtered_empty = self.client.get(self.files_url, {"q": "unrelated"}).json()
+        self.assertEqual(filtered_empty["count"], 0)
+

@@ -18,16 +18,22 @@ import {
 } from "../configs/chatsApi";
 import { fetchFriendRequests } from "../configs/friendsApi";
 import {
+  markProjectDiscussionReadHttp,
+  sendProjectDiscussionMessageHttp,
+} from "../configs/projectDiscussionApi";
+import {
   applyFriendRemovedToCache,
   applyFriendRequestAcceptedToCache,
   applyFriendRequestClearedToCache,
   applyFriendRequestReceivedToCache,
   applyFriendRequestSentToCache,
   applyIncomingNotificationToCache,
+  applyIncomingProjectMessageToCache,
   applyNotificationDeletedToCache,
   applyNotificationReadAllToCache,
   applyNotificationReadToCache,
   applyProjectMembershipChangedToCache,
+  applyProjectReadStateToCache,
   applyWorkspaceInvitationAcceptedToCache,
   applyWorkspaceInvitationCreatedToCache,
   applyWorkspaceInvitationRemovedToCache,
@@ -836,6 +842,205 @@ export const SocketContextProvider = ({ children }) => {
     client.emit("chat:stop_typing", { conversationId });
   }, []);
 
+  const hadProjectChatConnectedRef = useRef(false);
+
+  useEffect(() => {
+    if (!activeSocket) {
+      hadProjectChatConnectedRef.current = false;
+      return;
+    }
+
+    const handleProjectMessage = (payload) => {
+      applyIncomingProjectMessageToCache(queryClient, payload, currentUserId);
+    };
+
+    const handleProjectRead = (payload) => {
+      applyProjectReadStateToCache(queryClient, payload, currentUserId);
+    };
+
+    activeSocket.on("project-chat:message", handleProjectMessage);
+    activeSocket.on("project-chat:read", handleProjectRead);
+
+    return () => {
+      activeSocket.off("project-chat:message", handleProjectMessage);
+      activeSocket.off("project-chat:read", handleProjectRead);
+    };
+  }, [activeSocket, currentUserId, queryClient]);
+
+  useEffect(() => {
+    if (!activeIsConnected) return;
+    if (hadProjectChatConnectedRef.current) {
+      queryClient.invalidateQueries({ queryKey: ["project-discussion"] });
+      queryClient.invalidateQueries({ queryKey: ["project-discussion-messages"] });
+      queryClient.invalidateQueries({ queryKey: ["project-files"] });
+    } else {
+      hadProjectChatConnectedRef.current = true;
+    }
+  }, [activeIsConnected, queryClient]);
+
+  const joinProjectDiscussion = useCallback(
+    (workspaceId, projectId) => {
+      if (!activeSocket || !activeIsConnected || !workspaceId || !projectId) {
+        return Promise.resolve({ ok: false });
+      }
+      return new Promise((resolve) => {
+        const timeout = window.setTimeout(() => resolve({ ok: false }), 5000);
+        activeSocket.emit(
+          "project-chat:join",
+          { workspaceId, projectId },
+          (res) => {
+            window.clearTimeout(timeout);
+            resolve(res || { ok: false });
+          }
+        );
+      });
+    },
+    [activeIsConnected, activeSocket]
+  );
+
+  const leaveProjectDiscussion = useCallback(
+    (projectId) => {
+      if (!activeSocket || !projectId) return;
+      activeSocket.emit("project-chat:leave", { projectId });
+    },
+    [activeSocket]
+  );
+
+  const sendProjectMessage = useCallback(
+    async (workspaceId, projectId, content) => {
+      if (!workspaceId || !projectId) {
+        throw new Error("Workspace and project identifiers are required.");
+      }
+
+      if (activeSocket && activeSocket.connected) {
+        const socketResponse = await new Promise((resolve) => {
+          const timeout = window.setTimeout(
+            () => resolve({ ok: false, timedOut: true }),
+            8000
+          );
+          activeSocket.emit(
+            "project-chat:send",
+            { workspaceId, projectId, content },
+            (res) => {
+              window.clearTimeout(timeout);
+              resolve(res || { ok: false });
+            }
+          );
+        });
+
+        if (socketResponse?.ok) {
+          applyIncomingProjectMessageToCache(
+            queryClient,
+            socketResponse,
+            currentUserId
+          );
+          return socketResponse;
+        }
+
+        if (!socketResponse?.timedOut) {
+          const err = new Error(
+            socketResponse?.error || "Failed to send message."
+          );
+          err.status = socketResponse?.status;
+          throw err;
+        }
+      }
+
+      const httpResponse = await sendProjectDiscussionMessageHttp(
+        workspaceId,
+        projectId,
+        content
+      );
+      applyIncomingProjectMessageToCache(
+        queryClient,
+        {
+          workspaceId: httpResponse.workspace_id || workspaceId,
+          projectId: httpResponse.project_id || projectId,
+          conversationId: httpResponse.conversation_id,
+          message: httpResponse.message,
+          readState: httpResponse.read_state,
+          readStates: httpResponse.read_states,
+          participantIds: httpResponse.participant_ids,
+        },
+        currentUserId
+      );
+      return httpResponse;
+    },
+    [activeSocket, currentUserId, queryClient]
+  );
+
+  const markProjectDiscussionRead = useCallback(
+    async (workspaceId, projectId, messageId = null) => {
+      if (!workspaceId || !projectId) return { ok: false };
+
+      if (activeSocket && activeSocket.connected) {
+        const socketResponse = await new Promise((resolve) => {
+          const timeout = window.setTimeout(
+            () => resolve({ ok: false, timedOut: true }),
+            5000
+          );
+          activeSocket.emit(
+            "project-chat:read",
+            { workspaceId, projectId, messageId },
+            (res) => {
+              window.clearTimeout(timeout);
+              resolve(res || { ok: false });
+            }
+          );
+        });
+
+        if (socketResponse?.ok) {
+          applyProjectReadStateToCache(
+            queryClient,
+            socketResponse,
+            currentUserId
+          );
+          return socketResponse;
+        }
+        if (!socketResponse?.timedOut) {
+          return socketResponse;
+        }
+      }
+
+      const httpResponse = await markProjectDiscussionReadHttp(
+        workspaceId,
+        projectId,
+        messageId
+      );
+      applyProjectReadStateToCache(
+        queryClient,
+        {
+          workspaceId: httpResponse.workspace_id || workspaceId,
+          projectId: httpResponse.project_id || projectId,
+          conversationId: httpResponse.conversation_id,
+          readerId: httpResponse.reader_id || currentUserId,
+          reader: httpResponse.reader,
+          unreadCount: httpResponse.unread_count,
+          readStates: httpResponse.read_states,
+        },
+        currentUserId
+      );
+      return httpResponse;
+    },
+    [activeSocket, currentUserId, queryClient]
+  );
+
+  const emitProjectTyping = useCallback(
+    (workspaceId, projectId) => {
+      if (!activeSocket || !activeSocket.connected || !projectId) return;
+      activeSocket.emit("project-chat:typing", { workspaceId, projectId });
+    },
+    [activeSocket]
+  );
+
+  const emitProjectStopTyping = useCallback(
+    (workspaceId, projectId) => {
+      if (!activeSocket || !activeSocket.connected || !projectId) return;
+      activeSocket.emit("project-chat:stop_typing", { workspaceId, projectId });
+    },
+    [activeSocket]
+  );
+
   const value = {
     socket: activeSocket,
     isConnected: activeIsConnected,
@@ -853,6 +1058,12 @@ export const SocketContextProvider = ({ children }) => {
     markConversationRead,
     emitTyping,
     emitStopTyping,
+    joinProjectDiscussion,
+    leaveProjectDiscussion,
+    sendProjectMessage,
+    markProjectDiscussionRead,
+    emitProjectTyping,
+    emitProjectStopTyping,
   };
 
   return (
@@ -880,6 +1091,12 @@ export const useSocket = () => {
       markConversationRead: markConversationReadHttp,
       emitTyping: () => {},
       emitStopTyping: () => {},
+      joinProjectDiscussion: async () => ({ ok: false }),
+      leaveProjectDiscussion: () => {},
+      sendProjectMessage: sendProjectDiscussionMessageHttp,
+      markProjectDiscussionRead: markProjectDiscussionReadHttp,
+      emitProjectTyping: () => {},
+      emitProjectStopTyping: () => {},
     };
   }
   return ctx;

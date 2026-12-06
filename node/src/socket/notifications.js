@@ -94,7 +94,7 @@ export function validateInternalEmitBody(body) {
   return { valid: true, dispatches: [checked.dispatch] };
 }
 
-export function emitInternalDispatches(io, dispatches) {
+export function emitInternalDispatches(io, dispatches, { onDispatch } = {}) {
   let targetCount = 0;
   for (const dispatch of dispatches) {
     let target = io;
@@ -103,11 +103,18 @@ export function emitInternalDispatches(io, dispatches) {
       targetCount += 1;
     }
     target.emit(dispatch.event, dispatch.payload);
+    if (typeof onDispatch === "function") {
+      onDispatch(dispatch);
+    }
   }
   return targetCount;
 }
 
-export function createInternalEmitHandler(io, secret = REALTIME_INTERNAL_SECRET) {
+export function createInternalEmitHandler(
+  io,
+  secret = REALTIME_INTERNAL_SECRET,
+  options = {}
+) {
   return (req, res) => {
     const rawHeader = req.get?.("X-Internal-Secret") ?? req.headers?.["x-internal-secret"];
     const providedSecret = typeof rawHeader === "string" ? rawHeader.trim() : "";
@@ -125,7 +132,7 @@ export function createInternalEmitHandler(io, secret = REALTIME_INTERNAL_SECRET)
       return res.status(400).json({ error: validation.error });
     }
 
-    const targetCount = emitInternalDispatches(io, validation.dispatches);
+    const targetCount = emitInternalDispatches(io, validation.dispatches, options);
     return res.status(200).json({
       ok: true,
       emitted: validation.dispatches.length,
