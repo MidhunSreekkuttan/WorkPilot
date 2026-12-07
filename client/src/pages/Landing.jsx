@@ -36,7 +36,7 @@ const Landing = () => {
       {/* Full-width Navbar Bottom Divider */}
       <div className="absolute pointer-events-none inset-x-0 top-20 border-b border-outline-variant/60 z-10" />
 
-      <main className="relative z-10 flex flex-col max-w-5xl md:max-w-7xl mx-auto px-6 lg:px-8">
+      <main className="relative z-10 flex flex-col max-w-5xl md:max-w-7xl mx-auto px-6 lg:px-8 pb-12 md:pb-16">
 
         {/* Navbar */}
         <nav className="w-full h-20 flex items-center justify-between">

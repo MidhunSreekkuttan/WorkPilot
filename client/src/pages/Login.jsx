@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useGoogleLogin } from "@react-oauth/google";
 import AxiosInstance from "../configs/AxiosInstance";
@@ -680,19 +680,21 @@ const Login = () => {
                                                 </div>
                                                 <span className="text-body-sm text-text-muted group-hover:text-text-main transition-colors">
                                                     I agree to WorkPilot&apos;s{" "}
-                                                    <a
-                                                        href="#terms"
+                                                    <Link
+                                                        to="/terms"
+                                                        onClick={(e) => e.stopPropagation()}
                                                         className="text-brand-orange hover:underline font-medium"
                                                     >
                                                         Terms of Service
-                                                    </a>{" "}
+                                                    </Link>{" "}
                                                     and{" "}
-                                                    <a
-                                                        href="#privacy"
+                                                    <Link
+                                                        to="/privacy"
+                                                        onClick={(e) => e.stopPropagation()}
                                                         className="text-brand-orange hover:underline font-medium"
                                                     >
                                                         Privacy Policy
-                                                    </a>
+                                                    </Link>
                                                     .
                                                 </span>
                                             </label>

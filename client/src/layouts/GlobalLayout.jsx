@@ -5,8 +5,16 @@ import Navbar from "../components/Navbar"
 
 const GlobalLayout = () => {
     const { pathname } = useLocation()
-    const hideComp = ["/", "/login", "/onboarding"].includes(pathname)
-    const hideFooter = ["/dashboard", "/chats", "/friends", "/settings", "/login"].includes(pathname)
+    const hideComp = [
+        "/",
+        "/login",
+        "/onboarding",
+        "/terms",
+        "/terms-of-service",
+        "/privacy",
+        "/privacy-policy",
+    ].includes(pathname)
+    const hideFooter = ["/dashboard", "/chats", "/friends", "/settings", "/login", "/terms", "/privacy"].includes(pathname)
     return (
         <>
             <div className="flex">

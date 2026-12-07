@@ -6,6 +6,7 @@ import ProtectedRoute from "../configs/ProtectedRoute"
 import LazyLoad from "../configs/LazyLoad"
 
 const Landing = lazy(() => import("../pages/Landing"))
+const LegalDocument = lazy(() => import("../pages/LegalDocument"))
 const Login = lazy(() => import("../pages/Login"))
 const Onboarding = lazy(() => import("../pages/Onboarding"))
 const Dashboard = lazy(() => import("../pages/Dashboard"))
@@ -25,6 +26,26 @@ const GlobalRoutes = () => {
                 <Route path="/" element={
                     <LazyLoad>
                         <Landing />
+                    </LazyLoad>
+                } />
+                <Route path="/terms" element={
+                    <LazyLoad>
+                        <LegalDocument docType="terms" />
+                    </LazyLoad>
+                } />
+                <Route path="/terms-of-service" element={
+                    <LazyLoad>
+                        <LegalDocument docType="terms" />
+                    </LazyLoad>
+                } />
+                <Route path="/privacy" element={
+                    <LazyLoad>
+                        <LegalDocument docType="privacy" />
+                    </LazyLoad>
+                } />
+                <Route path="/privacy-policy" element={
+                    <LazyLoad>
+                        <LegalDocument docType="privacy" />
                     </LazyLoad>
                 } />
 
