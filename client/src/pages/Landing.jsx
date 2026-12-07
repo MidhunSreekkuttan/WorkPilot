@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { PrimaryBtn, SecondaryBtn } from "../configs/UseBtn";
 import { FaArrowRight, FaMoon, FaPlay, FaSun } from "react-icons/fa";
 import { useTheme } from "../context/ThemeContext";
 import { useNavigate } from 'react-router-dom'
+import DemoVideoModal from "../components/DemoVideoModal";
 
 const avatars = [
   { initials: "SJ", gradient: "from-indigo-500 to-purple-600" },
@@ -12,6 +14,7 @@ const avatars = [
 
 const Landing = () => {
   const { theme, toggleTheme } = useTheme();
+  const [isDemoOpen, setIsDemoOpen] = useState(false);
 
   const navigate = useNavigate()
 
@@ -107,6 +110,7 @@ const Landing = () => {
                   position="right"
                 />
                 <SecondaryBtn
+                  onClick={() => setIsDemoOpen(true)}
                   text="Watch Demo"
                   className="text-base md:text-lg w-full h-13"
                   icon={<FaPlay />}
@@ -380,6 +384,15 @@ const Landing = () => {
           </div>
         </section>
       </main>
+
+      <DemoVideoModal
+        isOpen={isDemoOpen}
+        onClose={() => setIsDemoOpen(false)}
+        onGetStarted={() => {
+          setIsDemoOpen(false);
+          navigate('/login');
+        }}
+      />
     </div>
   );
 };
