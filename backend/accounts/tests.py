@@ -84,6 +84,58 @@ class AccountWelcomeEmailTests(APITestCase):
         self.assertFalse(second_resp.json()["is_new_user"])
         self.assertEqual(len(mail.outbox), 1)
 
+    @override_settings(GOOGLE_OAUTH_CLIENT_ID="")
+    @patch("accounts.serializers.http_requests.get")
+    def test_google_login_userinfo_fallbacks_and_error_status(self, mock_get):
+        token_info_only_aud = MagicMock(status_code=200)
+        token_info_only_aud.json.return_value = {"aud": ""}
+
+        oidc_rate_limited = MagicMock(status_code=429, text="rate limited")
+        v3_ok = MagicMock(status_code=200)
+        v3_ok.json.return_value = {
+            "email": "fallback.v3@workpilot.dev",
+            "email_verified": True,
+            "given_name": "Fallback",
+            "family_name": "User",
+        }
+        mock_get.side_effect = [token_info_only_aud, oidc_rate_limited, v3_ok]
+
+        v3_resp = self.client.post(
+            self.google_url,
+            data={"access_token": "fake-google-access-token"},
+            format="json",
+        )
+        self.assertEqual(v3_resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(v3_resp.json()["user"]["email"], "fallback.v3@workpilot.dev")
+
+        # Falls back to verified email claim on tokeninfo if both userinfo endpoints fail
+        token_info_with_email = MagicMock(status_code=200)
+        token_info_with_email.json.return_value = {
+            "aud": "",
+            "email": "tokeninfo.user@workpilot.dev",
+            "email_verified": "true",
+        }
+        userinfo_denied = MagicMock(status_code=403, text="forbidden")
+        mock_get.side_effect = [token_info_with_email, userinfo_denied, userinfo_denied]
+
+        tokeninfo_resp = self.client.post(
+            self.google_url,
+            data={"access_token": "fake-google-access-token"},
+            format="json",
+        )
+        self.assertEqual(tokeninfo_resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(tokeninfo_resp.json()["user"]["email"], "tokeninfo.user@workpilot.dev")
+
+        # Includes HTTP status when both userinfo endpoints fail without verified tokeninfo email
+        mock_get.side_effect = [token_info_only_aud, userinfo_denied, userinfo_denied]
+        failed_resp = self.client.post(
+            self.google_url,
+            data={"access_token": "fake-google-access-token"},
+            format="json",
+        )
+        self.assertEqual(failed_resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("HTTP 403", failed_resp.json()["access_token"][0])
+
     @patch("backend.emails.EmailMultiAlternatives.send", side_effect=SMTPException("SMTP down"))
     def test_signup_succeeds_even_if_welcome_email_fails(self, _mock_send):
         with self.assertLogs("backend.emails", level="ERROR"):

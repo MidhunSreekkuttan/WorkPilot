@@ -1,3 +1,5 @@
+import logging
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -10,7 +12,97 @@ from django.conf import settings
 from google.oauth2 import id_token
 from google.auth.transport import requests as google_requests
 
+logger = logging.getLogger(__name__)
 User = get_user_model()
+
+_GOOGLE_TOKENINFO_URL = "https://oauth2.googleapis.com/tokeninfo"
+_GOOGLE_USERINFO_URLS = (
+    "https://openidconnect.googleapis.com/v1/userinfo",
+    "https://www.googleapis.com/oauth2/v3/userinfo",
+)
+
+
+def _is_google_email_verified(value):
+    return value is True or str(value or "").strip().lower() == "true"
+
+
+def _verify_google_access_token(access_token):
+    try:
+        token_info_resp = http_requests.get(
+            _GOOGLE_TOKENINFO_URL,
+            params={"access_token": access_token},
+            timeout=5,
+        )
+    except http_requests.RequestException as exc:
+        logger.warning("Google tokeninfo request failed: %s", exc)
+        raise serializers.ValidationError(
+            {"access_token": "Unable to verify Google access token."}
+        ) from exc
+
+    if token_info_resp.status_code != 200:
+        logger.warning(
+            "Google tokeninfo returned HTTP %s: %s",
+            token_info_resp.status_code,
+            token_info_resp.text[:250],
+        )
+        raise serializers.ValidationError(
+            {"access_token": "Invalid or expired Google access token."}
+        )
+
+    token_info = token_info_resp.json()
+    expected_client_id = (getattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "") or "").strip()
+    token_aud = str(
+        token_info.get("aud") if token_info.get("aud") else token_info.get("azp") or ""
+    ).strip()
+    if expected_client_id and token_aud != expected_client_id:
+        raise serializers.ValidationError(
+            {"access_token": "Token audience does not match this application."}
+        )
+
+    return token_info
+
+
+def _fetch_google_userinfo(access_token, token_info):
+    last_status = None
+    headers = {"Authorization": f"Bearer {access_token}"}
+
+    for userinfo_url in _GOOGLE_USERINFO_URLS:
+        try:
+            resp = http_requests.get(userinfo_url, headers=headers, timeout=5)
+        except http_requests.RequestException as exc:
+            logger.warning("Google userinfo request (%s) failed: %s", userinfo_url, exc)
+            continue
+
+        if resp.status_code == 200:
+            return resp.json()
+
+        last_status = resp.status_code
+        logger.warning(
+            "Google userinfo (%s) returned HTTP %s: %s",
+            userinfo_url,
+            resp.status_code,
+            resp.text[:300],
+        )
+
+    # tokeninfo already includes email & email_verified when email scope is granted.
+    token_email = (token_info.get("email") or "").strip().lower()
+    if token_email and _is_google_email_verified(token_info.get("email_verified")):
+        logger.info(
+            "Using verified email from Google tokeninfo after userinfo failure (last_status=%s).",
+            last_status,
+        )
+        return {
+            "email": token_email,
+            "email_verified": True,
+            "given_name": token_info.get("given_name") or "",
+            "family_name": token_info.get("family_name") or "",
+            "picture": token_info.get("picture") or "",
+        }
+
+    detail = "Failed to fetch user profile from Google."
+    if last_status is not None:
+        detail = f"Failed to fetch user profile from Google (HTTP {last_status})."
+    raise serializers.ValidationError({"access_token": detail})
 
 class UserSerializer(serializers.ModelSerializer):
     
@@ -140,32 +232,13 @@ class GoogleAuthSerializer(serializers.Serializer):
             except ValueError as exc:
                 raise serializers.ValidationError({"credential": "Invalid or expired Google ID token."}) from exc
             
-            # Path 2: Verify OAuth2 access_token (from useGoogleLogin hook)
+        # Path 2: Verify OAuth2 access_token (from useGoogleLogin hook)
         elif access_token:
-            token_info_resp = http_requests.get(
-                "https://oauth2.googleapis.com/tokeninfo",
-                params={"access_token":access_token},
-                timeout=5
-            )
-            if token_info_resp.status_code != 200:
-                raise serializers.ValidationError({"access_token": "Invalid or expired Google access token."})
-            
-            token_info = token_info_resp.json()
-            if (settings.GOOGLE_OAUTH_CLIENT_ID and token_info.get("aud") != settings.GOOGLE_OAUTH_CLIENT_ID):
-                raise serializers.ValidationError({"access_token": "Token audience does not match this application."})
-            
-            userinfo_resp = http_requests.get(
-                "https://www.googleapis.com/oauth2/v3/userinfo",
-                headers={"Authorization": f"Bearer {access_token}"},
-                timeout=5
-            )
-            if userinfo_resp.status_code != 200:
-                raise serializers.ValidationError({"access_token": "Failed to fetch user profile from Google."})
-            
-            google_user = userinfo_resp.json()
+            token_info = _verify_google_access_token(access_token)
+            google_user = _fetch_google_userinfo(access_token, token_info)
 
         email = (google_user.get("email") or "").strip().lower()
-        email_verified = google_user.get("email_verified", False)
+        email_verified = _is_google_email_verified(google_user.get("email_verified"))
         if not email or not email_verified:
             raise serializers.ValidationError("Google account must have a verified email address.")
         

@@ -61,7 +61,7 @@ _render_external_hostname = _clean_env_item(os.getenv("RENDER_EXTERNAL_HOSTNAME"
 if _render_external_hostname and _render_external_hostname not in ALLOWED_HOSTS:
     ALLOWED_HOSTS.append(_render_external_hostname)
 
-GOOGLE_OAUTH_CLIENT_ID = _get_env("GOOGLE_OAUTH_CLIENT_ID", "")
+GOOGLE_OAUTH_CLIENT_ID = _clean_env_item(_get_env("GOOGLE_OAUTH_CLIENT_ID", ""))
 
 FILE_UPLOAD_HANDLERS = [
     "django.core.files.uploadhandler.MemoryFileUploadHandler",

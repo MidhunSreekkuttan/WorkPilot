@@ -11,7 +11,9 @@ import QueryCacheBridge from './context/QueryCacheBridge.jsx'
 import './index.css'
 import App from './App.jsx'
 
-const googleId = import.meta.env.VITE_GOOGLE_CLIENT_ID || ""
+const googleId = (import.meta.env.VITE_GOOGLE_CLIENT_ID || "")
+  .trim()
+  .replace(/^['"]|['"]$/g, "")
 
 const queryClient = new QueryClient({
   defaultOptions: {

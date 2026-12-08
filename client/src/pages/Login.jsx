@@ -104,6 +104,10 @@ const Login = () => {
     }, [state, isAuthenticated])
 
     const handleGoogleSuccess = async (tokenResponse) => {
+        if (!tokenResponse?.access_token) {
+            setAuthError("Google sign-in did not return an access token.")
+            return
+        }
         setAuthError("")
         setIsGoogleLoading(true)
 
@@ -136,8 +140,16 @@ const Login = () => {
     }
 
     const loginWithGoogle = useGoogleLogin({
+        scope: "openid email profile",
+        overrideScope: true,
         onSuccess: handleGoogleSuccess,
-        onError: () => setAuthError("Google sign-in popup was closed or failed.")
+        onError: () => setAuthError("Google sign-in popup was closed or failed."),
+        onNonOAuthError: (err) =>
+            setAuthError(
+                err?.type === "popup_closed"
+                    ? "Google sign-in popup was closed."
+                    : "Google sign-in popup failed to open."
+            ),
     })
 
     // Password validation & strength calculation
