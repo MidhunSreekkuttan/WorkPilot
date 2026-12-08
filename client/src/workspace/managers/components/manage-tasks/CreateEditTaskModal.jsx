@@ -357,6 +357,52 @@ export const EditTaskInspectorModal = memo(
           </div>
 
           <div className="p-6 flex flex-col gap-6">
+            {task.status === "in_review" && (
+              <div className="p-3.5 rounded-xl bg-brand-cyan/10 border border-brand-cyan/30 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-mono font-bold text-brand-cyan uppercase">
+                    Pending Manager Approval
+                  </p>
+                  <p className="text-body-sm text-text-muted mt-0.5">
+                    Approve to mark completed or send back for revisions.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={isSaving}
+                    onClick={() => {
+                      setEditStatus("in_progress");
+                      onSave({
+                        projectId: task.projectId,
+                        taskId: task.id,
+                        payload: { status: "in_progress" },
+                      });
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-surface-container-lowest hover:bg-card border border-outline-variant/50 text-xs font-mono font-semibold text-text-main transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    Send Back
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSaving}
+                    onClick={() => {
+                      setEditStatus("completed");
+                      onSave({
+                        projectId: task.projectId,
+                        taskId: task.id,
+                        payload: { status: "completed" },
+                      });
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-emerald text-white hover:brightness-110 text-xs font-mono font-semibold transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    <FaCheck className="text-[10px]" />
+                    <span>Approve &amp; Complete</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-surface-container-lowest p-4 rounded-xl border border-outline-variant/30">
               <div>
                 <span className="text-[10px] font-mono uppercase text-text-muted block mb-1.5">

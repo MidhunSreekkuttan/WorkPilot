@@ -24,8 +24,10 @@ import {
 import {
   MANAGER_ONLY_TASK_STATUSES,
   TASK_LOCKED_TOOLTIP,
+  TASK_SUBMITTED_FOR_REVIEW_TOAST,
   canUserUpdateTaskStatus,
   getTaskInvalidationKeys,
+  getTaskLockedTooltip,
   requiresTaskCompletionConfirm,
 } from "../../../configs/taskHelpers";
 import { PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
@@ -336,6 +338,7 @@ const ProjectDetails = () => {
           projectId,
           taskId,
           nextStatus: status,
+          isManager,
         }),
       onSuccess: (response, variables) => {
         if (response?.data) {
@@ -344,6 +347,15 @@ const ProjectDetails = () => {
             projectId,
             task: response.data,
           });
+        }
+        if (
+          response?.data?.submitted_for_review ||
+          (!isManager &&
+            variables.status === "completed" &&
+            response?.data?.status === "in_review")
+        ) {
+          toast.success(TASK_SUBMITTED_FOR_REVIEW_TOAST);
+          return;
         }
         toast.success(
           `Updated #${response?.data?.short_code || ""} to ${response?.data?.status_display || variables.status}.`
@@ -653,7 +665,7 @@ const ProjectDetails = () => {
       if (pendingTaskIds.has(task.id)) return;
 
       if (!canUserUpdateTaskStatus(task, isManager)) {
-        toast.info(TASK_LOCKED_TOOLTIP);
+        toast.info(getTaskLockedTooltip(task, isManager) || TASK_LOCKED_TOOLTIP);
         return;
       }
 

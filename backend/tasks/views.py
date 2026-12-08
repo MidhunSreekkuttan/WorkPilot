@@ -43,7 +43,7 @@ from .permissions import (
     get_task_context, 
     require_manager,
     require_assigned_member,
-    validate_task_status_transition,
+    resolve_task_status_for_role,
 )
 
 from .serializers import (
@@ -382,13 +382,17 @@ class TaskDetailView(APIView):
                 
         serializer.is_valid(raise_exception=True)
 
-        if "status" in serializer.validated_data:
-            validate_task_status_transition(
+        routed_to_review = bool(getattr(serializer, "routed_to_review", False))
+        if "membership" not in getattr(serializer, "context", {}) and "status" in serializer.validated_data:
+            resolved_status, resolved_route = resolve_task_status_for_role(
                 membership=membership,
                 current_status=previous_status,
-                new_status=serializer.validated_data.get("status"),
+                requested_status=serializer.validated_data.get("status"),
             )
-            
+            if not routed_to_review and resolved_route:
+                routed_to_review = True
+            serializer.validated_data["status"] = resolved_status
+
         task = serializer.save()
             
         sync_task_completion(task)
@@ -420,11 +424,27 @@ class TaskDetailView(APIView):
 
             if task.status in (Task.Status.IN_REVIEW, Task.Status.COMPLETED):
                 is_review = task.status == Task.Status.IN_REVIEW
+                assignee_user = (
+                    task.assigned_to.user
+                    if task.assigned_to_id and task.assigned_to
+                    else None
+                )
+                is_manager_approval = (
+                    not is_review
+                    and membership.role == WorkspaceMembership.Role.MANAGER
+                    and assignee_user is not None
+                    and assignee_user.id != request.user.id
+                )
                 recipients = [
                     m.user
                     for m in active_memberships
                     if m.role == WorkspaceMembership.Role.MANAGER
                 ] + [task.created_by]
+                if is_manager_approval:
+                    recipients = [
+                        u for u in recipients if u.id != assignee_user.id
+                    ]
+
                 create_bulk_notifications(
                     recipients=recipients,
                     actor=request.user,
@@ -452,6 +472,29 @@ class TaskDetailView(APIView):
                         is_assignee=(assignee_user_id == user.id),
                     ),
                 )
+
+                if is_manager_approval:
+                    create_notification(
+                        recipient=assignee_user,
+                        actor=request.user,
+                        workspace=membership.workspace,
+                        project=project,
+                        task=task,
+                        category=Notification.Category.TASK,
+                        notification_type=Notification.NotificationType.TASK_STATUS_UPDATED,
+                        priority=Notification.Priority.MEDIUM,
+                        title="Task Approved & Completed",
+                        message=(
+                            f'{actor_name} approved "{task.title}" and marked it completed.'
+                        ),
+                        target_url=get_task_target_url(
+                            membership.workspace_id,
+                            project.id,
+                            task.id,
+                            recipient_role=task.assigned_to.role,
+                            is_assignee=True,
+                        ),
+                    )
             elif (
                 membership.role == WorkspaceMembership.Role.MANAGER
                 and previous_status in (Task.Status.IN_REVIEW, Task.Status.COMPLETED)
@@ -603,11 +646,18 @@ class TaskDetailView(APIView):
             previous_assignee_user_id=previous_assignee_user_id,
         )
             
+        response_data = TaskSerializer(
+            task,
+            context=get_task_serializer_context(membership, project),
+        ).data
+        if routed_to_review:
+            response_data["submitted_for_review"] = True
+            response_data["workflow_message"] = (
+                "Task submitted for manager review. It will be marked completed once a manager approves it."
+            )
+
         return Response(
-            TaskSerializer(
-                task,
-                context=get_task_serializer_context(membership, project),
-            ).data,
+            response_data,
             status=status.HTTP_200_OK
         )
             

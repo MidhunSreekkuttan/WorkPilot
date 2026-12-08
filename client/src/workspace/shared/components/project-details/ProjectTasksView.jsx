@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import {
   FaArrowRight,
+  FaCheck,
   FaColumns,
   FaExclamationTriangle,
   FaEye,
@@ -14,8 +15,9 @@ import {
 import {
   TASK_LOCKED_TOOLTIP,
   canUserUpdateTaskStatus,
+  getTaskLockedTooltip,
   getTaskSelectOptions,
-  isTaskCompletedLocked,
+  isTaskStatusLocked,
 } from "../../../../configs/taskHelpers";
 import { PrimaryBtn, SecondaryBtn } from "../../../../configs/UseBtn";
 import { extractApiError } from "../../../../configs/workspaceHelpers";
@@ -33,8 +35,10 @@ import {
 const KanbanAuditCard = memo(({ task, isManager = false, onInspect }) => {
   const priStyle = getTaskPriorityStyle(task.priority);
   const dueLabel = formatDateOnly(task.dueDate);
-  const isCompletedLocked =
-    task.isMine && isTaskCompletedLocked(task, isManager);
+  const isStatusLocked =
+    task.isMine && isTaskStatusLocked(task, isManager);
+  const lockedTooltip =
+    getTaskLockedTooltip(task, isManager) || TASK_LOCKED_TOOLTIP;
 
   return (
     <button
@@ -52,10 +56,14 @@ const KanbanAuditCard = memo(({ task, isManager = false, onInspect }) => {
           {priStyle.label}
         </span>
         <span className="inline-flex items-center gap-1.5 text-xs font-mono text-text-muted font-semibold">
-          {isCompletedLocked && (
+          {isStatusLocked && (
             <FaLock
-              title={TASK_LOCKED_TOOLTIP}
-              className="text-[10px] text-brand-emerald"
+              title={lockedTooltip}
+              className={`text-[10px] ${
+                task.status === "in_review"
+                  ? "text-brand-cyan"
+                  : "text-brand-emerald"
+              }`}
             />
           )}
           #{task.shortCode}
@@ -133,10 +141,14 @@ const ListAuditRow = memo(
     const completedLabel = formatDateTime(task.completedAt);
     const canEditStatus =
       Boolean(onChangeTaskStatus) && (isManager || task.isMine);
-    const isStatusLocked = isTaskCompletedLocked(task, isManager);
+    const isStatusLocked = isTaskStatusLocked(task, isManager);
+    const lockedTooltip =
+      getTaskLockedTooltip(task, isManager) || TASK_LOCKED_TOOLTIP;
     const canModifyStatus =
       canEditStatus && canUserUpdateTaskStatus(task, isManager);
     const statusOptions = getTaskSelectOptions(task.status, isManager);
+    const isManagerReview =
+      isManager && canEditStatus && task.status === "in_review";
 
   return (
     <div className="p-4 sm:p-5 flex flex-col gap-4 hover:bg-card/30 dark:hover:bg-surface-container-low/60 transition-colors">
@@ -180,13 +192,25 @@ const ListAuditRow = memo(
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0 self-start">
+          {isManagerReview && (
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => onChangeTaskStatus(task, "completed")}
+              title="Approve & mark completed"
+              className="inline-flex items-center gap-1 px-2.5 h-8 rounded-xl bg-brand-emerald/15 hover:bg-brand-emerald text-brand-emerald hover:text-white border border-brand-emerald/30 text-xs font-mono font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <FaCheck className="text-[10px]" />
+              <span>Approve</span>
+            </button>
+          )}
           {canEditStatus && (
             <div className="inline-flex items-center gap-1.5">
               <select
                 aria-label={`Set status for ${task.title}`}
                 value={task.status}
                 disabled={isBusy || !canModifyStatus}
-                title={isStatusLocked ? TASK_LOCKED_TOOLTIP : undefined}
+                title={isStatusLocked ? lockedTooltip : undefined}
                 onChange={(e) => onChangeTaskStatus(task, e.target.value)}
                 className="h-8 px-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/50 text-xs font-mono text-text-main focus:outline-none focus:border-brand-orange cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
@@ -202,8 +226,12 @@ const ListAuditRow = memo(
               </select>
               {isStatusLocked && (
                 <FaLock
-                  title={TASK_LOCKED_TOOLTIP}
-                  className="text-xs text-brand-emerald"
+                  title={lockedTooltip}
+                  className={`text-xs ${
+                    task.status === "in_review"
+                      ? "text-brand-cyan"
+                      : "text-brand-emerald"
+                  }`}
                 />
               )}
             </div>
@@ -416,8 +444,8 @@ const ProjectTasksView = memo(
             <span className="inline-flex items-center gap-1.5 font-mono">
               <FaLock className="text-[10px] text-brand-cyan" />
               {isManager
-                ? "Manager control active — update any project task status or inspect full audit details."
-                : "Assigned tasks can be updated here (In Review, Blocked, and reopening Completed tasks require a manager)."}
+                ? "Manager control active — update any task status, approve reviews, or inspect audit details."
+                : "Assigned tasks can be updated here; submitting Complete routes to manager review and locks status until approved."}
             </span>
             <button
               type="button"

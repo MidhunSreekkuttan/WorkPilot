@@ -44,6 +44,11 @@ MANAGER_ONLY_TASK_STATUSES = {
     Task.Status.BLOCKED,
 }
 
+LOCKED_MEMBER_TASK_STATUSES = {
+    Task.Status.IN_REVIEW,
+    Task.Status.COMPLETED,
+}
+
 
 def require_manager(membership):
     if membership.role != membership.Role.MANAGER:
@@ -59,20 +64,32 @@ def require_assigned_member(membership, task):
         raise PermissionDenied("You can only update tasks assigned to you.")
 
 
-def validate_task_status_transition(*, membership, current_status, new_status):
-    """Enforce manager-only review/blocked statuses and member completed-task lock."""
-    if new_status is None or new_status == current_status:
-        return
+def resolve_task_status_for_role(*, membership, current_status, requested_status):
+    """
+    Resolve effective task status for role-based approval completion workflow:
+    - No-op status payloads are allowed untouched.
+    - Managers retain full direct control over all transitions.
+    - Members cannot modify tasks currently in `in_review` or `completed`.
+    - Members cannot manually select `in_review` or `blocked`.
+    - Members requesting `completed` from an active status auto-route to `in_review`.
+    """
+    if requested_status is None or requested_status == current_status:
+        return requested_status, False
 
     if membership.role == membership.Role.MANAGER:
-        return
+        return requested_status, False
 
-    if current_status == Task.Status.COMPLETED:
+    if current_status in LOCKED_MEMBER_TASK_STATUSES:
         raise PermissionDenied(
-            "Once a task is marked complete, members cannot change its status."
+            "This task is locked while in review or completed. Only a manager can update its status."
         )
 
-    if new_status in MANAGER_ONLY_TASK_STATUSES:
+    if requested_status in MANAGER_ONLY_TASK_STATUSES:
         raise PermissionDenied(
-            "Only managers can set a task status to In Review or Blocked."
+            "Only managers can directly set a task status to In Review or Blocked."
         )
+
+    if requested_status == Task.Status.COMPLETED:
+        return Task.Status.IN_REVIEW, True
+
+    return requested_status, False

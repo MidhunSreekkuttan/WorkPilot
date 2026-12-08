@@ -39,7 +39,7 @@ const TaskStatusConfirmModal = memo(
         aria-labelledby="task-complete-confirm-title"
         className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
       >
-        <div className="relative w-full max-w-md bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl overflow-hidden">
+        <div className="relative w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl overflow-hidden">
           <div className="px-6 pt-6 pb-4 flex items-center justify-between gap-3 border-b border-outline-variant/30">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-xl bg-brand-emerald/15 border border-brand-emerald/30 text-brand-emerald flex items-center justify-center shrink-0">
@@ -50,7 +50,7 @@ const TaskStatusConfirmModal = memo(
                   id="task-complete-confirm-title"
                   className="text-headline-sm font-bold text-text-main"
                 >
-                  Confirm Task Completion
+                  Submit Task for Review
                 </h3>
                 {taskShortCode && (
                   <p className="text-xs font-mono text-brand-orange">
@@ -94,7 +94,7 @@ const TaskStatusConfirmModal = memo(
                 type="button"
                 disabled={isPending}
                 onClick={onConfirm}
-                text={isPending ? "Completing..." : "Mark Completed"}
+                text={isPending ? "Submitting..." : "Submit for Review"}
                 icon={
                   isPending ? (
                     <FaSpinner className="text-xs animate-spin" />

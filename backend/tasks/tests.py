@@ -7,6 +7,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from notifications.models import Notification
 from projects.models import Project, ProjectMembership
 from tasks.models import Task, TaskAttachment, TaskComment
 from workspaces.models import Workspace, WorkspaceMembership
@@ -181,13 +182,14 @@ class WorkspaceAndMemberTasksAPITests(APITestCase):
             status.HTTP_400_BAD_REQUEST,
         )
 
-        # Member updates own task status
+        # Member submitting completion routes to in_review awaiting manager approval
         status_resp = self.client.patch(
             detail_url, data={"status": "completed"}, format="json"
         )
         self.assertEqual(status_resp.status_code, status.HTTP_200_OK)
-        self.assertEqual(status_resp.json()["status"], "completed")
-        self.assertIsNotNone(status_resp.json()["completed_at"])
+        self.assertEqual(status_resp.json()["status"], "in_review")
+        self.assertTrue(status_resp.json().get("submitted_for_review"))
+        self.assertIsNone(status_resp.json()["completed_at"])
 
         # Member posts, edits, and deletes own comment
         comments_url = reverse(
@@ -421,7 +423,7 @@ class WorkspaceAndMemberTasksAPITests(APITestCase):
             },
         )
 
-        # Member starts at in_progress -> cannot transition to in_review or blocked
+        # Member starts at in_progress -> cannot directly select in_review or blocked
         self.client.force_authenticate(user=self.member_user)
         for forbidden_status in (Task.Status.IN_REVIEW, Task.Status.BLOCKED):
             resp = self.client.patch(
@@ -446,23 +448,75 @@ class WorkspaceAndMemberTasksAPITests(APITestCase):
         self.assertEqual(back_in_progress.status_code, status.HTTP_200_OK)
         self.assertEqual(back_in_progress.json()["status"], Task.Status.IN_PROGRESS)
 
-        # Member can mark own task completed
-        to_completed = self.client.patch(
+        # Member requesting completed from todo or in_progress routes to in_review (NOT completed)
+        to_review_resp = self.client.patch(
             detail_url, data={"status": Task.Status.COMPLETED}, format="json"
         )
-        self.assertEqual(to_completed.status_code, status.HTTP_200_OK)
-        self.assertEqual(to_completed.json()["status"], Task.Status.COMPLETED)
-        self.assertIsNotNone(to_completed.json()["completed_at"])
+        self.assertEqual(to_review_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(to_review_resp.json()["status"], Task.Status.IN_REVIEW)
+        self.assertTrue(to_review_resp.json()["submitted_for_review"])
+        self.assertIn("manager review", to_review_resp.json()["workflow_message"].lower())
+        self.assertIsNone(to_review_resp.json()["completed_at"])
+        self.member_task.refresh_from_db()
+        self.assertEqual(self.member_task.status, Task.Status.IN_REVIEW)
+        self.assertIsNone(self.member_task.completed_at)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.manager_user,
+                task=self.member_task,
+                notification_type=Notification.NotificationType.TASK_REVIEW_REQUESTED,
+            ).exists()
+        )
 
-        # No-op payloads on a completed task are allowed without false rejection
-        noop_same = self.client.patch(
+        # No-op payloads on an in_review task are allowed without false rejection
+        noop_review = self.client.patch(
+            detail_url, data={"status": Task.Status.IN_REVIEW}, format="json"
+        )
+        self.assertEqual(noop_review.status_code, status.HTTP_200_OK)
+        noop_review_empty = self.client.patch(detail_url, data={}, format="json")
+        self.assertEqual(noop_review_empty.status_code, status.HTTP_200_OK)
+
+        # Member cannot change task status once it is in_review (including to completed/in_progress/todo)
+        for locked_target in (
+            Task.Status.COMPLETED,
+            Task.Status.IN_PROGRESS,
+            Task.Status.TODO,
+            Task.Status.BLOCKED,
+        ):
+            locked_resp = self.client.patch(
+                detail_url, data={"status": locked_target}, format="json"
+            )
+            self.assertEqual(locked_resp.status_code, status.HTTP_403_FORBIDDEN)
+            self.member_task.refresh_from_db()
+            self.assertEqual(self.member_task.status, Task.Status.IN_REVIEW)
+
+        # Manager approves the in_review task -> persists status as completed and notifies assignee
+        self.client.force_authenticate(user=self.manager_user)
+        approve_resp = self.client.patch(
             detail_url, data={"status": Task.Status.COMPLETED}, format="json"
         )
-        self.assertEqual(noop_same.status_code, status.HTTP_200_OK)
-        noop_empty = self.client.patch(detail_url, data={}, format="json")
-        self.assertEqual(noop_empty.status_code, status.HTTP_200_OK)
+        self.assertEqual(approve_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(approve_resp.json()["status"], Task.Status.COMPLETED)
+        self.assertIsNotNone(approve_resp.json()["completed_at"])
+        self.member_task.refresh_from_db()
+        self.assertEqual(self.member_task.status, Task.Status.COMPLETED)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.member_user,
+                task=self.member_task,
+                notification_type=Notification.NotificationType.TASK_STATUS_UPDATED,
+                title="Task Approved & Completed",
+            ).exists()
+        )
 
-        # Member cannot change task status once completed to ANY other status
+        # Member still cannot change status once completed (no-op still allowed)
+        self.client.force_authenticate(user=self.member_user)
+        self.assertEqual(
+            self.client.patch(
+                detail_url, data={"status": Task.Status.COMPLETED}, format="json"
+            ).status_code,
+            status.HTTP_200_OK,
+        )
         for locked_target in (
             Task.Status.TODO,
             Task.Status.IN_PROGRESS,
@@ -476,52 +530,44 @@ class WorkspaceAndMemberTasksAPITests(APITestCase):
             self.member_task.refresh_from_db()
             self.assertEqual(self.member_task.status, Task.Status.COMPLETED)
 
-        # Manager retains full control: reopen completed task & set in_review/blocked/completed
+        # Manager retains full control: send completed -> in_review -> todo, set blocked directly
         self.client.force_authenticate(user=self.manager_user)
-        reopen_resp = self.client.patch(
-            detail_url, data={"status": Task.Status.IN_PROGRESS}, format="json"
-        )
-        self.assertEqual(reopen_resp.status_code, status.HTTP_200_OK)
-        self.assertEqual(reopen_resp.json()["status"], Task.Status.IN_PROGRESS)
-        self.assertIsNone(reopen_resp.json()["completed_at"])
-
         for mgr_status in (
             Task.Status.IN_REVIEW,
             Task.Status.BLOCKED,
             Task.Status.COMPLETED,
             Task.Status.IN_PROGRESS,
+            Task.Status.IN_REVIEW,
+            Task.Status.TODO,
         ):
             mgr_resp = self.client.patch(
                 detail_url, data={"status": mgr_status}, format="json"
             )
             self.assertEqual(mgr_resp.status_code, status.HTTP_200_OK)
             self.assertEqual(mgr_resp.json()["status"], mgr_status)
+            if mgr_status != Task.Status.COMPLETED:
+                self.assertIsNone(mgr_resp.json()["completed_at"])
 
-        # Once manager moves task back to non-completed (in_progress), member can update again
+        # After manager sends task back to todo/in_progress, member can edit and re-submit for review
         self.client.force_authenticate(user=self.member_user)
-        member_again = self.client.patch(
+        member_progress = self.client.patch(
+            detail_url, data={"status": Task.Status.IN_PROGRESS}, format="json"
+        )
+        self.assertEqual(member_progress.status_code, status.HTTP_200_OK)
+        self.assertEqual(member_progress.json()["status"], Task.Status.IN_PROGRESS)
+
+        resubmit_resp = self.client.patch(
             detail_url, data={"status": Task.Status.TODO}, format="json"
         )
-        self.assertEqual(member_again.status_code, status.HTTP_200_OK)
-        self.assertEqual(member_again.json()["status"], Task.Status.TODO)
+        self.assertEqual(resubmit_resp.status_code, status.HTTP_200_OK)
+        resubmit_review = self.client.patch(
+            detail_url, data={"status": Task.Status.COMPLETED}, format="json"
+        )
+        self.assertEqual(resubmit_review.status_code, status.HTTP_200_OK)
+        self.assertEqual(resubmit_review.json()["status"], Task.Status.IN_REVIEW)
         self.assertEqual(
             self.client.patch(
-                detail_url, data={"status": Task.Status.IN_REVIEW}, format="json"
+                detail_url, data={"status": Task.Status.IN_PROGRESS}, format="json"
             ).status_code,
             status.HTTP_403_FORBIDDEN,
-        )
-        # No-op by member when manager placed task in in_review is also safe
-        self.client.force_authenticate(user=self.manager_user)
-        self.assertEqual(
-            self.client.patch(
-                detail_url, data={"status": Task.Status.IN_REVIEW}, format="json"
-            ).status_code,
-            status.HTTP_200_OK,
-        )
-        self.client.force_authenticate(user=self.member_user)
-        self.assertEqual(
-            self.client.patch(
-                detail_url, data={"status": Task.Status.IN_REVIEW}, format="json"
-            ).status_code,
-            status.HTTP_200_OK,
         )

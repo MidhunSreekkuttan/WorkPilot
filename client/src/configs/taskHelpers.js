@@ -28,22 +28,39 @@ export const TASK_PRIORITY_OPTIONS = [
 ];
 
 export const MANAGER_ONLY_TASK_STATUSES = new Set(["in_review", "blocked"]);
+export const LOCKED_MEMBER_TASK_STATUSES = new Set(["in_review", "completed"]);
 export const MEMBER_ALLOWED_TASK_STATUS_IDS = new Set([
   "todo",
   "in_progress",
   "completed",
 ]);
 export const TASK_LOCKED_TOOLTIP =
-  "Status locked — only a manager can reopen a completed task";
+  "Status locked — only a manager can update tasks in review or completed";
+export const TASK_IN_REVIEW_LOCKED_TOOLTIP =
+  "Pending Manager Review — awaiting manager approval";
+export const TASK_COMPLETED_LOCKED_TOOLTIP =
+  "Completed — approved by manager";
 export const TASK_COMPLETE_CONFIRM_MESSAGE =
-  "Mark this task as complete? Once completed, you won't be able to change its status again.";
+  "Submit this task as complete? It will be sent to your manager for review and locked until approved.";
+export const TASK_SUBMITTED_FOR_REVIEW_TOAST = "Submitted for manager review";
 
-export const isTaskCompletedLocked = (taskOrStatus, isManager = false) => {
+export const getTaskLockedTooltip = (taskOrStatus, isManager = false) => {
+  if (isManager) return "";
+  const status =
+    typeof taskOrStatus === "string" ? taskOrStatus : taskOrStatus?.status;
+  if (status === "in_review") return TASK_IN_REVIEW_LOCKED_TOOLTIP;
+  if (status === "completed") return TASK_COMPLETED_LOCKED_TOOLTIP;
+  return "";
+};
+
+export const isTaskStatusLocked = (taskOrStatus, isManager = false) => {
   if (isManager) return false;
   const status =
     typeof taskOrStatus === "string" ? taskOrStatus : taskOrStatus?.status;
-  return status === "completed";
+  return LOCKED_MEMBER_TASK_STATUSES.has(status);
 };
+
+export const isTaskCompletedLocked = isTaskStatusLocked;
 
 export const canUserUpdateTaskStatus = (taskOrStatus, isManager = false) => {
   if (isManager) return true;
@@ -61,15 +78,22 @@ export const canUserUpdateTaskStatus = (taskOrStatus, isManager = false) => {
     return false;
   }
 
-  return status !== "completed";
+  return !LOCKED_MEMBER_TASK_STATUSES.has(status);
 };
+
+export const resolveEffectiveTaskStatus = (
+  requestedStatus,
+  isManager = true
+) => (!isManager && requestedStatus === "completed" ? "in_review" : requestedStatus);
 
 export const getAllowedTaskStatuses = (currentStatus, isManager = false) => {
   if (isManager) return TASK_STATUS_COLUMNS;
-  if (currentStatus === "completed") return [];
-  return TASK_STATUS_COLUMNS.filter((st) =>
-    MEMBER_ALLOWED_TASK_STATUS_IDS.has(st.id)
-  );
+  if (LOCKED_MEMBER_TASK_STATUSES.has(currentStatus)) return [];
+  return [
+    { id: "todo", label: "To Do" },
+    { id: "in_progress", label: "In Progress" },
+    { id: "completed", label: "Submit Complete" },
+  ];
 };
 
 export const getTaskSelectOptions = (currentStatus, isManager = false) => {
@@ -78,7 +102,13 @@ export const getTaskSelectOptions = (currentStatus, isManager = false) => {
   }
 
   if (currentStatus === "completed") {
-    return [{ id: "completed", label: "Completed", disabled: true }];
+    return [{ id: "completed", label: "Completed (Approved)", disabled: true }];
+  }
+
+  if (currentStatus === "in_review") {
+    return [
+      { id: "in_review", label: "Pending Manager Review", disabled: true },
+    ];
   }
 
   const allowedOptions = getAllowedTaskStatuses(currentStatus, false).map(
@@ -112,8 +142,8 @@ export const getNextCycleStatus = (status, isManager = true) => {
       case "blocked":
         return "in_progress";
       case "in_progress":
-      case "in_review":
         return "completed";
+      case "in_review":
       case "completed":
         return null;
       default:
@@ -144,10 +174,11 @@ export const getNextStatusActionLabel = (status, isManager = true) => {
       case "blocked":
         return "Resume Task →";
       case "in_progress":
+        return "Submit Complete ✓";
       case "in_review":
-        return "Mark Completed ✓";
+        return "Pending Review";
       case "completed":
-        return "Status Locked";
+        return "Approved ✓";
       default:
         return "Advance →";
     }
@@ -161,7 +192,7 @@ export const getNextStatusActionLabel = (status, isManager = true) => {
     case "in_progress":
       return "Submit for Review →";
     case "in_review":
-      return "Mark Completed ✓";
+      return "Approve & Complete ✓";
     case "completed":
       return "Reopen Task ↺";
     default:

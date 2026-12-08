@@ -194,6 +194,7 @@ const ManageTasks = () => {
           projectId: variables.projectId,
           taskId: variables.taskId,
           nextStatus: variables.payload.status,
+          isManager: true,
         });
       },
       onSuccess: (response, variables) => {
@@ -313,7 +314,10 @@ const ManageTasks = () => {
         taskId: task.id,
         payload: { status: nextStatus },
         showSuccessToast: true,
-        successMessage: `Updated #${task.shortCode} status.`,
+        successMessage:
+          task.status === "in_review" && nextStatus === "completed"
+            ? `Approved #${task.shortCode} as Completed.`
+            : `Updated #${task.shortCode} status.`,
       });
     },
     [pendingTaskIds, updateTaskMutation]

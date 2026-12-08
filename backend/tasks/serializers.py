@@ -5,7 +5,7 @@ from django.utils import timezone
 from workspaces.models import WorkspaceMembership
 from workspaces.serializers import serialize_workspace_actor
 from .models import Task, TaskComment, TaskAttachment
-from .permissions import validate_task_status_transition
+from .permissions import resolve_task_status_for_role
 
 class TaskSerializer(serializers.ModelSerializer):
     short_code = serializers.SerializerMethodField()
@@ -134,14 +134,17 @@ class TaskWriteSerializer(serializers.ModelSerializer):
         return membership
 
     def validate(self, attrs):
+        self.routed_to_review = False
         membership = self.context.get("membership")
         if membership is not None and "status" in attrs:
             current_status = self.instance.status if self.instance is not None else None
-            validate_task_status_transition(
+            resolved_status, routed_to_review = resolve_task_status_for_role(
                 membership=membership,
                 current_status=current_status,
-                new_status=attrs["status"],
+                requested_status=attrs["status"],
             )
+            attrs["status"] = resolved_status
+            self.routed_to_review = routed_to_review
         return attrs
 
     def create(self, validated_data):
@@ -193,13 +196,16 @@ class TaskStatusUpdateSerializer(serializers.ModelSerializer):
         fields = ["status"]
 
     def validate(self, attrs):
+        self.routed_to_review = False
         membership = self.context.get("membership")
         if membership is not None and self.instance is not None and "status" in attrs:
-            validate_task_status_transition(
+            resolved_status, routed_to_review = resolve_task_status_for_role(
                 membership=membership,
                 current_status=self.instance.status,
-                new_status=attrs["status"],
+                requested_status=attrs["status"],
             )
+            attrs["status"] = resolved_status
+            self.routed_to_review = routed_to_review
         return attrs
         
 class TaskCommentSerializer(serializers.ModelSerializer):

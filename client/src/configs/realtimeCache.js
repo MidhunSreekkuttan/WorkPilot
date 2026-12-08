@@ -1778,12 +1778,21 @@ const patchTaskRowStatus = (taskRow, { nextStatus, nextStatusDisplay }) => {
 
 export const applyOptimisticTaskStatusInCaches = async (
   queryClient,
-  { workspaceId, projectId, taskId, nextStatus, nextStatusDisplay = null }
+  {
+    workspaceId,
+    projectId,
+    taskId,
+    nextStatus,
+    nextStatusDisplay = null,
+    isManager = true,
+  }
 ) => {
   const wsIdStr = workspaceId ? String(workspaceId) : null;
   const projIdStr = projectId ? String(projectId) : null;
   const taskIdStr = taskId ? String(taskId) : null;
-  if (!wsIdStr || !taskIdStr || !nextStatus) return { snapshot: [] };
+  const effectiveStatus =
+    !isManager && nextStatus === "completed" ? "in_review" : nextStatus;
+  if (!wsIdStr || !taskIdStr || !effectiveStatus) return { snapshot: [] };
 
   const queryKeys = [
     ["my-tasks", wsIdStr],
@@ -1803,8 +1812,8 @@ export const applyOptimisticTaskStatusInCaches = async (
 
   const snapshot = snapshotQueryKeys(queryClient, queryKeys);
   const resolvedDisplay =
-    nextStatusDisplay || TASK_STATUS_LABEL_MAP[nextStatus] || nextStatus;
-  const nextCompleted = nextStatus === "completed";
+    nextStatusDisplay || TASK_STATUS_LABEL_MAP[effectiveStatus] || effectiveStatus;
+  const nextCompleted = effectiveStatus === "completed";
 
   const updateListResponse = (oldResponse) => {
     if (!oldResponse || !Array.isArray(oldResponse.data)) return oldResponse;
@@ -1812,7 +1821,10 @@ export const applyOptimisticTaskStatusInCaches = async (
     const nextList = oldResponse.data.map((row) => {
       if (String(row?.id) !== taskIdStr) return row;
       changed = true;
-      return patchTaskRowStatus(row, { nextStatus, nextStatusDisplay: resolvedDisplay });
+      return patchTaskRowStatus(row, {
+        nextStatus: effectiveStatus,
+        nextStatusDisplay: resolvedDisplay,
+      });
     });
     return changed ? { ...oldResponse, data: nextList } : oldResponse;
   };
@@ -1851,7 +1863,7 @@ export const applyOptimisticTaskStatusInCaches = async (
         : 0;
     const myDelta = targetTask.is_mine ? -delta : 0;
     const myReviewDelta = targetTask.is_mine
-      ? (nextStatus === "in_review" ? 1 : 0) -
+      ? (effectiveStatus === "in_review" ? 1 : 0) -
         (previousTaskStatus === "in_review" ? 1 : 0)
       : 0;
 
@@ -1861,7 +1873,10 @@ export const applyOptimisticTaskStatusInCaches = async (
         ...oldData,
         tasks: oldTasks.map((t) =>
           String(t?.id) === taskIdStr
-            ? patchTaskRowStatus(t, { nextStatus, nextStatusDisplay: resolvedDisplay })
+            ? patchTaskRowStatus(t, {
+                nextStatus: effectiveStatus,
+                nextStatusDisplay: resolvedDisplay,
+              })
             : t
         ),
         projects: Array.isArray(oldData.projects)
@@ -1905,7 +1920,7 @@ export const applyOptimisticTaskStatusInCaches = async (
       : null;
     const prevStatusForProject = previousTaskStatus || priorFromProjectTasks;
 
-    if (prevStatusForProject && prevStatusForProject !== nextStatus) {
+    if (prevStatusForProject && prevStatusForProject !== effectiveStatus) {
       queryClient.setQueryData(
         ["project-details", wsIdStr, projIdStr],
         (oldResponse) => {
@@ -1928,10 +1943,10 @@ export const applyOptimisticTaskStatusInCaches = async (
                       ),
                     }
                   : {}),
-                ...(nextStatus in prevBreakdown
+                ...(effectiveStatus in prevBreakdown
                   ? {
-                      [nextStatus]:
-                        (Number(prevBreakdown[nextStatus]) || 0) + 1,
+                      [effectiveStatus]:
+                        (Number(prevBreakdown[effectiveStatus]) || 0) + 1,
                     }
                   : {}),
               }
@@ -1985,6 +2000,26 @@ export const syncServerTaskInCaches = (
       mergeTaskList
     );
   }
+
+  queryClient.setQueryData(["workspace-overview", wsIdStr], (oldResponse) => {
+    if (!oldResponse?.data || !Array.isArray(oldResponse.data.tasks)) {
+      return oldResponse;
+    }
+    return {
+      ...oldResponse,
+      data: {
+        ...oldResponse.data,
+        tasks: oldResponse.data.tasks.map((row) =>
+          String(row?.id) === taskIdStr
+            ? patchTaskRowStatus(row, {
+                nextStatus: task.status,
+                nextStatusDisplay: task.status_display,
+              })
+            : row
+        ),
+      },
+    };
+  });
 };
 
 export const applyOptimisticProjectUpdateInCaches = async (

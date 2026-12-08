@@ -300,14 +300,23 @@ class NotificationSystemTests(APITestCase):
             },
         )
 
-        # 2. Member moves task to In Review -> manager notified once
+        # 2. Direct in_review selection is forbidden for members; requesting completed routes to In Review & notifies manager once
         self.client.force_authenticate(user=self.member)
+        self.assertEqual(
+            self.client.patch(
+                detail_url,
+                data={"status": "in_review"},
+                format="json",
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
         review_resp = self.client.patch(
             detail_url,
-            data={"status": "in_review"},
+            data={"status": "completed"},
             format="json",
         )
         self.assertEqual(review_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(review_resp.json()["status"], "in_review")
         review_notifs = Notification.objects.filter(
             recipient=self.manager,
             notification_type=Notification.NotificationType.TASK_REVIEW_REQUESTED,

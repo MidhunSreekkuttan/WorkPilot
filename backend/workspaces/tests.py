@@ -285,7 +285,16 @@ class WorkspaceOverviewAndTasksTests(APITestCase):
             format="json",
         )
         self.assertEqual(ok_resp.status_code, status.HTTP_200_OK)
-        self.assertIsNotNone(ok_resp.json()["completed_at"])
+        self.assertEqual(ok_resp.json()["status"], "in_review")
+        self.assertIsNone(ok_resp.json()["completed_at"])
+
+        # Member cannot change status again while awaiting manager approval
+        locked_resp = self.client.patch(
+            own_url,
+            data={"status": "in_progress"},
+            format="json",
+        )
+        self.assertEqual(locked_resp.status_code, status.HTTP_403_FORBIDDEN)
 
         # Cannot edit non-status fields
         bad_field_resp = self.client.patch(

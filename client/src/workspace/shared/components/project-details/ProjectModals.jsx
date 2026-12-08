@@ -18,8 +18,9 @@ import { toast } from "react-toastify";
 import {
   TASK_LOCKED_TOOLTIP,
   canUserUpdateTaskStatus,
+  getTaskLockedTooltip,
   getTaskSelectOptions,
-  isTaskCompletedLocked,
+  isTaskStatusLocked,
 } from "../../../../configs/taskHelpers";
 import { GhostBtn, PrimaryBtn } from "../../../../configs/UseBtn";
 import { InspectorListSkeleton } from "../WorkspaceLoaders";
@@ -57,13 +58,17 @@ export const InspectTaskModal = memo(
 
     const canEditTaskStatus =
       Boolean(onChangeTaskStatus) && (isManager || inspectedTask.isMine);
-    const isStatusLocked = isTaskCompletedLocked(inspectedTask, isManager);
+    const isStatusLocked = isTaskStatusLocked(inspectedTask, isManager);
+    const lockedTooltip =
+      getTaskLockedTooltip(inspectedTask, isManager) || TASK_LOCKED_TOOLTIP;
     const canModifyStatus =
       canEditTaskStatus && canUserUpdateTaskStatus(inspectedTask, isManager);
     const statusOptions = getTaskSelectOptions(
       inspectedTask.status,
       isManager
     );
+    const isManagerReview =
+      isManager && canEditTaskStatus && inspectedTask.status === "in_review";
 
     return (
       <div
@@ -176,17 +181,36 @@ export const InspectTaskModal = memo(
                       Workflow Status Control
                     </span>
                     {isStatusLocked && (
-                      <span className="text-[11px] font-mono text-brand-emerald inline-flex items-center gap-1.5">
+                      <span
+                        className={`text-[11px] font-mono inline-flex items-center gap-1.5 ${
+                          inspectedTask.status === "in_review"
+                            ? "text-brand-cyan"
+                            : "text-brand-emerald"
+                        }`}
+                      >
                         <FaLock className="text-[9px]" />
-                        {TASK_LOCKED_TOOLTIP}
+                        {lockedTooltip}
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isManagerReview && (
+                      <button
+                        type="button"
+                        disabled={isUpdatingStatus}
+                        onClick={() =>
+                          onChangeTaskStatus(inspectedTask, "completed")
+                        }
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-emerald/15 hover:bg-brand-emerald text-brand-emerald hover:text-white border border-brand-emerald/30 text-xs font-mono font-semibold transition-colors cursor-pointer disabled:opacity-60"
+                      >
+                        <FaCheck className="text-[10px]" />
+                        <span>Approve &amp; Complete</span>
+                      </button>
+                    )}
                     <select
                       aria-label={`Change status for ${inspectedTask.title}`}
                       disabled={isUpdatingStatus || !canModifyStatus}
-                      title={isStatusLocked ? TASK_LOCKED_TOOLTIP : undefined}
+                      title={isStatusLocked ? lockedTooltip : undefined}
                       value={inspectedTask.status}
                       onChange={(e) =>
                         onChangeTaskStatus(inspectedTask, e.target.value)

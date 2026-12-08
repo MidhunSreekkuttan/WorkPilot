@@ -1,6 +1,7 @@
 import { memo } from "react";
 import {
   FaCalendarAlt,
+  FaCheck,
   FaExclamationTriangle,
   FaFolderOpen,
   FaPaperclip,
@@ -95,18 +96,48 @@ export const KanbanTaskCard = memo(
               {dueLabel || "No due"}
             </span>
 
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={(e) => {
-                e.stopPropagation();
-                onStatusChange(task, getNextCycleStatus(task.status));
-              }}
-              title="Advance task status"
-              className="px-2 py-1 rounded bg-brand-orange/15 hover:bg-brand-orange text-brand-orange hover:text-white text-[10px] font-mono font-bold transition-colors cursor-pointer disabled:opacity-50"
-            >
-              {isBusy ? "..." : "Advance →"}
-            </button>
+            {task.status === "in_review" ? (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onStatusChange(task, "in_progress");
+                  }}
+                  title="Send back to In Progress"
+                  className="px-2 py-1 rounded bg-surface-container-highest hover:bg-card text-text-muted hover:text-text-main border border-outline-variant/40 text-[10px] font-mono font-bold transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Revise
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onStatusChange(task, "completed");
+                  }}
+                  title="Approve & mark completed"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-brand-emerald/15 hover:bg-brand-emerald text-brand-emerald hover:text-white text-[10px] font-mono font-bold transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <FaCheck className="text-[8px]" />
+                  {isBusy ? "..." : "Approve"}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onStatusChange(task, getNextCycleStatus(task.status));
+                }}
+                title="Advance task status"
+                className="px-2 py-1 rounded bg-brand-orange/15 hover:bg-brand-orange text-brand-orange hover:text-white text-[10px] font-mono font-bold transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {isBusy ? "..." : "Advance →"}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -171,19 +202,33 @@ const MemoizedTaskRow = memo(
           </span>
         </td>
         <td className="py-3.5 px-4" onClick={(e) => e.stopPropagation()}>
-          <select
-            aria-label={`Status for ${task.title}`}
-            value={task.status}
-            disabled={isBusy}
-            onChange={(e) => onStatusChange(task, e.target.value)}
-            className="h-8 px-2.5 rounded-lg bg-surface-container-lowest border border-outline-variant/50 text-xs font-mono text-text-main focus:outline-none focus:border-brand-orange cursor-pointer disabled:opacity-60"
-          >
-            {TASK_STATUS_COLUMNS.map((st) => (
-              <option key={st.id} value={st.id}>
-                {st.label}
-              </option>
-            ))}
-          </select>
+          <div className="flex items-center gap-1.5">
+            <select
+              aria-label={`Status for ${task.title}`}
+              value={task.status}
+              disabled={isBusy}
+              onChange={(e) => onStatusChange(task, e.target.value)}
+              className="h-8 px-2.5 rounded-lg bg-surface-container-lowest border border-outline-variant/50 text-xs font-mono text-text-main focus:outline-none focus:border-brand-orange cursor-pointer disabled:opacity-60"
+            >
+              {TASK_STATUS_COLUMNS.map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.label}
+                </option>
+              ))}
+            </select>
+            {task.status === "in_review" && (
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => onStatusChange(task, "completed")}
+                title="Approve & mark completed"
+                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-brand-emerald/15 hover:bg-brand-emerald text-brand-emerald hover:text-white border border-brand-emerald/30 text-[11px] font-mono font-bold transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+              >
+                <FaCheck className="text-[9px]" />
+                <span>Approve</span>
+              </button>
+            )}
+          </div>
         </td>
         <td className="py-3.5 px-4 font-mono text-xs">
           <span

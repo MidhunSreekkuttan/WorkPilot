@@ -34,6 +34,7 @@ import {
   TASK_LOCKED_TOOLTIP,
   TASK_PRIORITY_OPTIONS,
   TASK_STATUS_COLUMNS,
+  TASK_SUBMITTED_FOR_REVIEW_TOAST,
   adaptTaskRecord,
   canUserUpdateTaskStatus,
   formatDateOnly,
@@ -41,10 +42,11 @@ import {
   getNextCycleStatus,
   getNextStatusActionLabel,
   getTaskInvalidationKeys,
+  getTaskLockedTooltip,
   getTaskPriorityStyle,
   getTaskSelectOptions,
   getTaskStatusStyle,
-  isTaskCompletedLocked,
+  isTaskStatusLocked,
   requiresTaskCompletionConfirm,
 } from "../../../configs/taskHelpers";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
@@ -109,6 +111,7 @@ const MyTasks = () => {
           projectId: variables.projectId,
           taskId: variables.taskId,
           nextStatus: variables.status,
+          isManager,
         }),
       onSuccess: (response, variables) => {
         if (response?.data) {
@@ -117,6 +120,15 @@ const MyTasks = () => {
             projectId: variables.projectId,
             task: response.data,
           });
+        }
+        if (
+          response?.data?.submitted_for_review ||
+          (!isManager &&
+            variables.status === "completed" &&
+            response?.data?.status === "in_review")
+        ) {
+          toast.success(TASK_SUBMITTED_FOR_REVIEW_TOAST);
+          return;
         }
         toast.success(
           `Updated #${response?.data?.short_code || ""} to ${response?.data?.status_display || variables.status
@@ -229,7 +241,7 @@ const MyTasks = () => {
     if (pendingTaskIds.has(task.id)) return;
 
     if (!canUserUpdateTaskStatus(task, isManager)) {
-      toast.info(TASK_LOCKED_TOOLTIP);
+      toast.info(getTaskLockedTooltip(task, isManager) || TASK_LOCKED_TOOLTIP);
       return;
     }
 
@@ -609,7 +621,10 @@ const MyTasks = () => {
 
                       {/* Card Footer Actions */}
                       {(() => {
-                        const isLocked = isTaskCompletedLocked(task, isManager);
+                        const isLocked = isTaskStatusLocked(task, isManager);
+                        const lockedTooltip =
+                          getTaskLockedTooltip(task, isManager) ||
+                          TASK_LOCKED_TOOLTIP;
                         const canUpdateStatus = canUserUpdateTaskStatus(
                           task,
                           isManager
@@ -622,6 +637,7 @@ const MyTasks = () => {
                           task.status,
                           isManager
                         );
+                        const isInReview = task.status === "in_review";
 
                         return (
                           <div className="pt-3 border-t border-outline-variant/30 flex flex-wrap items-center justify-between gap-2.5">
@@ -640,7 +656,7 @@ const MyTasks = () => {
                                 aria-label={`Set status for ${task.title}`}
                                 value={task.status}
                                 disabled={isBusy || !canUpdateStatus}
-                                title={isLocked ? TASK_LOCKED_TOOLTIP : undefined}
+                                title={isLocked ? lockedTooltip : undefined}
                                 onChange={(e) =>
                                   handleStatusChange(task, e.target.value)
                                 }
@@ -658,11 +674,15 @@ const MyTasks = () => {
                               </select>
                               {isLocked && (
                                 <span
-                                  title={TASK_LOCKED_TOOLTIP}
-                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-brand-emerald/10 border border-brand-emerald/25 text-[11px] font-mono text-brand-emerald"
+                                  title={lockedTooltip}
+                                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-mono ${
+                                    isInReview
+                                      ? "bg-brand-cyan/10 border-brand-cyan/30 text-brand-cyan"
+                                      : "bg-brand-emerald/10 border-brand-emerald/25 text-brand-emerald"
+                                  }`}
                                 >
                                   <FaLock className="text-[9px]" />
-                                  Locked
+                                  {isInReview ? "Pending Approval" : "Approved"}
                                 </span>
                               )}
                             </div>
@@ -688,11 +708,20 @@ const MyTasks = () => {
                               <button
                                 type="button"
                                 disabled
-                                title={TASK_LOCKED_TOOLTIP}
-                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-mono font-semibold bg-surface-container-highest border border-outline-variant/40 text-text-muted opacity-80 cursor-not-allowed"
+                                title={lockedTooltip}
+                                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-mono font-semibold border opacity-85 cursor-not-allowed ${
+                                  isInReview
+                                    ? "bg-brand-cyan/10 border-brand-cyan/30 text-brand-cyan"
+                                    : "bg-surface-container-highest border-outline-variant/40 text-text-muted"
+                                }`}
                               >
                                 <FaLock className="text-[10px]" />
-                                <span>Status Locked</span>
+                                <span>
+                                  {getNextStatusActionLabel(
+                                    task.status,
+                                    isManager
+                                  )}
+                                </span>
                               </button>
                             )}
                           </div>
@@ -802,13 +831,24 @@ const MyTasks = () => {
                                     isManager
                                   );
                                   if (!nextCycleStatus) {
+                                    const lockedTooltip =
+                                      getTaskLockedTooltip(task, isManager) ||
+                                      TASK_LOCKED_TOOLTIP;
+                                    const isInReview =
+                                      task.status === "in_review";
                                     return (
                                       <span
-                                        title={TASK_LOCKED_TOOLTIP}
-                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-highest border border-outline-variant/40 text-text-muted text-[10px] font-mono font-semibold cursor-not-allowed"
+                                        title={lockedTooltip}
+                                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border text-[10px] font-mono font-semibold cursor-not-allowed ${
+                                          isInReview
+                                            ? "bg-brand-cyan/10 border-brand-cyan/30 text-brand-cyan"
+                                            : "bg-surface-container-highest border-outline-variant/40 text-text-muted"
+                                        }`}
                                       >
                                         <FaLock className="text-[9px]" />
-                                        Locked
+                                        {isInReview
+                                          ? "Pending Review"
+                                          : "Approved"}
                                       </span>
                                     );
                                   }
@@ -826,7 +866,9 @@ const MyTasks = () => {
                                       {isBusy
                                         ? "..."
                                         : nextCycleStatus === "completed"
-                                          ? "Complete ✓"
+                                          ? isManager
+                                            ? "Approve ✓"
+                                            : "Submit ✓"
                                           : "Advance →"}
                                     </button>
                                   );
@@ -916,8 +958,9 @@ const MyTasks = () => {
                         !canUserUpdateTaskStatus(activeTask, isManager)
                       }
                       title={
-                        isTaskCompletedLocked(activeTask, isManager)
-                          ? TASK_LOCKED_TOOLTIP
+                        isTaskStatusLocked(activeTask, isManager)
+                          ? getTaskLockedTooltip(activeTask, isManager) ||
+                            TASK_LOCKED_TOOLTIP
                           : undefined
                       }
                       onChange={(e) =>
@@ -937,10 +980,19 @@ const MyTasks = () => {
                         )
                       )}
                     </select>
-                    {isTaskCompletedLocked(activeTask, isManager) && (
+                    {isTaskStatusLocked(activeTask, isManager) && (
                       <p className="text-[11px] font-mono text-text-muted inline-flex items-center gap-1.5 mt-0.5">
-                        <FaLock className="text-[9px] text-brand-emerald shrink-0" />
-                        <span>{TASK_LOCKED_TOOLTIP}</span>
+                        <FaLock
+                          className={`text-[9px] shrink-0 ${
+                            activeTask.status === "in_review"
+                              ? "text-brand-cyan"
+                              : "text-brand-emerald"
+                          }`}
+                        />
+                        <span>
+                          {getTaskLockedTooltip(activeTask, isManager) ||
+                            TASK_LOCKED_TOOLTIP}
+                        </span>
                       </p>
                     )}
                   </div>
