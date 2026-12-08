@@ -1,25 +1,49 @@
 import os
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 from urllib.parse import urlparse
 from pathlib import Path
 from datetime import timedelta
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(os.path.join(BASE_DIR, '.env'))
+_ENV_PATH = os.path.join(BASE_DIR, '.env')
+load_dotenv(_ENV_PATH)
+_DOTENV_VALUES = dotenv_values(_ENV_PATH)
+
+
+def _get_env(key, default=""):
+    """Read a non-empty environment variable, falling back to backend/.env and then default."""
+    value = os.getenv(key)
+    if value is not None and value != "":
+        return value
+    dotenv_value = _DOTENV_VALUES.get(key)
+    if dotenv_value is not None and str(dotenv_value) != "":
+        return str(dotenv_value)
+    return default
+
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
+SECRET_KEY = _get_env("DJANGO_SECRET_KEY")
+
+_django_env = _get_env("DJANGO_ENV").strip().lower()
+is_dev = _django_env == "development"
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = _get_env(
+    "DJANGO_DEBUG",
+    "false" if _django_env == "production" else "true",
+).strip().lower() in ("1", "true", "yes", "on")
 
-ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in _get_env("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+    if host.strip()
+]
 
-GOOGLE_OAUTH_CLIENT_ID = os.getenv("GOOGLE_OAUTH_CLIENT_ID", "")
+GOOGLE_OAUTH_CLIENT_ID = _get_env("GOOGLE_OAUTH_CLIENT_ID", "")
 
 FILE_UPLOAD_HANDLERS = [
     "django.core.files.uploadhandler.MemoryFileUploadHandler",
@@ -112,9 +136,9 @@ WSGI_APPLICATION = 'backend.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-is_dev = os.getenv('DJANGO_ENV') == 'development'
-db_url = urlparse(os.getenv("LOCAL_DB") if is_dev else os.getenv('DATABASE_URL'))
-is_local = db_url.hostname in ('localhost', '127.0.0.1', None)
+db_url = urlparse(_get_env("LOCAL_DB") if is_dev else _get_env("DATABASE_URL"))
+is_local = db_url.hostname in ('localhost', '127.0.0.1', 'db', None)
+db_sslmode = _get_env("DB_SSLMODE").lower() or ('disable' if is_local else 'require')
 
 DATABASES = {
     'default': {
@@ -123,12 +147,11 @@ DATABASES = {
         'USER': db_url.username,
         'PASSWORD': db_url.password,
         'HOST': db_url.hostname,
-        'PORT': 5432,
+        'PORT': db_url.port or 5432,
         'CONN_MAX_AGE': 600,
         'CONN_HEALTH_CHECKS': True,
-        'ssl_require': True,
         'OPTIONS': {
-            'sslmode': 'disable' if is_local else 'require',
+            'sslmode': db_sslmode,
         },
     }
 }
@@ -186,17 +209,19 @@ STATIC_URL = 'static/'
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-_EMAIL_USER = os.getenv("EMAIL_USER", "").strip()
-_EMAIL_APP_PASSWORD = os.getenv("EMAIL_APP_PASSWORD", "").replace(" ", "").strip()
-_EMAIL_PORT = int(os.getenv("EMAIL_PORT", "465"))
-FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
+_EMAIL_USER = _get_env("EMAIL_USER", "").strip()
+_EMAIL_APP_PASSWORD = _get_env("EMAIL_APP_PASSWORD", "").replace(" ", "").strip()
+_EMAIL_PORT = int(_get_env("EMAIL_PORT", "465").strip())
+FRONTEND_URL = _get_env("FRONTEND_URL", "http://localhost:5173").strip().rstrip("/")
+if FRONTEND_URL and FRONTEND_URL not in CORS_ALLOWED_ORIGINS:
+    CORS_ALLOWED_ORIGINS.append(FRONTEND_URL)
 
 if _EMAIL_USER and _EMAIL_APP_PASSWORD:
     MAILERS = {
         "default": {
             "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
             "OPTIONS": {
-                "host": os.getenv("EMAIL_HOST", "smtp.gmail.com"),
+                "host": _get_env("EMAIL_HOST", "smtp.gmail.com").strip(),
                 "port": _EMAIL_PORT,
                 "username": _EMAIL_USER,
                 "password": _EMAIL_APP_PASSWORD,
@@ -217,22 +242,22 @@ else:
 
 
 # Realtime Socket.IO bridge settings
-REALTIME_ENABLED = os.getenv("REALTIME_ENABLED", "true").strip().lower() not in (
+REALTIME_ENABLED = _get_env("REALTIME_ENABLED", "true").strip().lower() not in (
     "0",
     "false",
     "no",
     "off",
 )
 REALTIME_SERVER_URL = (
-    os.getenv("REALTIME_SERVER_URL")
-    or os.getenv("NODE_SERVER_URL")
+    _get_env("REALTIME_SERVER_URL")
+    or _get_env("NODE_SERVER_URL")
     or "http://127.0.0.1:3000"
-).rstrip("/")
-NODE_INTERNAL_SECRET = os.getenv("NODE_INTERNAL_SECRET", "")
+).strip().rstrip("/")
+NODE_INTERNAL_SECRET = _get_env("NODE_INTERNAL_SECRET", "")
 REALTIME_INTERNAL_SECRET = (
-    os.getenv("REALTIME_INTERNAL_SECRET")
+    _get_env("REALTIME_INTERNAL_SECRET")
     or NODE_INTERNAL_SECRET
     or SECRET_KEY
     or "workpilot-dev-internal-secret"
 )
-REALTIME_TIMEOUT_SECONDS = float(os.getenv("REALTIME_TIMEOUT_SECONDS", "2.5"))
+REALTIME_TIMEOUT_SECONDS = float(_get_env("REALTIME_TIMEOUT_SECONDS", "2.5").strip())

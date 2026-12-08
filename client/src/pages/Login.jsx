@@ -240,11 +240,18 @@ const Login = () => {
                 // Handle Django REST Framework validation errors
                 let errorMessage = "Unable to create account.";
 
-                if (errorData?.detail) {
+                if (typeof errorData === "string") {
+                    const trimmed = errorData.trim();
+                    if (trimmed && !trimmed.startsWith("<")) {
+                        errorMessage = trimmed;
+                    } else if (error.message) {
+                        errorMessage = error.message;
+                    }
+                } else if (errorData?.detail) {
                     errorMessage = errorData.detail;
                 } else if (errorData?.message) {
                     errorMessage = errorData.message;
-                } else if (errorData) {
+                } else if (errorData && typeof errorData === "object") {
                     errorMessage = Object.entries(errorData)
                         .map(([field, messages]) => {
                             const message = Array.isArray(messages)

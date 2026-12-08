@@ -9,7 +9,7 @@ class UserManager(UserManager):
     
     def create_user(self, email, password=None, **extra_fields):
         if not email:
-            return ValueError("Email address is require")
+            raise ValueError("Email address is required.")
         
         email = self.normalize_email(email)
         

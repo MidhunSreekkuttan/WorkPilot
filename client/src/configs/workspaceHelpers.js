@@ -3,14 +3,21 @@ import { upsertWorkspaceIntoCaches } from "./realtimeCache";
 export const extractApiError = (error, fallback) => {
   const data = error?.response?.data;
   if (!data) return fallback;
+  if (typeof data === "string") {
+    const trimmed = data.trim();
+    if (!trimmed || trimmed.startsWith("<")) return fallback;
+    return trimmed;
+  }
   if (typeof data.detail === "string") return data.detail;
   if (typeof data.message === "string") return data.message;
   if (Array.isArray(data) && data[0]) return String(data[0]);
-  const firstKey = Object.keys(data)[0];
-  if (firstKey) {
-    const val = data[firstKey];
-    if (Array.isArray(val) && val[0]) return String(val[0]);
-    if (typeof val === "string") return val;
+  if (typeof data === "object") {
+    const firstKey = Object.keys(data)[0];
+    if (firstKey) {
+      const val = data[firstKey];
+      if (Array.isArray(val) && val[0]) return String(val[0]);
+      if (typeof val === "string") return val;
+    }
   }
   return fallback;
 };
