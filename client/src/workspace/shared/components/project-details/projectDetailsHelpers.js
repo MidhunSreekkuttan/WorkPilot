@@ -74,6 +74,14 @@ export const getRoleLabel = (actor) => {
   return actor.email || "";
 };
 
+export const PROJECT_STATUS_OPTIONS = [
+  { id: "active", label: "Active" },
+  { id: "draft", label: "Draft" },
+  { id: "on_hold", label: "On Hold" },
+  { id: "completed", label: "Completed" },
+  { id: "archived", label: "Archived" },
+];
+
 export const getProjectStatusStyle = (status) => {
   switch (status) {
     case "completed":
@@ -90,6 +98,12 @@ export const getProjectStatusStyle = (status) => {
       return {
         badgeClass: "badge-review",
         barColor: "from-brand-cyan to-sky-400",
+      };
+    case "archived":
+      return {
+        badgeClass:
+          "bg-surface-container-highest text-text-muted border border-outline-variant/50",
+        barColor: "from-text-placeholder/60 to-text-placeholder/40",
       };
     default:
       return {

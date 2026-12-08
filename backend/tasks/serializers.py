@@ -5,6 +5,7 @@ from django.utils import timezone
 from workspaces.models import WorkspaceMembership
 from workspaces.serializers import serialize_workspace_actor
 from .models import Task, TaskComment, TaskAttachment
+from .permissions import validate_task_status_transition
 
 class TaskSerializer(serializers.ModelSerializer):
     short_code = serializers.SerializerMethodField()
@@ -131,7 +132,18 @@ class TaskWriteSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Assignee must be an active member of this project.")
         
         return membership
-    
+
+    def validate(self, attrs):
+        membership = self.context.get("membership")
+        if membership is not None and "status" in attrs:
+            current_status = self.instance.status if self.instance is not None else None
+            validate_task_status_transition(
+                membership=membership,
+                current_status=current_status,
+                new_status=attrs["status"],
+            )
+        return attrs
+
     def create(self, validated_data):
         
         assigned_to = validated_data.pop("assigned_to_id", None)
@@ -179,6 +191,16 @@ class TaskStatusUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Task
         fields = ["status"]
+
+    def validate(self, attrs):
+        membership = self.context.get("membership")
+        if membership is not None and self.instance is not None and "status" in attrs:
+            validate_task_status_transition(
+                membership=membership,
+                current_status=self.instance.status,
+                new_status=attrs["status"],
+            )
+        return attrs
         
 class TaskCommentSerializer(serializers.ModelSerializer):
     

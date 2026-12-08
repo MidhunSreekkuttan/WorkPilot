@@ -11,6 +11,12 @@ import {
   FaSearch,
   FaTasks,
 } from "react-icons/fa";
+import {
+  TASK_LOCKED_TOOLTIP,
+  canUserUpdateTaskStatus,
+  getTaskSelectOptions,
+  isTaskCompletedLocked,
+} from "../../../../configs/taskHelpers";
 import { PrimaryBtn, SecondaryBtn } from "../../../../configs/UseBtn";
 import { extractApiError } from "../../../../configs/workspaceHelpers";
 import { TaskStreamSkeleton } from "../WorkspaceLoaders";
@@ -24,9 +30,11 @@ import {
   getTaskStatusStyle,
 } from "./projectDetailsHelpers";
 
-const KanbanAuditCard = memo(({ task, onInspect }) => {
+const KanbanAuditCard = memo(({ task, isManager = false, onInspect }) => {
   const priStyle = getTaskPriorityStyle(task.priority);
   const dueLabel = formatDateOnly(task.dueDate);
+  const isCompletedLocked =
+    task.isMine && isTaskCompletedLocked(task, isManager);
 
   return (
     <button
@@ -43,7 +51,13 @@ const KanbanAuditCard = memo(({ task, onInspect }) => {
           )}
           {priStyle.label}
         </span>
-        <span className="text-xs font-mono text-text-muted font-semibold">
+        <span className="inline-flex items-center gap-1.5 text-xs font-mono text-text-muted font-semibold">
+          {isCompletedLocked && (
+            <FaLock
+              title={TASK_LOCKED_TOOLTIP}
+              className="text-[10px] text-brand-emerald"
+            />
+          )}
           #{task.shortCode}
         </span>
       </div>
@@ -103,13 +117,26 @@ const KanbanAuditCard = memo(({ task, onInspect }) => {
 
 KanbanAuditCard.displayName = "KanbanAuditCard";
 
-const ListAuditRow = memo(({ task, onInspect }) => {
-  const stStyle = getTaskStatusStyle(task.status);
-  const priStyle = getTaskPriorityStyle(task.priority);
-  const dueLabel = formatDateTime(task.dueDate);
-  const createdLabel = formatDateOnly(task.createdAt);
-  const updatedLabel = formatRelativeTime(task.updatedAt);
-  const completedLabel = formatDateTime(task.completedAt);
+const ListAuditRow = memo(
+  ({
+    task,
+    isManager = false,
+    isBusy = false,
+    onInspect,
+    onChangeTaskStatus,
+  }) => {
+    const stStyle = getTaskStatusStyle(task.status);
+    const priStyle = getTaskPriorityStyle(task.priority);
+    const dueLabel = formatDateTime(task.dueDate);
+    const createdLabel = formatDateOnly(task.createdAt);
+    const updatedLabel = formatRelativeTime(task.updatedAt);
+    const completedLabel = formatDateTime(task.completedAt);
+    const canEditStatus =
+      Boolean(onChangeTaskStatus) && (isManager || task.isMine);
+    const isStatusLocked = isTaskCompletedLocked(task, isManager);
+    const canModifyStatus =
+      canEditStatus && canUserUpdateTaskStatus(task, isManager);
+    const statusOptions = getTaskSelectOptions(task.status, isManager);
 
   return (
     <div className="p-4 sm:p-5 flex flex-col gap-4 hover:bg-card/30 dark:hover:bg-surface-container-low/60 transition-colors">
@@ -152,14 +179,45 @@ const ListAuditRow = memo(({ task, onInspect }) => {
           </p>
         </div>
 
-        <SecondaryBtn
-          type="button"
-          onClick={() => onInspect(task)}
-          text="Inspect Audit"
-          icon={<FaEye className="text-xs text-brand-cyan" />}
-          position="left"
-          className="px-3.5 py-1.5 rounded-xl text-xs shrink-0 self-start"
-        />
+        <div className="flex flex-wrap items-center gap-2 shrink-0 self-start">
+          {canEditStatus && (
+            <div className="inline-flex items-center gap-1.5">
+              <select
+                aria-label={`Set status for ${task.title}`}
+                value={task.status}
+                disabled={isBusy || !canModifyStatus}
+                title={isStatusLocked ? TASK_LOCKED_TOOLTIP : undefined}
+                onChange={(e) => onChangeTaskStatus(task, e.target.value)}
+                className="h-8 px-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/50 text-xs font-mono text-text-main focus:outline-none focus:border-brand-orange cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {statusOptions.map((st) => (
+                  <option
+                    key={st.id}
+                    value={st.id}
+                    disabled={st.disabled}
+                  >
+                    {st.label}
+                  </option>
+                ))}
+              </select>
+              {isStatusLocked && (
+                <FaLock
+                  title={TASK_LOCKED_TOOLTIP}
+                  className="text-xs text-brand-emerald"
+                />
+              )}
+            </div>
+          )}
+
+          <SecondaryBtn
+            type="button"
+            onClick={() => onInspect(task)}
+            text="Inspect Audit"
+            icon={<FaEye className="text-xs text-brand-cyan" />}
+            position="left"
+            className="px-3.5 py-1.5 rounded-xl text-xs"
+          />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3 rounded-xl bg-surface-container-lowest border border-outline-variant/30">
@@ -226,6 +284,8 @@ const ProjectTasksView = memo(
     tasksForbidden,
     isTasksError,
     tasksError,
+    pendingTaskIds,
+    onChangeTaskStatus,
     onSearchChange,
     onStatusFilterChange,
     onPriorityFilterChange,
@@ -355,8 +415,9 @@ const ProjectTasksView = memo(
           <div className="pt-2.5 border-t border-outline-variant/30 flex flex-wrap items-center justify-between gap-2 text-xs text-text-muted">
             <span className="inline-flex items-center gap-1.5 font-mono">
               <FaLock className="text-[10px] text-brand-cyan" />
-              Read-only task audit view — status changes are performed in{" "}
-              <strong className="text-text-main">{tasksCtaLabel}</strong>.
+              {isManager
+                ? "Manager control active — update any project task status or inspect full audit details."
+                : "Assigned tasks can be updated here (In Review, Blocked, and reopening Completed tasks require a manager)."}
             </span>
             <button
               type="button"
@@ -460,6 +521,7 @@ const ProjectTasksView = memo(
                         <KanbanAuditCard
                           key={task.id}
                           task={task}
+                          isManager={isManager}
                           onInspect={onInspectTask}
                         />
                       ))
@@ -479,7 +541,10 @@ const ProjectTasksView = memo(
               <ListAuditRow
                 key={task.id}
                 task={task}
+                isManager={isManager}
+                isBusy={Boolean(pendingTaskIds?.has(task.id))}
                 onInspect={onInspectTask}
+                onChangeTaskStatus={onChangeTaskStatus}
               />
             ))}
           </div>

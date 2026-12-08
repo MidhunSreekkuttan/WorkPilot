@@ -4,7 +4,10 @@ import {
   FaCheck,
   FaDownload,
   FaExclamationTriangle,
+  FaFolderOpen,
+  FaLock,
   FaPaperclip,
+  FaPen,
   FaPlus,
   FaRegCommentDots,
   FaSpinner,
@@ -12,11 +15,18 @@ import {
   FaUserPlus,
 } from "react-icons/fa";
 import { toast } from "react-toastify";
+import {
+  TASK_LOCKED_TOOLTIP,
+  canUserUpdateTaskStatus,
+  getTaskSelectOptions,
+  isTaskCompletedLocked,
+} from "../../../../configs/taskHelpers";
 import { GhostBtn, PrimaryBtn } from "../../../../configs/UseBtn";
 import { InspectorListSkeleton } from "../WorkspaceLoaders";
 import { ActorIdentity } from "./ProjectSharedUI";
 import {
   KANBAN_COLUMNS,
+  PROJECT_STATUS_OPTIONS,
   formatDateTime,
   formatFileSize,
   formatRelativeTime,
@@ -33,7 +43,9 @@ export const InspectTaskModal = memo(
     isManager = false,
     projectMembers = [],
     isUpdatingAssignee = false,
+    isUpdatingStatus = false,
     onChangeAssignee,
+    onChangeTaskStatus,
     inspectedAttachments,
     inspectedComments,
     isAttachmentsLoading,
@@ -42,6 +54,16 @@ export const InspectTaskModal = memo(
     onNavigateTasks,
   }) => {
     if (!inspectedTask) return null;
+
+    const canEditTaskStatus =
+      Boolean(onChangeTaskStatus) && (isManager || inspectedTask.isMine);
+    const isStatusLocked = isTaskCompletedLocked(inspectedTask, isManager);
+    const canModifyStatus =
+      canEditTaskStatus && canUserUpdateTaskStatus(inspectedTask, isManager);
+    const statusOptions = getTaskSelectOptions(
+      inspectedTask.status,
+      isManager
+    );
 
     return (
       <div
@@ -146,6 +168,47 @@ export const InspectTaskModal = memo(
                   </select>
                 )}
               </div>
+
+              {canEditTaskStatus && (
+                <div className="sm:col-span-2 pt-3 border-t border-outline-variant/25 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-[10px] font-mono uppercase text-text-muted">
+                      Workflow Status Control
+                    </span>
+                    {isStatusLocked && (
+                      <span className="text-[11px] font-mono text-brand-emerald inline-flex items-center gap-1.5">
+                        <FaLock className="text-[9px]" />
+                        {TASK_LOCKED_TOOLTIP}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <select
+                      aria-label={`Change status for ${inspectedTask.title}`}
+                      disabled={isUpdatingStatus || !canModifyStatus}
+                      title={isStatusLocked ? TASK_LOCKED_TOOLTIP : undefined}
+                      value={inspectedTask.status}
+                      onChange={(e) =>
+                        onChangeTaskStatus(inspectedTask, e.target.value)
+                      }
+                      className="input-kinetic py-1.5 text-xs font-mono bg-panel dark:bg-surface-container disabled:opacity-60 disabled:cursor-not-allowed w-auto min-w-[160px]"
+                    >
+                      {statusOptions.map((st) => (
+                        <option
+                          key={st.id}
+                          value={st.id}
+                          disabled={st.disabled}
+                        >
+                          {st.label}
+                        </option>
+                      ))}
+                    </select>
+                    {isUpdatingStatus && (
+                      <FaSpinner className="text-xs text-brand-orange animate-spin" />
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
@@ -680,3 +743,187 @@ export const RemoveContributorConfirmModal = memo(
 );
 
 RemoveContributorConfirmModal.displayName = "RemoveContributorConfirmModal";
+
+export const EditProjectModal = memo(
+  ({ project, isPending, onClose, onSave }) => {
+    const [name, setName] = useState(() => project?.name || "");
+    const [description, setDescription] = useState(
+      () => project?.description || ""
+    );
+    const [projectStatus, setProjectStatus] = useState(
+      () => project?.status || "active"
+    );
+    const [startDate, setStartDate] = useState(
+      () => project?.start_date || ""
+    );
+    const [dueDate, setDueDate] = useState(() => project?.due_date || "");
+
+    const handleSubmit = (e) => {
+      e.preventDefault();
+      if (isPending) return;
+      const trimmedName = name.trim();
+      if (!trimmedName) {
+        toast.error("Project name cannot be empty.");
+        return;
+      }
+      if (startDate && dueDate && dueDate < startDate) {
+        toast.error("Due date cannot be earlier than start date.");
+        return;
+      }
+
+      onSave({
+        name: trimmedName,
+        description: description.trim(),
+        status: projectStatus,
+        start_date: startDate || null,
+        due_date: dueDate || null,
+      });
+    };
+
+    return (
+      <div
+        onClick={(e) => {
+          if (e.target === e.currentTarget && !isPending) onClose();
+        }}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="edit-project-modal-title"
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+      >
+        <div className="relative w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl overflow-hidden">
+          <div className="px-6 pt-6 pb-4 flex items-center justify-between border-b border-outline-variant/30">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-brand-cyan/15 border border-brand-cyan/30 text-brand-cyan flex items-center justify-center">
+                <FaFolderOpen className="text-sm" />
+              </div>
+              <div>
+                <h3
+                  id="edit-project-modal-title"
+                  className="text-headline-sm font-bold text-text-main"
+                >
+                  Edit Project Details
+                </h3>
+                <p className="text-body-sm text-text-muted">
+                  Update project lifecycle status, timeline, and scope.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              aria-label="Close edit project dialog"
+              disabled={isPending}
+              onClick={onClose}
+              className="text-text-muted hover:text-text-main p-1.5 rounded-lg cursor-pointer disabled:opacity-50"
+            >
+              <FaTimes />
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmit} className="p-6 flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-label-md text-text-main">
+                Project Name <span className="text-brand-orange">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                maxLength={150}
+                disabled={isPending}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="input-kinetic bg-surface-container-lowest"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-label-md text-text-main">
+                Project Status
+              </label>
+              <select
+                aria-label="Edit project status"
+                disabled={isPending}
+                value={projectStatus}
+                onChange={(e) => setProjectStatus(e.target.value)}
+                className="input-kinetic bg-surface-container-lowest"
+              >
+                {PROJECT_STATUS_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="flex flex-col gap-1.5">
+                <label className="text-label-md text-text-main">
+                  Start Date
+                </label>
+                <input
+                  type="date"
+                  disabled={isPending}
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="input-kinetic bg-surface-container-lowest"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label className="text-label-md text-text-main">
+                  Target Due Date
+                </label>
+                <input
+                  type="date"
+                  disabled={isPending}
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                  className="input-kinetic bg-surface-container-lowest"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-label-md text-text-main">
+                Scope Summary
+              </label>
+              <textarea
+                rows={3}
+                disabled={isPending}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Describe key deliverables and project goals..."
+                className="w-full p-3 rounded-lg bg-surface-container-lowest border border-outline-variant text-text-main text-body-md focus:border-brand-orange focus:outline-none resize-none"
+              />
+            </div>
+
+            <div className="pt-4 mt-2 border-t border-outline-variant/30 flex items-center justify-end gap-2.5">
+              <GhostBtn
+                type="button"
+                disabled={isPending}
+                onClick={onClose}
+                text="Cancel"
+                className="px-4 py-2.5 rounded-lg"
+              />
+              <PrimaryBtn
+                type="submit"
+                disabled={isPending}
+                text={isPending ? "Saving..." : "Save Changes"}
+                icon={
+                  isPending ? (
+                    <FaSpinner className="text-xs animate-spin" />
+                  ) : (
+                    <FaPen className="text-xs" />
+                  )
+                }
+                position="left"
+                className="px-5 py-2.5 rounded-lg disabled:opacity-60"
+              />
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
+);
+
+EditProjectModal.displayName = "EditProjectModal";

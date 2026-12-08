@@ -16,9 +16,18 @@ import {
 } from "react-icons/fa";
 import AxiosInstance from "../../../configs/AxiosInstance";
 import {
+    applyOptimisticTaskStatusInCaches,
+    restoreQuerySnapshot,
+    syncServerTaskInCaches,
+} from "../../../configs/realtimeCache";
+import {
+    TASK_LOCKED_TOOLTIP,
+    canUserUpdateTaskStatus,
     getTaskInvalidationKeys,
     invalidateAllTaskQueries,
+    requiresTaskCompletionConfirm,
 } from "../../../configs/taskHelpers";
+import TaskStatusConfirmModal from "../components/TaskStatusConfirmModal";
 import { PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
 import { extractApiError } from "../../../configs/workspaceHelpers";
 import { useSocket } from "../../../context/SocketContext";
@@ -78,6 +87,7 @@ const Workspace = () => {
     const [searchQuery, setSearchQuery] = useState(() => searchQueryParams.get("search-project") || "");
     const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
     const [pendingTaskIds, setPendingTaskIds] = useState(() => new Set());
+    const [pendingConfirmTask, setPendingConfirmTask] = useState(null);
 
     const handleSearchQuery = useCallback((searchQuery) => {
         setSearchQuery(searchQuery?.trim())
@@ -234,99 +244,24 @@ const Workspace = () => {
                     taskId: variables.taskId,
                     includeNotifications: true,
                 }),
-            onMutate: async ({ taskId, nextStatus }) => {
-                const queryKey = ["workspace-overview", workspaceId];
-                await queryClient.cancelQueries({ queryKey });
-
-                const previousOverview = queryClient.getQueryData(queryKey);
-                const nextCompleted = nextStatus === "completed";
-
-                queryClient.setQueryData(queryKey, (oldResponse) => {
-                    if (!oldResponse?.data) return oldResponse;
-                    const oldData = oldResponse.data;
-                    const oldTasks = Array.isArray(oldData.tasks)
-                        ? oldData.tasks
-                        : [];
-                    const targetTask = oldTasks.find(
-                        (t) => String(t.id) === String(taskId)
-                    );
-                    if (!targetTask) return oldResponse;
-
-                    const wasCompleted = Boolean(targetTask.completed);
-                    const delta =
-                        nextCompleted === wasCompleted ? 0 : nextCompleted ? 1 : -1;
-                    const oldKpis = oldData.kpis || {};
-                    const totalTasks = Number(oldKpis.total_tasks_count) || 0;
-                    const nextCompletedCount = Math.max(
-                        0,
-                        (Number(oldKpis.completed_tasks_count) || 0) + delta
-                    );
-                    const nextOpenCount = Math.max(0, totalTasks - nextCompletedCount);
-                    const nextRate =
-                        totalTasks > 0
-                            ? Math.round((nextCompletedCount / totalTasks) * 1000) / 10
-                            : 0;
-                    const myDelta = targetTask.is_mine ? -delta : 0;
-
-                    return {
-                        ...oldResponse,
-                        data: {
-                            ...oldData,
-                            tasks: oldTasks.map((t) =>
-                                String(t.id) === String(taskId)
-                                    ? {
-                                        ...t,
-                                        status: nextStatus,
-                                        status_display: nextCompleted
-                                            ? "Completed"
-                                            : "In Progress",
-                                        completed: nextCompleted,
-                                    }
-                                    : t
-                            ),
-                            projects: Array.isArray(oldData.projects)
-                                ? oldData.projects.map((p) => {
-                                    if (String(p.id) !== String(targetTask.project_id)) {
-                                        return p;
-                                    }
-                                    const pTotal = Number(p.tasks_total) || 0;
-                                    const pDone = Math.max(
-                                        0,
-                                        (Number(p.tasks_done) || 0) + delta
-                                    );
-                                    return {
-                                        ...p,
-                                        tasks_done: pDone,
-                                        progress:
-                                            pTotal > 0
-                                                ? Math.round((pDone / pTotal) * 100)
-                                                : 0,
-                                    };
-                                })
-                                : oldData.projects,
-                            kpis: {
-                                ...oldKpis,
-                                completed_tasks_count: nextCompletedCount,
-                                open_tasks_count: nextOpenCount,
-                                completion_rate: nextRate,
-                                my_pending_tasks: Math.max(
-                                    0,
-                                    (Number(oldKpis.my_pending_tasks) || 0) + myDelta
-                                ),
-                            },
-                        },
-                    };
-                });
-
-                return { previousOverview };
+            onMutate: async ({ projectId, taskId, nextStatus }) =>
+                applyOptimisticTaskStatusInCaches(queryClient, {
+                    workspaceId,
+                    projectId,
+                    taskId,
+                    nextStatus,
+                }),
+            onSuccess: (response, variables) => {
+                if (response?.data) {
+                    syncServerTaskInCaches(queryClient, {
+                        workspaceId,
+                        projectId: variables.projectId,
+                        task: response.data,
+                    });
+                }
             },
             onError: (err, _variables, context) => {
-                if (context?.previousOverview) {
-                    queryClient.setQueryData(
-                        ["workspace-overview", workspaceId],
-                        context.previousOverview
-                    );
-                }
+                restoreQuerySnapshot(queryClient, context?.snapshot);
                 toast.error(extractApiError(err, "Unable to update task status."));
             },
             onSettled: (_data, error, variables) => {
@@ -366,12 +301,8 @@ const Workspace = () => {
         }
     );
 
-    const handleToggleTask = useCallback(
-        (task) => {
-            if (!isManager && !task.isMine) return;
-            if (pendingTaskIds.has(task.id)) return;
-
-            const nextStatus = task.completed ? "in_progress" : "completed";
+    const executeToggleTask = useCallback(
+        (task, nextStatus) => {
             setPendingTaskIds((prev) => {
                 const updated = new Set(prev);
                 updated.add(task.id);
@@ -384,7 +315,28 @@ const Workspace = () => {
                 nextStatus,
             });
         },
-        [isManager, pendingTaskIds, toggleTaskMutation]
+        [toggleTaskMutation]
+    );
+
+    const handleToggleTask = useCallback(
+        (task) => {
+            if (!canUserUpdateTaskStatus(task, isManager)) {
+                if (!isManager && task.completed) {
+                    toast.info(TASK_LOCKED_TOOLTIP);
+                }
+                return;
+            }
+            if (pendingTaskIds.has(task.id)) return;
+
+            const nextStatus = task.completed ? "in_progress" : "completed";
+            if (requiresTaskCompletionConfirm(nextStatus, isManager)) {
+                setPendingConfirmTask({ task, nextStatus });
+                return;
+            }
+
+            executeToggleTask(task, nextStatus);
+        },
+        [executeToggleTask, isManager, pendingTaskIds]
     );
 
     const handleOpenAssignModal = useCallback(() => {
@@ -665,6 +617,23 @@ const Workspace = () => {
                         onCreateTask={createTaskMutation.mutate}
                     />
                 )}
+
+                <TaskStatusConfirmModal
+                    isOpen={Boolean(pendingConfirmTask)}
+                    taskTitle={pendingConfirmTask?.task?.title}
+                    taskShortCode={pendingConfirmTask?.task?.shortCode}
+                    isPending={Boolean(
+                        pendingConfirmTask &&
+                            pendingTaskIds.has(pendingConfirmTask.task?.id)
+                    )}
+                    onCancel={() => setPendingConfirmTask(null)}
+                    onConfirm={() => {
+                        if (!pendingConfirmTask) return;
+                        const { task, nextStatus } = pendingConfirmTask;
+                        setPendingConfirmTask(null);
+                        executeToggleTask(task, nextStatus);
+                    }}
+                />
             </div>
         </>
     );

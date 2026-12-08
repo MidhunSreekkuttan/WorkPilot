@@ -163,7 +163,6 @@ const WorkspaceProjects = () => {
 
   const { values, handleChange } = useForm({
     projectName: "",
-    projectStatus: "active",
     projectStartDate: "",
     projectDueDate: "",
     projectDesc: "",
@@ -232,9 +231,6 @@ const WorkspaceProjects = () => {
         handleChange({
           target: { name: "projectDueDate", value: "", type: "text" },
         });
-        handleChange({
-          target: { name: "projectStatus", value: "active", type: "text" },
-        });
         setSelectedMemberIds([]);
         setIsCreateModalOpen(false);
       },
@@ -271,7 +267,6 @@ const WorkspaceProjects = () => {
     createProjectMutation.mutate({
       name: trimmedName,
       description: values.projectDesc.trim(),
-      status: values.projectStatus,
       start_date: values.projectStartDate || null,
       due_date: values.projectDueDate || null,
       member_ids: selectedMemberIds,
@@ -906,23 +901,7 @@ const WorkspaceProjects = () => {
                   />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-label-md text-text-main">
-                      Initial Status
-                    </label>
-                    <select
-                      name="projectStatus"
-                      value={values.projectStatus}
-                      onChange={handleChange}
-                      className="input-kinetic"
-                    >
-                      <option value="active">Active</option>
-                      <option value="draft">Draft</option>
-                      <option value="on_hold">On Hold</option>
-                    </select>
-                  </div>
-
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="flex flex-col gap-1.5">
                     <label className="text-label-md text-text-main">
                       Start Date
@@ -949,6 +928,10 @@ const WorkspaceProjects = () => {
                     />
                   </div>
                 </div>
+
+                <p className="text-xs font-mono text-text-muted px-3 py-2 rounded-lg bg-surface-container-lowest border border-outline-variant/30">
+                  New projects start in <strong className="text-brand-orange">Active</strong> status automatically and can be updated anytime in Project Details.
+                </p>
 
                 <div className="flex flex-col gap-1.5">
                   <label className="text-label-md text-text-main">

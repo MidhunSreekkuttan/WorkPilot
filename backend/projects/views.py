@@ -203,17 +203,12 @@ class ProjectListCreateView(APIView):
         
 class ProjectDetailView(APIView):
     permission_classes = [IsAuthenticated, IsProjectMemberOrWorkspaceManager]
-    
-    def get(self, request, workspace_id, project_id):
-        membership = get_workspace_membership(request.user, workspace_id)
-        now = timezone.now()
 
-        project = get_object_or_404(
-            get_annotated_projects_queryset(membership.workspace, membership),
-            id=project_id
+    def _serialize_project_detail(self, project, membership):
+        now = timezone.now()
+        project.code = get_workspace_project_code_map(membership.workspace).get(
+            project.id
         )
-        require_project_member_or_manager(membership, project)
-        project.code = get_workspace_project_code_map(membership.workspace).get(project.id)
 
         project_tasks = list(
             Task.objects.filter(project=project).only(
@@ -292,8 +287,21 @@ class ProjectDetailView(APIView):
             recent_activities,
             many=True,
         ).data
+        return data
 
-        return Response(data, status=status.HTTP_200_OK)
+    def get(self, request, workspace_id, project_id):
+        membership = get_workspace_membership(request.user, workspace_id)
+
+        project = get_object_or_404(
+            get_annotated_projects_queryset(membership.workspace, membership),
+            id=project_id
+        )
+        require_project_member_or_manager(membership, project)
+
+        return Response(
+            self._serialize_project_detail(project, membership),
+            status=status.HTTP_200_OK,
+        )
     
     def patch(self, request, workspace_id, project_id):
         membership, project = get_workspace_project(
@@ -354,8 +362,18 @@ class ProjectDetailView(APIView):
             )
         
         annotated_project = get_annotated_projects_queryset(membership.workspace, membership).get(id=project.id)
-        
-        return Response(ProjectUpdateSerializer(annotated_project).data, status=status.HTTP_200_OK)
+
+        emit_project_membership_changed(
+            workspace=membership.workspace,
+            project=project,
+            action="updated",
+            actor_id=request.user.id,
+        )
+
+        return Response(
+            self._serialize_project_detail(annotated_project, membership),
+            status=status.HTTP_200_OK,
+        )
     
     def delete(self, request, workspace_id, project_id):
         membership, project = get_workspace_project(

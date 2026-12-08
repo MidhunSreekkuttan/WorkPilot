@@ -170,6 +170,7 @@ class ProjectCreateSerializer(serializers.ModelSerializer):
             "due_date",
             "member_ids",
         ]
+        read_only_fields = ["status"]
         
     def validate_name(self, value):
         value = value.strip()
@@ -196,9 +197,11 @@ class ProjectCreateSerializer(serializers.ModelSerializer):
         creator_membership = self.context["membership"]
         workspace = creator_membership.workspace
 
+        validated_data.pop("status", None)
         project = Project.objects.create(
             workspace=workspace,
             created_by=request.user,
+            status=Project.Status.ACTIVE,
             **validated_data
         )
 

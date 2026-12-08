@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Helmet } from "react-helmet-async";
 import { useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
@@ -14,24 +15,37 @@ import {
   FaFilter,
   FaFolderOpen,
   FaListUl,
+  FaLock,
   FaPaperclip,
   FaRegCommentDots,
   FaSearch,
   FaTimes,
 } from "react-icons/fa";
 import AxiosInstance from "../../../configs/AxiosInstance";
-import WorkspaceSkeleton from "../../shared/components/WorkspaceLoaders";
 import {
+  applyOptimisticTaskStatusInCaches,
+  restoreQuerySnapshot,
+  syncServerTaskInCaches,
+} from "../../../configs/realtimeCache";
+import WorkspaceSkeleton from "../../shared/components/WorkspaceLoaders";
+import TaskStatusConfirmModal from "../../shared/components/TaskStatusConfirmModal";
+import {
+  MANAGER_ONLY_TASK_STATUSES,
+  TASK_LOCKED_TOOLTIP,
   TASK_PRIORITY_OPTIONS,
   TASK_STATUS_COLUMNS,
   adaptTaskRecord,
+  canUserUpdateTaskStatus,
   formatDateOnly,
   formatDateTime,
   getNextCycleStatus,
   getNextStatusActionLabel,
-  getTaskPriorityStyle,
-  getTaskStatusStyle,
   getTaskInvalidationKeys,
+  getTaskPriorityStyle,
+  getTaskSelectOptions,
+  getTaskStatusStyle,
+  isTaskCompletedLocked,
+  requiresTaskCompletionConfirm,
 } from "../../../configs/taskHelpers";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
 import { extractApiError } from "../../../configs/workspaceHelpers";
@@ -47,7 +61,11 @@ const MyTasks = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { userData } = useGlobalUserContext();
+  const queryClient = useQueryClient();
   const outletContext = useOutletContext() || {};
+  const rawRole = outletContext.role || "member";
+  const normalizedRole = Array.isArray(rawRole) ? rawRole[0] : rawRole;
+  const isManager = normalizedRole === "manager";
   const workspaceName =
     outletContext.workspace?.name || `Workspace #${workspaceId}`;
 
@@ -57,6 +75,7 @@ const MyTasks = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTaskId, setActiveTaskId] = useState(null);
   const [pendingTaskIds, setPendingTaskIds] = useState(() => new Set());
+  const [pendingConfirmTask, setPendingConfirmTask] = useState(null);
 
   const {
     data: tasksResponse,
@@ -84,13 +103,28 @@ const MyTasks = () => {
           taskId: variables.taskId,
           includeNotifications: true,
         }),
+      onMutate: async (variables) =>
+        applyOptimisticTaskStatusInCaches(queryClient, {
+          workspaceId,
+          projectId: variables.projectId,
+          taskId: variables.taskId,
+          nextStatus: variables.status,
+        }),
       onSuccess: (response, variables) => {
+        if (response?.data) {
+          syncServerTaskInCaches(queryClient, {
+            workspaceId,
+            projectId: variables.projectId,
+            task: response.data,
+          });
+        }
         toast.success(
           `Updated #${response?.data?.short_code || ""} to ${response?.data?.status_display || variables.status
           }.`
         );
       },
-      onError: (err) => {
+      onError: (err, _variables, context) => {
+        restoreQuerySnapshot(queryClient, context?.snapshot);
         toast.error(extractApiError(err, "Unable to update task status."));
       },
       onSettled: (_data, _error, variables) => {
@@ -116,9 +150,10 @@ const MyTasks = () => {
   };
 
   useEffect(() => {
-    document.body.style.overflow = effectiveTaskId ? "hidden" : "";
+    const anyModalOpen = Boolean(effectiveTaskId || pendingConfirmTask);
+    document.body.style.overflow = anyModalOpen ? "hidden" : "";
     const handleEsc = (e) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !pendingConfirmTask) {
         setActiveTaskId(null);
         if (searchParams.has("task")) {
           const nextParams = new URLSearchParams(searchParams);
@@ -132,7 +167,7 @@ const MyTasks = () => {
       document.body.style.overflow = "";
       window.removeEventListener("keydown", handleEsc);
     };
-  }, [effectiveTaskId, searchParams, setSearchParams]);
+  }, [effectiveTaskId, pendingConfirmTask, searchParams, setSearchParams]);
 
   if (isLoading) {
     return (
@@ -175,10 +210,7 @@ const MyTasks = () => {
   const activeTask =
     tasks.find((t) => t.id === String(effectiveTaskId)) || null;
 
-  const handleStatusChange = (task, nextStatus) => {
-    if (!nextStatus || task.status === nextStatus) return;
-    if (pendingTaskIds.has(task.id)) return;
-
+  const executeStatusUpdate = (task, nextStatus) => {
     setPendingTaskIds((prev) => {
       const next = new Set(prev);
       next.add(task.id);
@@ -190,6 +222,28 @@ const MyTasks = () => {
       taskId: task.id,
       status: nextStatus,
     });
+  };
+
+  const handleStatusChange = (task, nextStatus) => {
+    if (!nextStatus || task.status === nextStatus) return;
+    if (pendingTaskIds.has(task.id)) return;
+
+    if (!canUserUpdateTaskStatus(task, isManager)) {
+      toast.info(TASK_LOCKED_TOOLTIP);
+      return;
+    }
+
+    if (!isManager && MANAGER_ONLY_TASK_STATUSES.has(nextStatus)) {
+      toast.error("Only managers can set a task status to In Review or Blocked.");
+      return;
+    }
+
+    if (requiresTaskCompletionConfirm(nextStatus, isManager)) {
+      setPendingConfirmTask({ task, nextStatus });
+      return;
+    }
+
+    executeStatusUpdate(task, nextStatus);
   };
 
   const q = searchQuery.trim().toLowerCase();
@@ -554,52 +608,96 @@ const MyTasks = () => {
                       </div>
 
                       {/* Card Footer Actions */}
-                      <div className="pt-3 border-t border-outline-variant/30 flex flex-wrap items-center justify-between gap-2.5">
-                        <div className="flex items-center gap-2">
-                          <SecondaryBtn
-                            type="button"
-                            onClick={() => setActiveTaskId(task.id)}
-                            text="Comments & Files"
-                            icon={
-                              <FaRegCommentDots className="text-xs text-brand-cyan" />
-                            }
-                            position="left"
-                            className="px-3.5 py-2 rounded-xl text-xs"
-                          />
-                          <select
-                            aria-label={`Set status for ${task.title}`}
-                            value={task.status}
-                            disabled={isBusy}
-                            onChange={(e) =>
-                              handleStatusChange(task, e.target.value)
-                            }
-                            className="h-9 px-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/50 text-xs font-mono text-text-main focus:outline-none focus:border-brand-orange cursor-pointer disabled:opacity-60"
-                          >
-                            {TASK_STATUS_COLUMNS.map((st) => (
-                              <option key={st.id} value={st.id}>
-                                {st.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
+                      {(() => {
+                        const isLocked = isTaskCompletedLocked(task, isManager);
+                        const canUpdateStatus = canUserUpdateTaskStatus(
+                          task,
+                          isManager
+                        );
+                        const selectOptions = getTaskSelectOptions(
+                          task.status,
+                          isManager
+                        );
+                        const nextCycleStatus = getNextCycleStatus(
+                          task.status,
+                          isManager
+                        );
 
-                        <PrimaryBtn
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() =>
-                            handleStatusChange(
-                              task,
-                              getNextCycleStatus(task.status)
-                            )
-                          }
-                          text={
-                            isBusy
-                              ? "Updating..."
-                              : getNextStatusActionLabel(task.status)
-                          }
-                          className="px-4 py-2 rounded-xl text-xs disabled:opacity-60"
-                        />
-                      </div>
+                        return (
+                          <div className="pt-3 border-t border-outline-variant/30 flex flex-wrap items-center justify-between gap-2.5">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <SecondaryBtn
+                                type="button"
+                                onClick={() => setActiveTaskId(task.id)}
+                                text="Comments & Files"
+                                icon={
+                                  <FaRegCommentDots className="text-xs text-brand-cyan" />
+                                }
+                                position="left"
+                                className="px-3.5 py-2 rounded-xl text-xs"
+                              />
+                              <select
+                                aria-label={`Set status for ${task.title}`}
+                                value={task.status}
+                                disabled={isBusy || !canUpdateStatus}
+                                title={isLocked ? TASK_LOCKED_TOOLTIP : undefined}
+                                onChange={(e) =>
+                                  handleStatusChange(task, e.target.value)
+                                }
+                                className="h-9 px-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/50 text-xs font-mono text-text-main focus:outline-none focus:border-brand-orange cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                              >
+                                {selectOptions.map((st) => (
+                                  <option
+                                    key={st.id}
+                                    value={st.id}
+                                    disabled={st.disabled}
+                                  >
+                                    {st.label}
+                                  </option>
+                                ))}
+                              </select>
+                              {isLocked && (
+                                <span
+                                  title={TASK_LOCKED_TOOLTIP}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-brand-emerald/10 border border-brand-emerald/25 text-[11px] font-mono text-brand-emerald"
+                                >
+                                  <FaLock className="text-[9px]" />
+                                  Locked
+                                </span>
+                              )}
+                            </div>
+
+                            {nextCycleStatus ? (
+                              <PrimaryBtn
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  handleStatusChange(task, nextCycleStatus)
+                                }
+                                text={
+                                  isBusy
+                                    ? "Updating..."
+                                    : getNextStatusActionLabel(
+                                        task.status,
+                                        isManager
+                                      )
+                                }
+                                className="px-4 py-2 rounded-xl text-xs disabled:opacity-60"
+                              />
+                            ) : (
+                              <button
+                                type="button"
+                                disabled
+                                title={TASK_LOCKED_TOOLTIP}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-mono font-semibold bg-surface-container-highest border border-outline-variant/40 text-text-muted opacity-80 cursor-not-allowed"
+                              >
+                                <FaLock className="text-[10px]" />
+                                <span>Status Locked</span>
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   );
                 })
@@ -698,20 +796,41 @@ const MyTasks = () => {
                                   {dueLabel || "No due"}
                                 </span>
 
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleStatusChange(
-                                      task,
-                                      getNextCycleStatus(task.status)
+                                {(() => {
+                                  const nextCycleStatus = getNextCycleStatus(
+                                    task.status,
+                                    isManager
+                                  );
+                                  if (!nextCycleStatus) {
+                                    return (
+                                      <span
+                                        title={TASK_LOCKED_TOOLTIP}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-highest border border-outline-variant/40 text-text-muted text-[10px] font-mono font-semibold cursor-not-allowed"
+                                      >
+                                        <FaLock className="text-[9px]" />
+                                        Locked
+                                      </span>
                                     );
-                                  }}
-                                  className="px-2.5 py-1 rounded bg-brand-orange/15 hover:bg-brand-orange text-brand-orange hover:text-white text-[10px] font-mono font-bold transition-colors cursor-pointer disabled:opacity-50"
-                                >
-                                  {isBusy ? "..." : "Advance →"}
-                                </button>
+                                  }
+
+                                  return (
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleStatusChange(task, nextCycleStatus);
+                                      }}
+                                      className="px-2.5 py-1 rounded bg-brand-orange/15 hover:bg-brand-orange text-brand-orange hover:text-white text-[10px] font-mono font-bold transition-colors cursor-pointer disabled:opacity-50"
+                                    >
+                                      {isBusy
+                                        ? "..."
+                                        : nextCycleStatus === "completed"
+                                          ? "Complete ✓"
+                                          : "Advance →"}
+                                    </button>
+                                  );
+                                })()}
                               </div>
                             </div>
                           );
@@ -790,19 +909,40 @@ const MyTasks = () => {
                       Update Status
                     </label>
                     <select
+                      aria-label={`Update status for ${activeTask.title}`}
                       value={activeTask.status}
-                      disabled={pendingTaskIds.has(activeTask.id)}
+                      disabled={
+                        pendingTaskIds.has(activeTask.id) ||
+                        !canUserUpdateTaskStatus(activeTask, isManager)
+                      }
+                      title={
+                        isTaskCompletedLocked(activeTask, isManager)
+                          ? TASK_LOCKED_TOOLTIP
+                          : undefined
+                      }
                       onChange={(e) =>
                         handleStatusChange(activeTask, e.target.value)
                       }
-                      className="input-kinetic bg-panel h-9 text-xs font-mono"
+                      className="input-kinetic bg-panel h-9 text-xs font-mono disabled:opacity-60 disabled:cursor-not-allowed"
                     >
-                      {TASK_STATUS_COLUMNS.map((st) => (
-                        <option key={st.id} value={st.id}>
-                          {st.label}
-                        </option>
-                      ))}
+                      {getTaskSelectOptions(activeTask.status, isManager).map(
+                        (st) => (
+                          <option
+                            key={st.id}
+                            value={st.id}
+                            disabled={st.disabled}
+                          >
+                            {st.label}
+                          </option>
+                        )
+                      )}
                     </select>
+                    {isTaskCompletedLocked(activeTask, isManager) && (
+                      <p className="text-[11px] font-mono text-text-muted inline-flex items-center gap-1.5 mt-0.5">
+                        <FaLock className="text-[9px] text-brand-emerald shrink-0" />
+                        <span>{TASK_LOCKED_TOOLTIP}</span>
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -810,7 +950,7 @@ const MyTasks = () => {
                   workspaceId={workspaceId}
                   projectId={activeTask.projectId}
                   taskId={activeTask.id}
-                  isManager={false}
+                  isManager={isManager}
                   currentUserId={userData?.id}
                 />
 
@@ -839,6 +979,23 @@ const MyTasks = () => {
             </div>
           </div>
         )}
+
+        <TaskStatusConfirmModal
+          isOpen={Boolean(pendingConfirmTask)}
+          taskTitle={pendingConfirmTask?.task?.title}
+          taskShortCode={pendingConfirmTask?.task?.shortCode}
+          isPending={Boolean(
+            pendingConfirmTask &&
+              pendingTaskIds.has(pendingConfirmTask.task?.id)
+          )}
+          onCancel={() => setPendingConfirmTask(null)}
+          onConfirm={() => {
+            if (!pendingConfirmTask) return;
+            const { task, nextStatus } = pendingConfirmTask;
+            setPendingConfirmTask(null);
+            executeStatusUpdate(task, nextStatus);
+          }}
+        />
       </div>
     </>
   );

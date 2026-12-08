@@ -43,6 +43,7 @@ from .permissions import (
     get_task_context, 
     require_manager,
     require_assigned_member,
+    validate_task_status_transition,
 )
 
 from .serializers import (
@@ -354,8 +355,9 @@ class TaskDetailView(APIView):
                 data=request.data,
                 partial=True,
                 context={
-                    "request":request,
-                    "project":project
+                    "request": request,
+                    "project": project,
+                    "membership": membership,
                 }
             )
         else:
@@ -372,10 +374,20 @@ class TaskDetailView(APIView):
             serializer = TaskStatusUpdateSerializer(
                 task,
                 data=request.data,
-                partial=True
+                partial=True,
+                context={
+                    "membership": membership,
+                },
             )
                 
         serializer.is_valid(raise_exception=True)
+
+        if "status" in serializer.validated_data:
+            validate_task_status_transition(
+                membership=membership,
+                current_status=previous_status,
+                new_status=serializer.validated_data.get("status"),
+            )
             
         task = serializer.save()
             

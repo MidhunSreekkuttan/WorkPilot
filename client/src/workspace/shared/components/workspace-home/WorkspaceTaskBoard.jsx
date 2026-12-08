@@ -13,6 +13,11 @@ import {
     FaTasks,
     FaUsers,
 } from "react-icons/fa";
+import {
+    TASK_LOCKED_TOOLTIP,
+    canUserUpdateTaskStatus,
+    isTaskCompletedLocked,
+} from "../../../../configs/taskHelpers";
 import { GhostBtn, SecondaryBtn } from "../../../../configs/UseBtn";
 import MemberAvatar from "./MemberAvatar";
 import {
@@ -139,7 +144,8 @@ const ProjectMatrixCard = memo(({ project, onOpenProject }) => {
 ProjectMatrixCard.displayName = "ProjectMatrixCard";
 
 const SprintQueueRow = memo(({ task, isManager, isPending, onToggleTask }) => {
-    const canToggle = isManager || task.isMine;
+    const isCompletedLocked = isTaskCompletedLocked(task, isManager);
+    const canToggle = canUserUpdateTaskStatus(task, isManager);
     const isHighOrUrgent =
         task.priority === "high" || task.priority === "urgent";
 
@@ -163,6 +169,14 @@ const SprintQueueRow = memo(({ task, isManager, isPending, onToggleTask }) => {
                             />
                             <FaCheck className="absolute text-[9px] text-white opacity-0 peer-checked:opacity-100 pointer-events-none transition-opacity" />
                         </>
+                    ) : isCompletedLocked && task.isMine ? (
+                        <span
+                            title={TASK_LOCKED_TOOLTIP}
+                            aria-label={TASK_LOCKED_TOOLTIP}
+                            className="w-[18px] h-[18px] rounded bg-brand-emerald/20 border border-brand-emerald/45 flex items-center justify-center text-brand-emerald cursor-not-allowed"
+                        >
+                            <FaLock className="text-[9px]" />
+                        </span>
                     ) : (
                         <span
                             title="Assigned to another teammate"
@@ -218,11 +232,19 @@ const SprintQueueRow = memo(({ task, isManager, isPending, onToggleTask }) => {
                 )}
 
                 <span
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-medium ${getTaskStatusBadgeClass(
+                    title={
+                        isCompletedLocked && task.isMine
+                            ? TASK_LOCKED_TOOLTIP
+                            : undefined
+                    }
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-medium ${getTaskStatusBadgeClass(
                         task.status
                     )}`}
                 >
                     {task.statusDisplay}
+                    {isCompletedLocked && task.isMine && (
+                        <FaLock className="text-[9px]" />
+                    )}
                 </span>
 
                 {task.assignee ? (

@@ -7,10 +7,13 @@ import {
   FaClock,
   FaExclamationTriangle,
   FaEye,
+  FaPen,
   FaPlus,
+  FaSpinner,
   FaUserPlus,
 } from "react-icons/fa";
 import { PrimaryBtn, SecondaryBtn } from "../../../../configs/UseBtn";
+import { PROJECT_STATUS_OPTIONS } from "./projectDetailsHelpers";
 import { ActorIdentity, UserAvatar } from "./ProjectSharedUI";
 
 const ProjectHeader = memo(
@@ -29,11 +32,14 @@ const ProjectHeader = memo(
     progressPct,
     breakdownMetrics,
     isManager,
+    isUpdatingProject = false,
     tasksCtaLabel,
     onBackToProjects,
     onNavigateTasks,
     onOpenAssignModal,
     onOpenMemberModal,
+    onOpenEditModal,
+    onChangeProjectStatus,
   }) => {
     return (
       <section className="bg-panel dark:bg-surface-container rounded-2xl p-5 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-5">
@@ -48,11 +54,36 @@ const ProjectHeader = memo(
           </button>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`px-2.5 py-1 rounded-full text-xs font-mono font-semibold ${projectVisual.badgeClass}`}
-            >
-              {rawProject.status_display || rawProject.status}
-            </span>
+            {isManager && onChangeProjectStatus ? (
+              <div className="inline-flex items-center gap-1.5">
+                <select
+                  aria-label="Project status"
+                  value={rawProject.status}
+                  disabled={isUpdatingProject}
+                  onChange={(e) => onChangeProjectStatus(e.target.value)}
+                  className={`px-3 py-1 rounded-full text-xs font-mono font-semibold cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand-orange/40 disabled:opacity-60 ${projectVisual.badgeClass}`}
+                >
+                  {PROJECT_STATUS_OPTIONS.map((opt) => (
+                    <option
+                      key={opt.id}
+                      value={opt.id}
+                      className="bg-panel dark:bg-surface-container text-text-main"
+                    >
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                {isUpdatingProject && (
+                  <FaSpinner className="text-xs text-brand-orange animate-spin" />
+                )}
+              </div>
+            ) : (
+              <span
+                className={`px-2.5 py-1 rounded-full text-xs font-mono font-semibold ${projectVisual.badgeClass}`}
+              >
+                {rawProject.status_display || rawProject.status}
+              </span>
+            )}
 
             {rawProject.is_overdue ? (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-error/15 text-error border border-error/30 text-xs font-mono font-semibold">
@@ -160,11 +191,21 @@ const ProjectHeader = memo(
                   position="left"
                   className="px-4 py-2.5 rounded-xl text-label-md"
                 />
+                {onOpenEditModal && (
+                  <SecondaryBtn
+                    type="button"
+                    onClick={onOpenEditModal}
+                    text="Edit Project"
+                    icon={<FaPen className="text-[11px] text-brand-cyan" />}
+                    position="left"
+                    className="px-4 py-2.5 rounded-xl text-label-md"
+                  />
+                )}
               </div>
             ) : (
               <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs font-mono text-text-muted">
                 <FaEye className="text-brand-cyan text-sm" />
-                <span>Read-Only Audit • Manage status in My Tasks</span>
+                <span>Project Member • Update assigned tasks under role rules</span>
               </div>
             )}
           </div>

@@ -27,7 +27,100 @@ export const TASK_PRIORITY_OPTIONS = [
   { id: "low", label: "Low" },
 ];
 
-export const getNextCycleStatus = (status) => {
+export const MANAGER_ONLY_TASK_STATUSES = new Set(["in_review", "blocked"]);
+export const MEMBER_ALLOWED_TASK_STATUS_IDS = new Set([
+  "todo",
+  "in_progress",
+  "completed",
+]);
+export const TASK_LOCKED_TOOLTIP =
+  "Status locked — only a manager can reopen a completed task";
+export const TASK_COMPLETE_CONFIRM_MESSAGE =
+  "Mark this task as complete? Once completed, you won't be able to change its status again.";
+
+export const isTaskCompletedLocked = (taskOrStatus, isManager = false) => {
+  if (isManager) return false;
+  const status =
+    typeof taskOrStatus === "string" ? taskOrStatus : taskOrStatus?.status;
+  return status === "completed";
+};
+
+export const canUserUpdateTaskStatus = (taskOrStatus, isManager = false) => {
+  if (isManager) return true;
+  if (!taskOrStatus) return false;
+
+  const status =
+    typeof taskOrStatus === "string" ? taskOrStatus : taskOrStatus?.status;
+
+  if (
+    typeof taskOrStatus === "object" &&
+    taskOrStatus !== null &&
+    "isMine" in taskOrStatus &&
+    !taskOrStatus.isMine
+  ) {
+    return false;
+  }
+
+  return status !== "completed";
+};
+
+export const getAllowedTaskStatuses = (currentStatus, isManager = false) => {
+  if (isManager) return TASK_STATUS_COLUMNS;
+  if (currentStatus === "completed") return [];
+  return TASK_STATUS_COLUMNS.filter((st) =>
+    MEMBER_ALLOWED_TASK_STATUS_IDS.has(st.id)
+  );
+};
+
+export const getTaskSelectOptions = (currentStatus, isManager = false) => {
+  if (isManager) {
+    return TASK_STATUS_COLUMNS.map((st) => ({ ...st, disabled: false }));
+  }
+
+  if (currentStatus === "completed") {
+    return [{ id: "completed", label: "Completed", disabled: true }];
+  }
+
+  const allowedOptions = getAllowedTaskStatuses(currentStatus, false).map(
+    (st) => ({
+      ...st,
+      disabled: false,
+    })
+  );
+
+  if (currentStatus && !MEMBER_ALLOWED_TASK_STATUS_IDS.has(currentStatus)) {
+    const currentMeta = TASK_STATUS_COLUMNS.find(
+      (st) => st.id === currentStatus
+    );
+    if (currentMeta) {
+      return [{ ...currentMeta, disabled: true }, ...allowedOptions];
+    }
+  }
+
+  return allowedOptions;
+};
+
+export const requiresTaskCompletionConfirm = (
+  targetStatus,
+  isManager = false
+) => !isManager && targetStatus === "completed";
+
+export const getNextCycleStatus = (status, isManager = true) => {
+  if (!isManager) {
+    switch (status) {
+      case "todo":
+      case "blocked":
+        return "in_progress";
+      case "in_progress":
+      case "in_review":
+        return "completed";
+      case "completed":
+        return null;
+      default:
+        return "in_progress";
+    }
+  }
+
   switch (status) {
     case "todo":
     case "blocked":
@@ -43,7 +136,23 @@ export const getNextCycleStatus = (status) => {
   }
 };
 
-export const getNextStatusActionLabel = (status) => {
+export const getNextStatusActionLabel = (status, isManager = true) => {
+  if (!isManager) {
+    switch (status) {
+      case "todo":
+        return "Start Task →";
+      case "blocked":
+        return "Resume Task →";
+      case "in_progress":
+      case "in_review":
+        return "Mark Completed ✓";
+      case "completed":
+        return "Status Locked";
+      default:
+        return "Advance →";
+    }
+  }
+
   switch (status) {
     case "todo":
       return "Start Task →";

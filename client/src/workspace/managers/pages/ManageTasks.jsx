@@ -20,6 +20,11 @@ import {
 } from "react-icons/fa";
 import AxiosInstance from "../../../configs/AxiosInstance";
 import {
+  applyOptimisticTaskStatusInCaches,
+  restoreQuerySnapshot,
+  syncServerTaskInCaches,
+} from "../../../configs/realtimeCache";
+import {
   adaptTaskRecord,
   getTaskInvalidationKeys,
 } from "../../../configs/taskHelpers";
@@ -182,7 +187,23 @@ const ManageTasks = () => {
         });
       },
       refetchType: "all",
+      onMutate: async (variables) => {
+        if (!variables?.payload?.status) return null;
+        return applyOptimisticTaskStatusInCaches(queryClient, {
+          workspaceId,
+          projectId: variables.projectId,
+          taskId: variables.taskId,
+          nextStatus: variables.payload.status,
+        });
+      },
       onSuccess: (response, variables) => {
+        if (response?.data) {
+          syncServerTaskInCaches(queryClient, {
+            workspaceId,
+            projectId: variables.projectId,
+            task: response.data,
+          });
+        }
         if (variables.showSuccessToast) {
           toast.success(
             variables.successMessage ||
@@ -190,7 +211,8 @@ const ManageTasks = () => {
           );
         }
       },
-      onError: (err) => {
+      onError: (err, _variables, context) => {
+        restoreQuerySnapshot(queryClient, context?.snapshot);
         toast.error(extractApiError(err, "Unable to update task."));
       },
       onSettled: (_data, _error, variables) => {

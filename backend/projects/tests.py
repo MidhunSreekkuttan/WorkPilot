@@ -333,6 +333,82 @@ class WorkspaceProjectsAPITests(APITestCase):
         self.assertIsNone(overdue_task.assigned_to_id)
         self.assertEqual(done_task.assigned_to_id, self.member_membership.id)
 
+    def test_project_forced_active_creation_and_post_create_status_updates(self):
+        # Model default starts as active
+        model_default_project = Project.objects.create(
+            workspace=self.workspace,
+            name="Default Status Check",
+            created_by=self.manager_user,
+        )
+        self.assertEqual(model_default_project.status, Project.Status.ACTIVE)
+
+        # Even if client sends draft or on_hold on POST, server forces active
+        self.client.force_authenticate(user=self.manager_user)
+        for attempted_status, name in (
+            (Project.Status.DRAFT, "Ignored Draft Attempt"),
+            (Project.Status.ON_HOLD, "Ignored Hold Attempt"),
+            (Project.Status.ARCHIVED, "Ignored Archived Attempt"),
+        ):
+            create_resp = self.client.post(
+                self.projects_url,
+                data={
+                    "name": name,
+                    "status": attempted_status,
+                    "member_ids": [str(self.member_membership.id)],
+                },
+                format="json",
+            )
+            self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+            created_data = create_resp.json()
+            self.assertEqual(created_data["status"], Project.Status.ACTIVE)
+            self.assertEqual(created_data["status_display"], "Active")
+
+        target_project = Project.objects.get(
+            workspace=self.workspace,
+            name="Ignored Draft Attempt",
+        )
+        detail_url = reverse(
+            "project-detail",
+            kwargs={
+                "workspace_id": self.workspace.id,
+                "project_id": target_project.id,
+            },
+        )
+
+        # Regular member cannot update project status
+        self.client.force_authenticate(user=self.member_user)
+        member_patch = self.client.patch(
+            detail_url,
+            data={"status": Project.Status.ON_HOLD},
+            format="json",
+        )
+        self.assertEqual(member_patch.status_code, status.HTTP_403_FORBIDDEN)
+        target_project.refresh_from_db()
+        self.assertEqual(target_project.status, Project.Status.ACTIVE)
+
+        # Manager can update created project to every valid status in Project Details
+        self.client.force_authenticate(user=self.manager_user)
+        expected_displays = {
+            Project.Status.DRAFT: "Draft",
+            Project.Status.ON_HOLD: "On Hold",
+            Project.Status.COMPLETED: "Completed",
+            Project.Status.ARCHIVED: "Archived",
+            Project.Status.ACTIVE: "Active",
+        }
+        for next_status, expected_display in expected_displays.items():
+            patch_resp = self.client.patch(
+                detail_url,
+                data={"status": next_status},
+                format="json",
+            )
+            self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
+            patch_data = patch_resp.json()
+            self.assertEqual(patch_data["id"], str(target_project.id))
+            self.assertEqual(patch_data["status"], next_status)
+            self.assertEqual(patch_data["status_display"], expected_display)
+            target_project.refresh_from_db()
+            self.assertEqual(target_project.status, next_status)
+
 
 class ProjectDetailsAccessControlTests(APITestCase):
     def setUp(self):

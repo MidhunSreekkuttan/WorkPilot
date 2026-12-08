@@ -14,12 +14,26 @@ import {
   fetchProjectDiscussion,
   fetchProjectFiles,
 } from "../../../configs/projectDiscussionApi";
-import { getTaskInvalidationKeys } from "../../../configs/taskHelpers";
+import {
+  applyOptimisticProjectUpdateInCaches,
+  applyOptimisticTaskStatusInCaches,
+  restoreQuerySnapshot,
+  syncServerProjectInCaches,
+  syncServerTaskInCaches,
+} from "../../../configs/realtimeCache";
+import {
+  MANAGER_ONLY_TASK_STATUSES,
+  TASK_LOCKED_TOOLTIP,
+  canUserUpdateTaskStatus,
+  getTaskInvalidationKeys,
+  requiresTaskCompletionConfirm,
+} from "../../../configs/taskHelpers";
 import { PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
 import { extractApiError } from "../../../configs/workspaceHelpers";
 import { useGlobalUserContext } from "../../../context/GlobalUserContext";
 import { useSocket } from "../../../context/SocketContext";
 import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
+import TaskStatusConfirmModal from "../components/TaskStatusConfirmModal";
 import WorkspaceSkeleton from "../components/WorkspaceLoaders";
 import ProjectFilesTab from "../components/project-details/ProjectFilesTab";
 import ProjectHeader from "../components/project-details/ProjectHeader";
@@ -27,6 +41,7 @@ import ProjectMembersPanel from "../components/project-details/ProjectMembersPan
 import {
   AddContributorModal,
   AssignProjectTaskModal,
+  EditProjectModal,
   InspectTaskModal,
   RemoveContributorConfirmModal,
 } from "../components/project-details/ProjectModals";
@@ -66,7 +81,10 @@ const ProjectDetails = () => {
   const [inspectedTaskId, setInspectedTaskId] = useState(null);
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
   const [isMemberModalOpen, setIsMemberModalOpen] = useState(false);
+  const [isEditProjectModalOpen, setIsEditProjectModalOpen] = useState(false);
   const [contributorToRemove, setContributorToRemove] = useState(null);
+  const [pendingTaskIds, setPendingTaskIds] = useState(() => new Set());
+  const [pendingConfirmTask, setPendingConfirmTask] = useState(null);
 
   const handleSearchQuery = useCallback((searchQuery) => {
     setSearchQuery(searchQuery)
@@ -252,6 +270,99 @@ const ProjectDetails = () => {
     }
   );
 
+  const updateProjectMutation = useMutateApi(
+    (payload) =>
+      AxiosInstance.patch(
+        `/workspaces/${workspaceId}/projects/${projectId}/`,
+        payload
+      ),
+    {
+      invalidateKeys: [
+        ["project-details", workspaceId, projectId],
+        ["workspace-projects", workspaceId],
+        ["workspace-overview", workspaceId],
+        ["workspace-detail", workspaceId],
+        ["workspace"],
+        ["workspace-dashboard"],
+        ["dashboard"],
+        ["notifications-unread-count"],
+        ["notifications-feed"],
+      ],
+      refetchType: "all",
+      onMutate: async (payload) =>
+        applyOptimisticProjectUpdateInCaches(queryClient, {
+          workspaceId,
+          projectId,
+          updates: payload,
+        }),
+      onSuccess: (response, payload) => {
+        if (response?.data) {
+          syncServerProjectInCaches(queryClient, {
+            workspaceId,
+            project: response.data,
+          });
+        }
+        setIsEditProjectModalOpen(false);
+        const statusText = response?.data?.status_display || payload?.status;
+        toast.success(
+          statusText && Object.keys(payload || {}).length === 1 && payload.status
+            ? `Project status updated to ${statusText}.`
+            : "Project details updated."
+        );
+      },
+      onError: (err, _variables, context) => {
+        restoreQuerySnapshot(queryClient, context?.snapshot);
+        toast.error(extractApiError(err, "Unable to update project."));
+      },
+    }
+  );
+
+  const updateTaskStatusMutation = useMutateApi(
+    ({ taskId, status }) =>
+      AxiosInstance.patch(
+        `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/`,
+        { status }
+      ),
+    {
+      invalidateKeys: (_data, variables) =>
+        getTaskInvalidationKeys(workspaceId, projectId, {
+          taskId: variables.taskId,
+          includeNotifications: true,
+        }),
+      refetchType: "all",
+      onMutate: async ({ taskId, status }) =>
+        applyOptimisticTaskStatusInCaches(queryClient, {
+          workspaceId,
+          projectId,
+          taskId,
+          nextStatus: status,
+        }),
+      onSuccess: (response, variables) => {
+        if (response?.data) {
+          syncServerTaskInCaches(queryClient, {
+            workspaceId,
+            projectId,
+            task: response.data,
+          });
+        }
+        toast.success(
+          `Updated #${response?.data?.short_code || ""} to ${response?.data?.status_display || variables.status}.`
+        );
+      },
+      onError: (err, _variables, context) => {
+        restoreQuerySnapshot(queryClient, context?.snapshot);
+        toast.error(extractApiError(err, "Unable to update task status."));
+      },
+      onSettled: (_data, _error, variables) => {
+        setPendingTaskIds((prev) => {
+          const next = new Set(prev);
+          next.delete(String(variables.taskId));
+          return next;
+        });
+      },
+    }
+  );
+
   const removeMemberMutation = useMutateApi(
     (membershipId) =>
       AxiosInstance.delete(
@@ -274,16 +385,19 @@ const ProjectDetails = () => {
     const anyModalOpen = Boolean(
       isAssignModalOpen ||
       isMemberModalOpen ||
+      isEditProjectModalOpen ||
       contributorToRemove ||
-      inspectedTaskId
+      inspectedTaskId ||
+      pendingConfirmTask
     );
     document.body.style.overflow = anyModalOpen ? "hidden" : "";
 
     const handleEsc = (e) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !pendingConfirmTask) {
         setInspectedTaskId(null);
         if (!assignTaskMutation.isPending) setIsAssignModalOpen(false);
         if (!addMemberMutation.isPending) setIsMemberModalOpen(false);
+        if (!updateProjectMutation.isPending) setIsEditProjectModalOpen(false);
         if (!removeMemberMutation.isPending) setContributorToRemove(null);
       }
     };
@@ -296,10 +410,13 @@ const ProjectDetails = () => {
   }, [
     isAssignModalOpen,
     isMemberModalOpen,
+    isEditProjectModalOpen,
     contributorToRemove,
     inspectedTaskId,
+    pendingConfirmTask,
     assignTaskMutation.isPending,
     addMemberMutation.isPending,
+    updateProjectMutation.isPending,
     removeMemberMutation.isPending,
   ]);
 
@@ -503,6 +620,58 @@ const ProjectDetails = () => {
   const handleOpenMemberModal = useCallback(
     () => setIsMemberModalOpen(true),
     []
+  );
+  const handleOpenEditProjectModal = useCallback(() => {
+    if (!isManager) return;
+    setIsEditProjectModalOpen(true);
+  }, [isManager]);
+
+  const handleChangeProjectStatus = useCallback(
+    (nextStatus) => {
+      if (!isManager || !nextStatus || updateProjectMutation.isPending) return;
+      if (rawProject?.status === nextStatus) return;
+      updateProjectMutation.mutate({ status: nextStatus });
+    },
+    [isManager, rawProject?.status, updateProjectMutation]
+  );
+
+  const executeTaskStatusUpdate = useCallback(
+    (task, nextStatus) => {
+      setPendingTaskIds((prev) => {
+        const next = new Set(prev);
+        next.add(task.id);
+        return next;
+      });
+      updateTaskStatusMutation.mutate({ taskId: task.id, status: nextStatus });
+    },
+    [updateTaskStatusMutation]
+  );
+
+  const handleChangeTaskStatus = useCallback(
+    (task, nextStatus) => {
+      if (!task || !nextStatus || task.status === nextStatus) return;
+      if (pendingTaskIds.has(task.id)) return;
+
+      if (!canUserUpdateTaskStatus(task, isManager)) {
+        toast.info(TASK_LOCKED_TOOLTIP);
+        return;
+      }
+
+      if (!isManager && MANAGER_ONLY_TASK_STATUSES.has(nextStatus)) {
+        toast.error(
+          "Only managers can set a task status to In Review or Blocked."
+        );
+        return;
+      }
+
+      if (requiresTaskCompletionConfirm(nextStatus, isManager)) {
+        setPendingConfirmTask({ task, nextStatus });
+        return;
+      }
+
+      executeTaskStatusUpdate(task, nextStatus);
+    },
+    [executeTaskStatusUpdate, isManager, pendingTaskIds]
   );
   const handleToggleOnlyMine = useCallback(
     () => setOnlyMine((prev) => !prev),
@@ -722,11 +891,14 @@ const ProjectDetails = () => {
             progressPct={progressPct}
             breakdownMetrics={breakdownMetrics}
             isManager={isManager}
+            isUpdatingProject={updateProjectMutation.isPending}
             tasksCtaLabel={tasksCtaLabel}
             onBackToProjects={handleBackToProjects}
             onNavigateTasks={handleNavigateTasks}
             onOpenAssignModal={handleOpenAssignModal}
             onOpenMemberModal={handleOpenMemberModal}
+            onOpenEditModal={handleOpenEditProjectModal}
+            onChangeProjectStatus={handleChangeProjectStatus}
           />
 
           <ProjectNavigationTabs
@@ -748,6 +920,8 @@ const ProjectDetails = () => {
             <ProjectOverviewTab
               rawProject={rawProject}
               tasks={tasks}
+              isManager={isManager}
+              isUpdatingProject={updateProjectMutation.isPending}
               projectStartLabel={projectStartLabel}
               projectDueLabel={projectDueLabel}
               tasksDone={tasksDone}
@@ -766,6 +940,7 @@ const ProjectDetails = () => {
                     0
                   )
               }
+              onChangeProjectStatus={handleChangeProjectStatus}
               onSwitchTab={handleSelectTab}
               onInspectTask={handleInspectTask}
               sidebar={
@@ -800,6 +975,8 @@ const ProjectDetails = () => {
                 tasksForbidden={tasksForbidden}
                 isTasksError={isTasksError && !tasksResponse}
                 tasksError={tasksError}
+                pendingTaskIds={pendingTaskIds}
+                onChangeTaskStatus={handleChangeTaskStatus}
                 onSearchChange={handleSearchQuery}
                 onStatusFilterChange={setStatusFilter}
                 onPriorityFilterChange={setPriorityFilter}
@@ -845,7 +1022,11 @@ const ProjectDetails = () => {
           isManager={isManager}
           projectMembers={projectMembers}
           isUpdatingAssignee={updateTaskAssigneeMutation.isPending}
+          isUpdatingStatus={Boolean(
+            inspectedTask && pendingTaskIds.has(inspectedTask.id)
+          )}
           onChangeAssignee={handleChangeTaskAssignee}
+          onChangeTaskStatus={handleChangeTaskStatus}
           inspectedAttachments={inspectedAttachments}
           inspectedComments={inspectedComments}
           isAttachmentsLoading={isAttachmentsLoading && !taskAttachmentsResponse}
@@ -889,6 +1070,33 @@ const ProjectDetails = () => {
             onConfirm={removeMemberMutation.mutate}
           />
         )}
+
+        {isEditProjectModalOpen && isManager && (
+          <EditProjectModal
+            key={`edit-project-${projectId}-${rawProject.updated_at || rawProject.status}`}
+            project={rawProject}
+            isPending={updateProjectMutation.isPending}
+            onClose={() => setIsEditProjectModalOpen(false)}
+            onSave={updateProjectMutation.mutate}
+          />
+        )}
+
+        <TaskStatusConfirmModal
+          isOpen={Boolean(pendingConfirmTask)}
+          taskTitle={pendingConfirmTask?.task?.title}
+          taskShortCode={pendingConfirmTask?.task?.shortCode}
+          isPending={Boolean(
+            pendingConfirmTask &&
+              pendingTaskIds.has(pendingConfirmTask.task?.id)
+          )}
+          onCancel={() => setPendingConfirmTask(null)}
+          onConfirm={() => {
+            if (!pendingConfirmTask) return;
+            const { task, nextStatus } = pendingConfirmTask;
+            setPendingConfirmTask(null);
+            executeTaskStatusUpdate(task, nextStatus);
+          }}
+        />
       </div>
     </>
   );

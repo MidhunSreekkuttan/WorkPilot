@@ -8,11 +8,17 @@ import {
   FaTasks,
 } from "react-icons/fa";
 import { formatRelativeTime } from "../../../../configs/taskHelpers";
+import {
+  PROJECT_STATUS_OPTIONS,
+  getProjectStatusStyle,
+} from "./projectDetailsHelpers";
 
 const ProjectOverviewTab = memo(
   ({
     rawProject,
     tasks = [],
+    isManager = false,
+    isUpdatingProject = false,
     projectStartLabel,
     projectDueLabel,
     tasksDone = 0,
@@ -22,11 +28,13 @@ const ProjectOverviewTab = memo(
     unreadDiscussionCount = 0,
     lastDiscussionMessage = null,
     filesCount = 0,
+    onChangeProjectStatus,
     onSwitchTab,
     onInspectTask,
     sidebar,
   }) => {
     const previewTasks = tasks.slice(0, 5);
+    const projectVisual = getProjectStatusStyle(rawProject?.status);
 
     return (
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
@@ -42,11 +50,39 @@ const ProjectOverviewTab = memo(
                 </p>
               </div>
 
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-brand-emerald/10 border border-brand-emerald/25 text-brand-emerald font-mono text-xs font-semibold">
-                <FaCheckCircle className="text-[11px]" />
-                <span>
-                  {tasksDone}/{tasksTotal} completed ({progressPct}%)
-                </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {isManager && onChangeProjectStatus ? (
+                  <select
+                    aria-label="Update project status"
+                    value={rawProject?.status || "active"}
+                    disabled={isUpdatingProject}
+                    onChange={(e) => onChangeProjectStatus(e.target.value)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-mono font-semibold cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand-orange/40 disabled:opacity-60 ${projectVisual.badgeClass}`}
+                  >
+                    {PROJECT_STATUS_OPTIONS.map((opt) => (
+                      <option
+                        key={opt.id}
+                        value={opt.id}
+                        className="bg-panel dark:bg-surface-container text-text-main"
+                      >
+                        Status: {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span
+                    className={`px-2.5 py-1.5 rounded-xl text-xs font-mono font-semibold ${projectVisual.badgeClass}`}
+                  >
+                    {rawProject?.status_display || rawProject?.status || "Active"}
+                  </span>
+                )}
+
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-brand-emerald/10 border border-brand-emerald/25 text-brand-emerald font-mono text-xs font-semibold">
+                  <FaCheckCircle className="text-[11px]" />
+                  <span>
+                    {tasksDone}/{tasksTotal} completed ({progressPct}%)
+                  </span>
+                </div>
               </div>
             </div>
 

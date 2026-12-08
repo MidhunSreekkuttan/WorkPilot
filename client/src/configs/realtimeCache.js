@@ -1733,3 +1733,398 @@ export const createOptimisticFileDeleteHandlers = ({
     },
   };
 };
+
+const TASK_STATUS_LABEL_MAP = {
+  todo: "To Do",
+  in_progress: "In Progress",
+  in_review: "In Review",
+  blocked: "Blocked",
+  completed: "Completed",
+};
+
+const PROJECT_STATUS_LABEL_MAP = {
+  active: "Active",
+  draft: "Draft",
+  on_hold: "On Hold",
+  completed: "Completed",
+  archived: "Archived",
+};
+
+export const snapshotQueryKeys = (queryClient, queryKeys = []) =>
+  queryKeys.map((queryKey) => [queryKey, queryClient.getQueryData(queryKey)]);
+
+export const restoreQuerySnapshot = (queryClient, snapshot = []) => {
+  if (!Array.isArray(snapshot)) return;
+  for (const [queryKey, previousData] of snapshot) {
+    queryClient.setQueryData(queryKey, previousData);
+  }
+};
+
+const patchTaskRowStatus = (taskRow, { nextStatus, nextStatusDisplay }) => {
+  if (!taskRow) return taskRow;
+  const resolvedDisplay =
+    nextStatusDisplay || TASK_STATUS_LABEL_MAP[nextStatus] || taskRow.status_display;
+  const isCompleted = nextStatus === "completed";
+  return {
+    ...taskRow,
+    status: nextStatus,
+    status_display: resolvedDisplay,
+    completed: isCompleted,
+    completed_at: isCompleted
+      ? taskRow.completed_at || new Date().toISOString()
+      : null,
+  };
+};
+
+export const applyOptimisticTaskStatusInCaches = async (
+  queryClient,
+  { workspaceId, projectId, taskId, nextStatus, nextStatusDisplay = null }
+) => {
+  const wsIdStr = workspaceId ? String(workspaceId) : null;
+  const projIdStr = projectId ? String(projectId) : null;
+  const taskIdStr = taskId ? String(taskId) : null;
+  if (!wsIdStr || !taskIdStr || !nextStatus) return { snapshot: [] };
+
+  const queryKeys = [
+    ["my-tasks", wsIdStr],
+    ["workspace-tasks", wsIdStr],
+    ["workspace-overview", wsIdStr],
+  ];
+  if (projIdStr) {
+    queryKeys.push(
+      ["project-tasks", wsIdStr, projIdStr],
+      ["project-details", wsIdStr, projIdStr]
+    );
+  }
+
+  await Promise.all(
+    queryKeys.map((queryKey) => queryClient.cancelQueries({ queryKey }))
+  );
+
+  const snapshot = snapshotQueryKeys(queryClient, queryKeys);
+  const resolvedDisplay =
+    nextStatusDisplay || TASK_STATUS_LABEL_MAP[nextStatus] || nextStatus;
+  const nextCompleted = nextStatus === "completed";
+
+  const updateListResponse = (oldResponse) => {
+    if (!oldResponse || !Array.isArray(oldResponse.data)) return oldResponse;
+    let changed = false;
+    const nextList = oldResponse.data.map((row) => {
+      if (String(row?.id) !== taskIdStr) return row;
+      changed = true;
+      return patchTaskRowStatus(row, { nextStatus, nextStatusDisplay: resolvedDisplay });
+    });
+    return changed ? { ...oldResponse, data: nextList } : oldResponse;
+  };
+
+  queryClient.setQueryData(["my-tasks", wsIdStr], updateListResponse);
+  queryClient.setQueryData(["workspace-tasks", wsIdStr], updateListResponse);
+  if (projIdStr) {
+    queryClient.setQueryData(
+      ["project-tasks", wsIdStr, projIdStr],
+      updateListResponse
+    );
+  }
+
+  let previousTaskStatus = null;
+  queryClient.setQueryData(["workspace-overview", wsIdStr], (oldResponse) => {
+    if (!oldResponse?.data) return oldResponse;
+    const oldData = oldResponse.data;
+    const oldTasks = Array.isArray(oldData.tasks) ? oldData.tasks : [];
+    const targetTask = oldTasks.find((t) => String(t?.id) === taskIdStr);
+    if (!targetTask) return oldResponse;
+
+    previousTaskStatus = targetTask.status;
+    const wasCompleted =
+      Boolean(targetTask.completed) || targetTask.status === "completed";
+    const delta = nextCompleted === wasCompleted ? 0 : nextCompleted ? 1 : -1;
+    const oldKpis = oldData.kpis || {};
+    const totalTasks = Number(oldKpis.total_tasks_count) || 0;
+    const nextCompletedCount = Math.max(
+      0,
+      (Number(oldKpis.completed_tasks_count) || 0) + delta
+    );
+    const nextOpenCount = Math.max(0, totalTasks - nextCompletedCount);
+    const nextRate =
+      totalTasks > 0
+        ? Math.round((nextCompletedCount / totalTasks) * 1000) / 10
+        : 0;
+    const myDelta = targetTask.is_mine ? -delta : 0;
+    const myReviewDelta = targetTask.is_mine
+      ? (nextStatus === "in_review" ? 1 : 0) -
+        (previousTaskStatus === "in_review" ? 1 : 0)
+      : 0;
+
+    return {
+      ...oldResponse,
+      data: {
+        ...oldData,
+        tasks: oldTasks.map((t) =>
+          String(t?.id) === taskIdStr
+            ? patchTaskRowStatus(t, { nextStatus, nextStatusDisplay: resolvedDisplay })
+            : t
+        ),
+        projects: Array.isArray(oldData.projects)
+          ? oldData.projects.map((p) => {
+              if (String(p?.id) !== String(targetTask.project_id || projIdStr || "")) {
+                return p;
+              }
+              const pTotal = Number(p.tasks_total) || 0;
+              const pDone = Math.max(0, (Number(p.tasks_done) || 0) + delta);
+              return {
+                ...p,
+                tasks_done: pDone,
+                progress: pTotal > 0 ? Math.round((pDone / pTotal) * 100) : 0,
+              };
+            })
+          : oldData.projects,
+        kpis: {
+          ...oldKpis,
+          completed_tasks_count: nextCompletedCount,
+          open_tasks_count: nextOpenCount,
+          completion_rate: nextRate,
+          my_pending_tasks: Math.max(
+            0,
+            (Number(oldKpis.my_pending_tasks) || 0) + myDelta
+          ),
+          my_in_review_tasks: Math.max(
+            0,
+            (Number(oldKpis.my_in_review_tasks) || 0) + myReviewDelta
+          ),
+        },
+      },
+    };
+  });
+
+  if (projIdStr) {
+    const projectTasksEntry = snapshot.find(
+      ([k]) => k[0] === "project-tasks"
+    )?.[1];
+    const priorFromProjectTasks = Array.isArray(projectTasksEntry?.data)
+      ? projectTasksEntry.data.find((t) => String(t?.id) === taskIdStr)?.status
+      : null;
+    const prevStatusForProject = previousTaskStatus || priorFromProjectTasks;
+
+    if (prevStatusForProject && prevStatusForProject !== nextStatus) {
+      queryClient.setQueryData(
+        ["project-details", wsIdStr, projIdStr],
+        (oldResponse) => {
+          if (!oldResponse?.data) return oldResponse;
+          const oldProj = oldResponse.data;
+          const wasCompleted = prevStatusForProject === "completed";
+          const delta =
+            nextCompleted === wasCompleted ? 0 : nextCompleted ? 1 : -1;
+          const pTotal = Number(oldProj.tasks_total) || 0;
+          const pDone = Math.max(0, (Number(oldProj.tasks_done) || 0) + delta);
+          const prevBreakdown = oldProj.task_breakdown;
+          const nextBreakdown = prevBreakdown
+            ? {
+                ...prevBreakdown,
+                ...(prevStatusForProject in prevBreakdown
+                  ? {
+                      [prevStatusForProject]: Math.max(
+                        0,
+                        (Number(prevBreakdown[prevStatusForProject]) || 0) - 1
+                      ),
+                    }
+                  : {}),
+                ...(nextStatus in prevBreakdown
+                  ? {
+                      [nextStatus]:
+                        (Number(prevBreakdown[nextStatus]) || 0) + 1,
+                    }
+                  : {}),
+              }
+            : prevBreakdown;
+
+          return {
+            ...oldResponse,
+            data: {
+              ...oldProj,
+              tasks_done: pDone,
+              progress: pTotal > 0 ? Math.round((pDone / pTotal) * 100) : 0,
+              task_breakdown: nextBreakdown,
+            },
+          };
+        }
+      );
+    }
+  }
+
+  return { snapshot };
+};
+
+export const syncServerTaskInCaches = (
+  queryClient,
+  { workspaceId, projectId, task }
+) => {
+  const wsIdStr = workspaceId ? String(workspaceId) : null;
+  const projIdStr = projectId
+    ? String(projectId)
+    : task?.project
+      ? String(task.project)
+      : null;
+  if (!wsIdStr || !task?.id) return;
+  const taskIdStr = String(task.id);
+
+  const mergeTaskList = (oldResponse) => {
+    if (!oldResponse || !Array.isArray(oldResponse.data)) return oldResponse;
+    return {
+      ...oldResponse,
+      data: oldResponse.data.map((row) =>
+        String(row?.id) === taskIdStr ? { ...row, ...task } : row
+      ),
+    };
+  };
+
+  queryClient.setQueryData(["my-tasks", wsIdStr], mergeTaskList);
+  queryClient.setQueryData(["workspace-tasks", wsIdStr], mergeTaskList);
+  if (projIdStr) {
+    queryClient.setQueryData(
+      ["project-tasks", wsIdStr, projIdStr],
+      mergeTaskList
+    );
+  }
+};
+
+export const applyOptimisticProjectUpdateInCaches = async (
+  queryClient,
+  { workspaceId, projectId, updates = {} }
+) => {
+  const wsIdStr = workspaceId ? String(workspaceId) : null;
+  const projIdStr = projectId ? String(projectId) : null;
+  if (!wsIdStr || !projIdStr) return { snapshot: [] };
+
+  const queryKeys = [
+    ["project-details", wsIdStr, projIdStr],
+    ["workspace-projects", wsIdStr],
+    ["workspace-overview", wsIdStr],
+  ];
+
+  await Promise.all(
+    queryKeys.map((queryKey) => queryClient.cancelQueries({ queryKey }))
+  );
+
+  const snapshot = snapshotQueryKeys(queryClient, queryKeys);
+  const patchedFields = { ...updates };
+  if (patchedFields.status && !patchedFields.status_display) {
+    patchedFields.status_display =
+      PROJECT_STATUS_LABEL_MAP[patchedFields.status] || patchedFields.status;
+  }
+
+  queryClient.setQueryData(
+    ["project-details", wsIdStr, projIdStr],
+    (oldResponse) => {
+      if (!oldResponse?.data) return oldResponse;
+      return {
+        ...oldResponse,
+        data: {
+          ...oldResponse.data,
+          ...patchedFields,
+        },
+      };
+    }
+  );
+
+  queryClient.setQueryData(["workspace-projects", wsIdStr], (oldResponse) => {
+    if (!oldResponse || !Array.isArray(oldResponse.data)) return oldResponse;
+    return {
+      ...oldResponse,
+      data: oldResponse.data.map((proj) =>
+        String(proj?.id) === projIdStr ? { ...proj, ...patchedFields } : proj
+      ),
+    };
+  });
+
+  queryClient.setQueryData(["workspace-overview", wsIdStr], (oldResponse) => {
+    if (!oldResponse?.data || !Array.isArray(oldResponse.data.projects)) {
+      return oldResponse;
+    }
+    const oldData = oldResponse.data;
+    const prevProj = oldData.projects.find((p) => String(p?.id) === projIdStr);
+    const oldStatus = prevProj?.status;
+    const newStatus = patchedFields.status || oldStatus;
+    const oldKpis = oldData.kpis || {};
+    const nextKpis = { ...oldKpis };
+
+    if (oldStatus && newStatus && oldStatus !== newStatus) {
+      const kpiKeyMap = {
+        active: "projects_active",
+        completed: "projects_completed",
+        on_hold: "projects_on_hold",
+        draft: "projects_draft",
+      };
+      const decKey = kpiKeyMap[oldStatus];
+      const incKey = kpiKeyMap[newStatus];
+      if (decKey && decKey in nextKpis) {
+        nextKpis[decKey] = Math.max(0, (Number(nextKpis[decKey]) || 0) - 1);
+      }
+      if (incKey && incKey in nextKpis) {
+        nextKpis[incKey] = (Number(nextKpis[incKey]) || 0) + 1;
+      }
+    }
+
+    return {
+      ...oldResponse,
+      data: {
+        ...oldData,
+        projects: oldData.projects.map((proj) =>
+          String(proj?.id) === projIdStr
+            ? { ...proj, ...patchedFields }
+            : proj
+        ),
+        kpis: nextKpis,
+      },
+    };
+  });
+
+  return { snapshot };
+};
+
+export const syncServerProjectInCaches = (
+  queryClient,
+  { workspaceId, project }
+) => {
+  const wsIdStr = workspaceId ? String(workspaceId) : null;
+  const projIdStr = project?.id ? String(project.id) : null;
+  if (!wsIdStr || !projIdStr) return;
+
+  queryClient.setQueryData(
+    ["project-details", wsIdStr, projIdStr],
+    (oldResponse) => {
+      if (!oldResponse?.data) return oldResponse;
+      return {
+        ...oldResponse,
+        data: {
+          ...oldResponse.data,
+          ...project,
+        },
+      };
+    }
+  );
+
+  queryClient.setQueryData(["workspace-projects", wsIdStr], (oldResponse) => {
+    if (!oldResponse || !Array.isArray(oldResponse.data)) return oldResponse;
+    return {
+      ...oldResponse,
+      data: oldResponse.data.map((proj) =>
+        String(proj?.id) === projIdStr ? { ...proj, ...project } : proj
+      ),
+    };
+  });
+
+  queryClient.setQueryData(["workspace-overview", wsIdStr], (oldResponse) => {
+    if (!oldResponse?.data || !Array.isArray(oldResponse.data.projects)) {
+      return oldResponse;
+    }
+    return {
+      ...oldResponse,
+      data: {
+        ...oldResponse.data,
+        projects: oldResponse.data.projects.map((proj) =>
+          String(proj?.id) === projIdStr ? { ...proj, ...project } : proj
+        ),
+      },
+    };
+  });
+};
