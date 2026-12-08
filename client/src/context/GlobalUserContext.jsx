@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from "@tanstack/react-query";
-import AxiosInstance from "../configs/AxiosInstance";
+import AxiosInstance, { clearAuthTokens } from "../configs/AxiosInstance";
 import {
     clearUserIndexedDBCache,
     setIndexedDBActiveUser,
@@ -45,6 +45,7 @@ const GlobalUserContextProvider = ({ children }) => {
     useEffect(() => {
 
         const handleSessionExpired = () => {
+            clearAuthTokens()
             void clearUserIndexedDBCache()
             queryClient.clear()
             setUserData(null)

@@ -1,4 +1,4 @@
-import AxiosInstance from "./AxiosInstance";
+import AxiosInstance, { downloadAuthorizedFile } from "./AxiosInstance";
 
 export const fetchProjectDiscussion = async (workspaceId, projectId) => {
   const { data } = await AxiosInstance.get(
@@ -91,17 +91,7 @@ export const deleteProjectFile = async (workspaceId, projectId, fileId) => {
 };
 
 export const downloadProjectAttachmentFile = async (downloadPath, fallbackFilename) => {
-  const response = await AxiosInstance.get(downloadPath, {
-    responseType: "blob",
-  });
-  const blobUrl = window.URL.createObjectURL(response.data);
-  const anchor = document.createElement("a");
-  anchor.href = blobUrl;
-  anchor.download = fallbackFilename || "attachment";
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000);
+  return downloadAuthorizedFile(downloadPath, fallbackFilename);
 };
 
 export const classifyPreviewKind = (filename = "", contentType = "") => {

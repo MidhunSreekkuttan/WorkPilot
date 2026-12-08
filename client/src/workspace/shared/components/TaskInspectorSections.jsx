@@ -12,7 +12,7 @@ import {
   FaTrashAlt,
   FaUpload,
 } from "react-icons/fa";
-import AxiosInstance, { resolveBackendUrl } from "../../../configs/AxiosInstance";
+import AxiosInstance, { downloadAuthorizedFile, resolveBackendUrl } from "../../../configs/AxiosInstance";
 import {
   formatFileSize,
   formatRelativeTime,
@@ -366,17 +366,23 @@ export const TaskDiscussionAndFiles = ({
                     </p>
                   </div>
                   <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                    <a
-                      href={resolveBackendUrl(
-                        `/api/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/attachments/${att.id}/download/`
-                      )}
-                      target="_blank"
-                      rel="noreferrer"
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await downloadAuthorizedFile(
+                            `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/attachments/${att.id}/download/`,
+                            att.original_filename
+                          );
+                        } catch {
+                          toast.error("Failed to download attachment.");
+                        }
+                      }}
                       title="Download attachment"
-                      className="p-2 min-w-[34px] min-h-[34px] flex items-center justify-center rounded-lg text-brand-cyan hover:bg-brand-cyan/10 transition-colors"
+                      className="p-2 min-w-[34px] min-h-[34px] flex items-center justify-center rounded-lg text-brand-cyan hover:bg-brand-cyan/10 transition-colors cursor-pointer"
                     >
                       <FaDownload />
-                    </a>
+                    </button>
                     {canDelete && (
                       <button
                         type="button"

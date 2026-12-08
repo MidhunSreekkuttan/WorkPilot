@@ -8,7 +8,7 @@ import {
   FaSpinner,
   FaTimes,
 } from "react-icons/fa";
-import AxiosInstance from "../../configs/AxiosInstance";
+import AxiosInstance, { clearAuthTokens } from "../../configs/AxiosInstance";
 import { clearUserIndexedDBCache } from "../../configs/IndexDB";
 import { GhostBtn } from "../../configs/UseBtn";
 import { extractApiError } from "../../configs/workspaceHelpers";
@@ -32,6 +32,7 @@ const AccountDangerZone = () => {
     {
       onSuccess: () => {
         const uid = userData?.id;
+        clearAuthTokens();
         setIsModalOpen(false);
         setUserData(null);
         queryClient.clear();

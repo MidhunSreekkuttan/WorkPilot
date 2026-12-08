@@ -7,7 +7,7 @@ from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.views import APIView
@@ -77,7 +77,7 @@ def clear_auth_cookies(response):
 
 class CookieTokenRefreshView(TokenRefreshView):
     def post(self, request):
-        refresh_token = request.COOKIES.get("refresh_token")
+        refresh_token = request.COOKIES.get("refresh_token") or request.data.get("refresh")
         if not refresh_token:
             return Response(
                 {"detail": "Refresh token cookie not found."},
@@ -95,7 +95,11 @@ class CookieTokenRefreshView(TokenRefreshView):
         )
         
         response = Response(
-            {"message": "Token refreshed successfully."},
+            {
+                "message": "Token refreshed successfully.",
+                "access": str(access_token),
+                "refresh": str(new_refresh_token),
+            },
             status=status.HTTP_200_OK
         )
         
@@ -135,13 +139,12 @@ class LoginView(TokenObtainPairView):
     def post(self, request, *args, **kwargs):
         response = super().post(request, *args, **kwargs)
         if response.status_code == 200:
-            access = response.data.get('access')
-            refresh = response.data.get('refresh')
+            access = str(response.data.get('access') or "")
+            refresh = str(response.data.get('refresh') or "")
             response = set_auth_cookies(response, access, refresh)
-            
-            response.data.pop("access", None)
-            response.data.pop("refresh", None)
-            
+
+            response.data["access"] = access
+            response.data["refresh"] = refresh
             response.data["message"] = "Login Successfull"
             
         return response
@@ -159,17 +162,21 @@ class GoogleLoginView(APIView):
             send_welcome_email(user)
         
         refresh = RefreshToken.for_user(user)
+        access_str = str(refresh.access_token)
+        refresh_str = str(refresh)
         
         response = Response(
             {
                "message": "Google authentication successful.",
                "user": UserSerializer(user).data,
-               "is_new_user": created
+               "is_new_user": created,
+               "access": access_str,
+               "refresh": refresh_str,
             },
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK
         )
         
-        return set_auth_cookies(response, str(refresh.access_token), str(refresh))
+        return set_auth_cookies(response, access_str, refresh_str)
         
 class AuthUser(APIView):
     permission_classes = [IsAuthenticated]
@@ -277,14 +284,18 @@ class ChangePasswordView(APIView):
         user.save(update_fields=["password"])
 
         refresh = RefreshToken.for_user(user)
+        access_str = str(refresh.access_token)
+        refresh_str = str(refresh)
         response = Response(
             {
                 "message": "Password updated successfully.",
                 "user": AuthUserSerializer(user).data,
+                "access": access_str,
+                "refresh": refresh_str,
             },
             status=status.HTTP_200_OK,
         )
-        return set_auth_cookies(response, str(refresh.access_token), str(refresh))
+        return set_auth_cookies(response, access_str, refresh_str)
 
 
 class DeactivateAccountView(APIView):
@@ -374,6 +385,7 @@ class SocketTokenView(APIView):
 
 
 @api_view(["POST"])
+@permission_classes([AllowAny])
 def Logout(request):
     response = Response(
         {"message": "Logout successful"},

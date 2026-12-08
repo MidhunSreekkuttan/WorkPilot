@@ -12,7 +12,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useGlobalUserContext } from "../context/GlobalUserContext";
 import { useSocket } from "../context/SocketContext";
 import { toast } from "react-toastify";
-import AxiosInstance, { resolveBackendUrl } from "../configs/AxiosInstance";
+import AxiosInstance, { clearAuthTokens, resolveBackendUrl } from "../configs/AxiosInstance";
 import { clearUserIndexedDBCache } from "../configs/IndexDB";
 
 const NavItem = ({ icon: Icon, label, active, badge = 0, ...props }) => {
@@ -57,12 +57,14 @@ const SideBar = ({ isOpen = false, onClose }) => {
     try {
       const uid = userData?.id
       const { data } = await AxiosInstance.post("/auth/logout/")
+      clearAuthTokens()
       await clearUserIndexedDBCache(uid)
       queryClient.clear()
       setUserData(null)
       onClose?.()
       toast.info(data?.message)
     } catch (error) {
+      clearAuthTokens()
       console.log(error?.response?.data);
       toast.error(error?.response?.data?.message)
     }

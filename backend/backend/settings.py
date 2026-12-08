@@ -250,16 +250,36 @@ STATIC_URL = 'static/'
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-_EMAIL_USER = _get_env("EMAIL_USER", "").strip()
-_EMAIL_APP_PASSWORD = _get_env("EMAIL_APP_PASSWORD", "").replace(" ", "").strip()
-_EMAIL_PORT = int(_get_env("EMAIL_PORT", "465").strip())
+_EMAIL_USER = _clean_env_item(_get_env("EMAIL_USER", ""))
+_EMAIL_APP_PASSWORD = _clean_env_item(_get_env("EMAIL_APP_PASSWORD", "")).replace(" ", "")
+_EMAIL_PORT = int(_clean_env_item(_get_env("EMAIL_PORT", "465")) or "465")
+
+EMAIL_PROVIDER = _clean_env_item(_get_env("EMAIL_PROVIDER", "")).lower()
+BREVO_API_KEY = _clean_env_item(_get_env("BREVO_API_KEY", ""))
+RESEND_API_KEY = _clean_env_item(_get_env("RESEND_API_KEY", ""))
+
+_explicit_from_email = _clean_env_item(
+    _get_env("DEFAULT_FROM_EMAIL")
+    or _get_env("BREVO_FROM_EMAIL")
+    or _get_env("RESEND_FROM_EMAIL")
+)
+_from_candidate = _explicit_from_email or _EMAIL_USER
+if not _from_candidate and RESEND_API_KEY:
+    _from_candidate = "onboarding@resend.dev"
+
+if _from_candidate:
+    DEFAULT_FROM_EMAIL = (
+        _from_candidate if "<" in _from_candidate else f"WorkPilot <{_from_candidate}>"
+    )
+else:
+    DEFAULT_FROM_EMAIL = "WorkPilot <noreply@workpilot.local>"
 
 if _EMAIL_USER and _EMAIL_APP_PASSWORD:
     MAILERS = {
         "default": {
             "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
             "OPTIONS": {
-                "host": _get_env("EMAIL_HOST", "smtp.gmail.com").strip(),
+                "host": _clean_env_item(_get_env("EMAIL_HOST", "smtp.gmail.com")),
                 "port": _EMAIL_PORT,
                 "username": _EMAIL_USER,
                 "password": _EMAIL_APP_PASSWORD,
@@ -269,14 +289,12 @@ if _EMAIL_USER and _EMAIL_APP_PASSWORD:
             },
         },
     }
-    DEFAULT_FROM_EMAIL = f"WorkPilot <{_EMAIL_USER}>"
 else:
     MAILERS = {
         "default": {
             "BACKEND": "django.core.mail.backends.console.EmailBackend",
         },
     }
-    DEFAULT_FROM_EMAIL = "WorkPilot <noreply@workpilot.local>"
 
 
 # Realtime Socket.IO bridge settings

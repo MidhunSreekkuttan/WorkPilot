@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useGoogleLogin } from "@react-oauth/google";
-import AxiosInstance from "../configs/AxiosInstance";
+import AxiosInstance, { setAuthTokens } from "../configs/AxiosInstance";
 import { setIndexedDBActiveUser } from "../configs/IndexDB";
 import { toast } from "react-toastify";
 import {
@@ -117,6 +117,7 @@ const Login = () => {
             })
 
             queryClient.clear()
+            setAuthTokens({ access: data?.access, refresh: data?.refresh })
             setIndexedDBActiveUser(data?.user?.id ?? null)
             setUserData(data?.user)
 
@@ -207,6 +208,7 @@ const Login = () => {
                 })
 
                 queryClient.clear()
+                setAuthTokens({ access: data?.access, refresh: data?.refresh })
                 setIndexedDBActiveUser(data?.user?.id ?? null)
                 setUserData(data?.user)
 

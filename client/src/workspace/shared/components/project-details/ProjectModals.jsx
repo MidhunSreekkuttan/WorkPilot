@@ -22,7 +22,7 @@ import {
   getTaskSelectOptions,
   isTaskStatusLocked,
 } from "../../../../configs/taskHelpers";
-import { resolveBackendUrl } from "../../../../configs/AxiosInstance";
+import { downloadAuthorizedFile } from "../../../../configs/AxiosInstance";
 import { GhostBtn, PrimaryBtn } from "../../../../configs/UseBtn";
 import { InspectorListSkeleton } from "../WorkspaceLoaders";
 import { ActorIdentity } from "./ProjectSharedUI";
@@ -300,14 +300,20 @@ export const InspectTaskModal = memo(
               ) : (
                 <div className="flex flex-col gap-2">
                   {inspectedAttachments.map((att) => (
-                    <a
+                    <button
                       key={att.id}
-                      href={resolveBackendUrl(
-                        `/api/workspaces/${workspaceId}/projects/${projectId}/tasks/${inspectedTask.id}/attachments/${att.id}/download/`
-                      )}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="p-3 rounded-xl bg-surface-container-lowest border border-outline-variant/30 hover:border-brand-cyan/50 flex items-center justify-between gap-3 text-xs transition-colors"
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await downloadAuthorizedFile(
+                            `/workspaces/${workspaceId}/projects/${projectId}/tasks/${inspectedTask.id}/attachments/${att.id}/download/`,
+                            att.original_filename
+                          );
+                        } catch {
+                          toast.error("Failed to download attachment.");
+                        }
+                      }}
+                      className="w-full text-left p-3 rounded-xl bg-surface-container-lowest border border-outline-variant/30 hover:border-brand-cyan/50 flex items-center justify-between gap-3 text-xs transition-colors cursor-pointer"
                     >
                       <div className="min-w-0">
                         <p className="font-semibold text-text-main truncate">
@@ -319,7 +325,7 @@ export const InspectTaskModal = memo(
                         </p>
                       </div>
                       <FaDownload className="text-brand-cyan shrink-0" />
-                    </a>
+                    </button>
                   ))}
                 </div>
               )}

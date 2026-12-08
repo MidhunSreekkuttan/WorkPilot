@@ -11,7 +11,7 @@ import {
   FaSignOutAlt,
   FaSpinner,
 } from "react-icons/fa";
-import AxiosInstance from "../../configs/AxiosInstance";
+import AxiosInstance, { clearAuthTokens, setAuthTokens } from "../../configs/AxiosInstance";
 import { clearUserIndexedDBCache } from "../../configs/IndexDB";
 import { PrimaryBtn, SecondaryBtn } from "../../configs/UseBtn";
 import { extractApiError } from "../../configs/workspaceHelpers";
@@ -51,6 +51,12 @@ const SecuritySettings = () => {
     {
       invalidateKeys: [["user-profile"]],
       onSuccess: (response) => {
+        if (response?.data?.access || response?.data?.refresh) {
+          setAuthTokens({
+            access: response.data.access,
+            refresh: response.data.refresh,
+          });
+        }
         if (response?.data?.user) {
           setUserData(response.data.user);
           queryClient.setQueryData(["user-profile"], {
@@ -77,6 +83,7 @@ const SecuritySettings = () => {
     {
       onSuccess: () => {
         const uid = userData?.id;
+        clearAuthTokens();
         setUserData(null);
         queryClient.clear();
         void clearUserIndexedDBCache(uid);

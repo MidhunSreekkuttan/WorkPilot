@@ -1,6 +1,8 @@
+from email.utils import parseaddr
 import logging
 from smtplib import SMTPAuthenticationError, SMTPException, SMTPServerDisconnected
 
+import requests as http_requests
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.utils.html import escape
@@ -20,6 +22,82 @@ class EmailDeliveryError(APIException):
     default_code = "email_delivery_failed"
 
 
+def _parse_sender():
+    from_header = (
+        getattr(settings, "DEFAULT_FROM_EMAIL", "") or "WorkPilot <noreply@workpilot.local>"
+    ).strip()
+    display_name, email_addr = parseaddr(from_header)
+    return from_header, (display_name or "WorkPilot"), email_addr
+
+
+def _send_via_brevo(*, api_key, subject, text_body, html_body, recipient_list):
+    _, sender_name, sender_email = _parse_sender()
+    if not sender_email:
+        raise EmailDeliveryError(
+            detail="BREVO_FROM_EMAIL or EMAIL_USER must be set to a verified Brevo sender address."
+        )
+
+    response = http_requests.post(
+        "https://api.brevo.com/v3/smtp/email",
+        headers={
+            "accept": "application/json",
+            "content-type": "application/json",
+            "api-key": api_key,
+        },
+        json={
+            "sender": {"name": sender_name, "email": sender_email},
+            "to": [{"email": addr} for addr in recipient_list],
+            "subject": subject,
+            "htmlContent": html_body,
+            "textContent": text_body,
+        },
+        timeout=15,
+    )
+    if response.status_code >= 400:
+        logger.error(
+            "Brevo API error (%s) sending email '%s' to %s: %s",
+            response.status_code,
+            subject,
+            recipient_list,
+            response.text[:300],
+        )
+        raise EmailDeliveryError(
+            detail=f"Brevo email API failed (HTTP {response.status_code}). Verify BREVO_API_KEY and verified sender email."
+        )
+    return True
+
+
+def _send_via_resend(*, api_key, subject, text_body, html_body, recipient_list):
+    from_header, _, _ = _parse_sender()
+    response = http_requests.post(
+        "https://api.resend.com/emails",
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "from": from_header,
+            "to": list(recipient_list),
+            "subject": subject,
+            "html": html_body,
+            "text": text_body,
+        },
+        timeout=15,
+    )
+    if response.status_code >= 400:
+        logger.error(
+            "Resend API error (%s) sending email '%s' to %s: %s",
+            response.status_code,
+            subject,
+            recipient_list,
+            response.text[:300],
+        )
+        raise EmailDeliveryError(
+            detail=f"Resend email API failed (HTTP {response.status_code}). Verify RESEND_API_KEY and verified sender domain."
+        )
+    return True
+
+
 def _send_templated_email(
     *,
     subject,
@@ -28,18 +106,52 @@ def _send_templated_email(
     recipient_list,
     raise_on_error=False,
 ):
-    """Send a multipart plain-text + HTML email through Django's default mailer."""
-    message = EmailMultiAlternatives(
-        subject=subject,
-        body=text_body,
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        to=recipient_list,
-    )
-    message.attach_alternative(html_body, "text/html")
+    """Send a multipart plain-text + HTML email via HTTPS API (when configured) or Django mailer."""
+    provider = (getattr(settings, "EMAIL_PROVIDER", "") or "").strip().lower()
+    brevo_api_key = (getattr(settings, "BREVO_API_KEY", "") or "").strip()
+    resend_api_key = (getattr(settings, "RESEND_API_KEY", "") or "").strip()
 
     try:
+        if provider == "brevo" or (brevo_api_key and provider not in ("resend", "smtp")):
+            if not brevo_api_key:
+                raise EmailDeliveryError(detail="BREVO_API_KEY is required when EMAIL_PROVIDER=brevo.")
+            return _send_via_brevo(
+                api_key=brevo_api_key,
+                subject=subject,
+                text_body=text_body,
+                html_body=html_body,
+                recipient_list=recipient_list,
+            )
+
+        if provider == "resend" or (resend_api_key and provider != "smtp"):
+            if not resend_api_key:
+                raise EmailDeliveryError(detail="RESEND_API_KEY is required when EMAIL_PROVIDER=resend.")
+            return _send_via_resend(
+                api_key=resend_api_key,
+                subject=subject,
+                text_body=text_body,
+                html_body=html_body,
+                recipient_list=recipient_list,
+            )
+
+        message = EmailMultiAlternatives(
+            subject=subject,
+            body=text_body,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            to=recipient_list,
+        )
+        message.attach_alternative(html_body, "text/html")
         message.send(using="default")
         return True
+    except EmailDeliveryError:
+        if raise_on_error:
+            raise
+        return False
+    except http_requests.RequestException as exc:
+        logger.exception("HTTP email API failure sending '%s' to %s", subject, recipient_list)
+        if raise_on_error:
+            raise EmailDeliveryError() from exc
+        return False
     except SMTPAuthenticationError as exc:
         logger.exception(
             "SMTP authentication failed sending email '%s' to %s",
@@ -65,6 +177,13 @@ def _send_templated_email(
     except (SMTPException, OSError) as exc:
         logger.exception("SMTP failure sending email '%s' to %s", subject, recipient_list)
         if raise_on_error:
+            if isinstance(exc, OSError) and not isinstance(exc, SMTPException):
+                raise EmailDeliveryError(
+                    detail=(
+                        "SMTP connection failed or timed out. Render free web services block outbound "
+                        "SMTP ports (465/587) — set BREVO_API_KEY or RESEND_API_KEY to send emails over HTTPS."
+                    )
+                ) from exc
             raise EmailDeliveryError() from exc
         return False
     except Exception as exc:
