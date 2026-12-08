@@ -46,9 +46,8 @@ const SocketContext = createContext(null);
 const EMPTY_ONLINE_SET = new Set();
 
 const resolveSocketUrl = () => {
-  const configured = import.meta.env.VITE_SOCKET_URL?.trim();
-  if (configured) return configured;
-  return undefined;
+  const configured = import.meta.env.VITE_REALTIME_URL?.trim();
+  return configured ? configured.replace(/\$/, "") : undefined;
 };
 
 export const SocketContextProvider = ({ children }) => {
@@ -75,7 +74,7 @@ export const SocketContextProvider = ({ children }) => {
 
   const subscribe = useCallback((event, handler) => {
     if (!event || typeof handler !== "function") {
-      return () => {};
+      return () => { };
     }
     let set = subscribersRef.current.get(event);
     if (!set) {
@@ -1229,19 +1228,19 @@ export const useSocket = () => {
       pendingFriendRequestsCount: 0,
       refreshUnreadChatCount: async () => 0,
       refreshFriendRequests: async () => ({ incoming: [], outgoing: [] }),
-      subscribe: () => () => {},
+      subscribe: () => () => { },
       joinConversation: async () => ({ ok: false }),
-      leaveConversation: () => {},
+      leaveConversation: () => { },
       sendChatMessage: sendConversationMessageHttp,
       markConversationRead: markConversationReadHttp,
-      emitTyping: () => {},
-      emitStopTyping: () => {},
+      emitTyping: () => { },
+      emitStopTyping: () => { },
       joinProjectDiscussion: async () => ({ ok: false }),
-      leaveProjectDiscussion: () => {},
+      leaveProjectDiscussion: () => { },
       sendProjectMessage: sendProjectDiscussionMessageHttp,
       markProjectDiscussionRead: markProjectDiscussionReadHttp,
-      emitProjectTyping: () => {},
-      emitProjectStopTyping: () => {},
+      emitProjectTyping: () => { },
+      emitProjectStopTyping: () => { },
     };
   }
   return ctx;

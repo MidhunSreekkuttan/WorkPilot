@@ -1,8 +1,10 @@
 import axios from "axios";
 import { clearUserIndexedDBCache, getIndexedDBActiveUser } from "./IndexDB";
 
+const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ? `${import.meta.env.VITE_API_BASE_URL.replace(/\/$/, "")}/api` : "/api"
+
 const AxiosInstance = axios.create({
-    baseURL: "/api",
+    baseURL: apiBaseUrl,
     withCredentials: true,
 
     headers: {
