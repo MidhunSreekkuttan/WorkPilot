@@ -72,8 +72,8 @@ const Settings = () => {
         <title>WorkPilot | Settings</title>
       </Helmet>
 
-      <div className="min-h-screen surface-level-0 text-text-main flex selection:bg-brand-orange selection:text-white">
-        <main className="flex-1 min-w-0 px-4 sm:px-8 py-6 max-w-[1440px] w-full mx-auto">
+      <div className="min-h-dvh surface-level-0 text-text-main flex selection:bg-brand-orange selection:text-white">
+        <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-4 sm:py-6 max-w-[1440px] w-full mx-auto">
           {/* Header Banner & Responsive Tabs */}
           <header className="mb-6 flex flex-col gap-5 pb-5 border-b border-outline-variant/40">
             <div>
@@ -105,7 +105,7 @@ const Settings = () => {
                     key={tab.id}
                     type="button"
                     onClick={() => handleSelectTab(tab.id)}
-                    className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap border transition-all cursor-pointer shrink-0 ${isActive
+                    className={`inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-semibold whitespace-nowrap border transition-all cursor-pointer shrink-0 ${isActive
                       ? "bg-gradient-to-r from-brand-orange to-brand-orange-dark text-white border-brand-orange shadow-orange-glow"
                       : "bg-panel dark:bg-surface-container border-outline-variant/40 text-text-muted hover:text-text-main"
                       }`}
@@ -166,7 +166,7 @@ const Settings = () => {
           </header>
 
           {/* Active Section Panel */}
-          <section className="bg-panel dark:bg-surface-container rounded-2xl p-5 sm:p-7 border border-outline-variant/40 shadow-level-2">
+          <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-6 md:p-7 border border-outline-variant/40 shadow-level-2">
             {activeTab === "profile" && <ProfileSettings />}
             {activeTab === "appearance" && <AppearanceSettings />}
             {activeTab === "notifications" && <NotificationSettings />}

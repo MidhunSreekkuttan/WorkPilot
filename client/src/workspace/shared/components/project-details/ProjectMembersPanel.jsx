@@ -27,7 +27,7 @@ const ProjectMembersPanel = memo(
     return (
       <aside className="xl:col-span-4 flex flex-col gap-6">
         {/* 1. Project Squad Roster */}
-        <section className="bg-panel dark:bg-surface-container rounded-2xl p-5 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4">
+        <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-5 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <FaUsers className="text-brand-orange text-base" />
@@ -57,7 +57,7 @@ const ProjectMembersPanel = memo(
               {projectMembers.map((member) => (
                 <div
                   key={member.membershipId}
-                  className="p-3 rounded-xl bg-surface-container-low border border-outline-variant/30 flex items-center justify-between gap-3"
+                  className="p-3 rounded-xl bg-surface-container-low border border-outline-variant/30 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 sm:gap-3"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="relative shrink-0">
@@ -126,7 +126,7 @@ const ProjectMembersPanel = memo(
         </section>
 
         {/* 2. Recent Project Activity Timeline */}
-        <section className="bg-panel dark:bg-surface-container rounded-2xl p-5 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4">
+        <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-5 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <FaHistory className="text-brand-orange text-sm" />

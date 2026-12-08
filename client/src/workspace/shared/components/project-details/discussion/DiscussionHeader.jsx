@@ -16,9 +16,9 @@ const DiscussionHeader = memo(
     const extraCount = Math.max(0, participants.length - visibleStack.length);
 
     return (
-      <div className="px-4 sm:px-5 py-3.5 bg-panel dark:bg-surface-container border-b border-outline-variant/40 flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-brand-orange/15 text-brand-orange border border-brand-orange/30 flex items-center justify-center shrink-0">
+      <div className="px-3.5 sm:px-5 py-3 sm:py-3.5 bg-panel dark:bg-surface-container border-b border-outline-variant/40 flex items-center justify-between gap-2.5 sm:gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-brand-orange/15 text-brand-orange border border-brand-orange/30 flex items-center justify-center shrink-0">
             <FaComments className="text-base" />
           </div>
 
@@ -87,7 +87,7 @@ const DiscussionHeader = memo(
             type="button"
             onClick={onToggleParticipants}
             aria-expanded={showParticipants}
-            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-label-md font-medium transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-2 px-3 py-1.5 min-h-[38px] rounded-xl border text-label-md font-medium transition-colors cursor-pointer ${
               showParticipants
                 ? "bg-brand-orange/15 text-brand-orange border-brand-orange/35"
                 : "bg-card dark:bg-surface-container-high text-text-main border-outline-variant/40 hover:border-brand-orange/40"

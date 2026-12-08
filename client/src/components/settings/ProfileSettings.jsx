@@ -309,7 +309,7 @@ const ProfileSettings = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto shrink-0">
           <input
             ref={fileInputRef}
             type="file"
@@ -330,7 +330,7 @@ const ProfileSettings = () => {
               )
             }
             position="left"
-            className="text-xs px-3.5 py-2 disabled:opacity-60 disabled:cursor-not-allowed"
+            className="text-xs px-3.5 py-2 min-h-[40px] disabled:opacity-60 disabled:cursor-not-allowed"
           />
           <GhostBtn
             type="button"
@@ -339,7 +339,7 @@ const ProfileSettings = () => {
             text={removeAvatarMutation.isPending ? "Removing..." : "Remove"}
             icon={<FaTrash className="text-xs" />}
             position="left"
-            className="text-xs px-3 py-2 text-error hover:text-error disabled:opacity-45 disabled:cursor-not-allowed"
+            className="text-xs px-3 py-2 min-h-[40px] text-error hover:text-error disabled:opacity-45 disabled:cursor-not-allowed"
           />
         </div>
       </div>
@@ -409,9 +409,9 @@ const ProfileSettings = () => {
           </label>
           <div className="relative">
             <FaEnvelope className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted text-xs" />
-            <div className="flex items-center justify-between input-kinetic pl-9 cursor-default opacity-50">
-              <p>{formValues.email}</p>
-              <FaLock />
+            <div className="flex items-center justify-between gap-2 input-kinetic pl-9 cursor-default opacity-50">
+              <span className="truncate min-w-0">{formValues.email}</span>
+              <FaLock className="shrink-0" />
             </div>
           </div>
         </div>
@@ -443,13 +443,13 @@ const ProfileSettings = () => {
       </div>
 
       {/* Footer Actions */}
-      <div className="pt-4 mt-2 border-t border-outline-variant/30 flex flex-wrap items-center justify-end gap-3">
+      <div className="pt-4 mt-2 border-t border-outline-variant/30 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2.5 sm:gap-3">
         <GhostBtn
           type="button"
           disabled={!isDirty || updateProfileMutation.isPending}
           onClick={handleDiscard}
           text="Discard Changes"
-          className="px-4 py-2.5 disabled:opacity-45 disabled:cursor-not-allowed"
+          className="w-full sm:w-auto px-4 py-2.5 justify-center disabled:opacity-45 disabled:cursor-not-allowed"
         />
         <PrimaryBtn
           type="submit"
@@ -463,7 +463,7 @@ const ProfileSettings = () => {
             )
           }
           position="left"
-          className="px-6 py-2.5 rounded-lg text-label-lg disabled:opacity-55 disabled:cursor-not-allowed"
+          className="w-full sm:w-auto px-6 py-2.5 rounded-lg text-label-lg justify-center disabled:opacity-55 disabled:cursor-not-allowed"
         />
       </div>
     </form>

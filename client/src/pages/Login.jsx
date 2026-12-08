@@ -267,15 +267,15 @@ const Login = () => {
     };
 
     return (
-        <div className="relative min-h-screen lg:h-screen lg:overflow-hidden surface-level-0 text-text-main flex flex-col selection:bg-brand-orange selection:text-white">
-            <main className="relative z-10 flex-1 flex w-full h-full">
-                <div className="relative w-full h-full bg-panel overflow-hidden">
+        <div className="relative min-h-dvh surface-level-0 text-text-main flex flex-col selection:bg-brand-orange selection:text-white overflow-x-clip">
+            <main className="relative z-10 flex-1 flex w-full">
+                <div className="relative w-full flex-1 bg-panel">
                     {/* Ambient Top Specular Light Rim */}
                     <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-brand-orange/50 to-transparent pointer-events-none z-20" />
 
-                    <div className="grid grid-cols-1 lg:grid-cols-12 min-h-screen lg:h-full">
+                    <div className="grid grid-cols-1 lg:grid-cols-12 min-h-dvh">
                         {/* Left Column: High-Velocity Showcase & Telemetry Panel (5 cols) */}
-                        <div className="lg:col-span-5 bg-card/70 dark:bg-surface-container relative p-6 sm:p-8 lg:px-10 lg:py-8 flex flex-col justify-between overflow-hidden border-b lg:border-b-0 lg:border-r border-outline-variant/50">
+                        <div className="lg:col-span-5 bg-card/70 dark:bg-surface-container relative p-5 sm:p-8 lg:px-10 lg:py-8 flex flex-col justify-between overflow-hidden border-b lg:border-b-0 lg:border-r border-outline-variant/50">
                             {/* Background Atmospheric Glows */}
                             <div className="absolute -top-24 -left-24 w-80 h-80 rounded-full bg-brand-orange/15 blur-[90px] pointer-events-none" />
                             <div className="absolute bottom-10 right-0 w-64 h-64 rounded-full bg-brand-cyan/10 blur-[80px] pointer-events-none" />
@@ -382,7 +382,7 @@ const Login = () => {
                                         </svg>
                                     </div>
 
-                                    <div className="flex items-center justify-between text-text-muted text-body-sm pt-2 border-t border-outline-variant/40 mt-2">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 text-text-muted text-body-sm pt-2 border-t border-outline-variant/40 mt-2">
                                         <span>
                                             Cycle Time:{" "}
                                             <strong className="text-text-main font-semibold">
@@ -427,11 +427,11 @@ const Login = () => {
                         </div>
 
                         {/* Right Column: Registration Form Panel (7 cols) */}
-                        <div className="lg:col-span-7 bg-panel p-6 sm:p-8 lg:px-12 lg:py-8 flex flex-col justify-center overflow-y-auto">
-                            <div className="w-full flex flex-col gap-4">
+                        <div className="lg:col-span-7 bg-panel p-5 sm:p-8 lg:px-12 lg:py-8 flex flex-col justify-center">
+                            <div className="w-full max-w-xl mx-auto lg:max-w-none flex flex-col gap-4">
                                 {/* Form Title & Subtitle */}
                                 <div className="flex flex-col gap-1">
-                                    <div className="flex items-center justify-between">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
                                         <span className="text-label-caps text-brand-orange tracking-wider">
                                             Fast-Track Onboarding
                                         </span>
@@ -441,9 +441,9 @@ const Login = () => {
                                     </div>
                                     <h2 className="text-headline-lg text-text-main tracking-tight">
                                         {state === 'login' ? (
-                                            <p>Sign In to WorkPilot</p>
+                                            <span>Sign In to WorkPilot</span>
                                         ) : (
-                                            <p>Create your WorkPilot account</p>
+                                            <span>Create your WorkPilot account</span>
                                         )}
                                     </h2>
                                     <p className="text-body-md text-text-muted">
@@ -485,11 +485,11 @@ const Login = () => {
                                 {/* Crisp Divider */}
                                 <div className="relative flex items-center py-0.5">
                                     <div className="flex-grow h-[1px] bg-outline-variant/60" />
-                                    <span className="flex-shrink mx-3 text-label-md text-text-muted uppercase tracking-wider">
+                                    <span className="flex-shrink mx-3 text-label-md text-text-muted uppercase tracking-wider text-center">
                                         {state === 'login' ? (
-                                            <p>or continue with work email</p>
+                                            <span>or continue with work email</span>
                                         ) : (
-                                            <p>or register with work email</p>
+                                            <span>or register with work email</span>
                                         )}
                                     </span>
                                     <div className="flex-grow h-[1px] bg-outline-variant/60" />
@@ -563,9 +563,9 @@ const Login = () => {
                                                 className="flex gap-0.5 text-label-md text-text-main font-medium"
                                             >
                                                 {state === 'login' ? (
-                                                    <p>Enter Password</p>
+                                                    <span>Enter Password</span>
                                                 ) : (
-                                                    <p>Create Password</p>
+                                                    <span>Create Password</span>
                                                 )}
                                                 <span className="text-brand-orange">*</span>
                                             </label>
@@ -713,19 +713,19 @@ const Login = () => {
                                             )}
                                             className={`w-full h-11 text-base ${loading ? "opacity-50" : "opacity-100"} `}
                                             icon={<FaArrowRight />}
-                                            iconHover="translate-x-5 group-hover:translate-x-20"
+                                            iconHover="group-hover:translate-x-1.5"
                                             position="right"
                                         />
                                     </div>
                                 </form>
 
                                 {/* Switcher to Login */}
-                                <div className="flex justify-center text-center">
+                                <div className="flex flex-wrap items-center justify-center gap-1 text-center">
                                     <span className="text-body-md text-text-muted">
                                         {state === 'login' ? (
-                                            <p>You Don't have an account!</p>
+                                            <span>You Don&apos;t have an account!</span>
                                         ) : (
-                                            <p>Already have a WorkPilot account?</p>
+                                            <span>Already have a WorkPilot account?</span>
                                         )}
                                     </span>
                                     <button
@@ -734,8 +734,8 @@ const Login = () => {
                                             setAuthError("")
                                             setShowPassword(false);
                                         }}
-                                        className="cursor-pointer text-label-lg text-brand-orange hover:underline ml-1.5 
-                                                font-semibold transition-colors"
+                                        className="cursor-pointer text-label-lg text-brand-orange hover:underline ml-1
+                                                font-semibold transition-colors min-h-[36px] inline-flex items-center"
                                     >
                                         {state === "login" ? "Sign Up" : "Log in"}
                                     </button>

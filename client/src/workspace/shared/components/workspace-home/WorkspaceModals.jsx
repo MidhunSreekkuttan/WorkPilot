@@ -67,19 +67,19 @@ const WorkspaceModals = memo(
                 onClick={(e) => {
                     if (e.target === e.currentTarget && !isPending) onClose();
                 }}
-                className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+                className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-6 bg-background/80 backdrop-blur-md"
             >
-                <div className="w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl p-6 flex flex-col gap-4">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2.5">
-                            <div className="w-9 h-9 rounded-lg bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center">
+                <div className="w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl">
+                    <div className="shrink-0 flex items-center justify-between p-5 sm:p-6 border-b border-outline-variant/30">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-9 h-9 rounded-lg bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center shrink-0">
                                 <FaUserCheck className="text-sm" />
                             </div>
-                            <div>
+                            <div className="min-w-0">
                                 <h3 className="text-headline-sm text-text-main font-bold">
                                     Create &amp; Assign Task
                                 </h3>
-                                <p className="text-body-sm text-text-muted">
+                                <p className="text-body-sm text-text-muted truncate">
                                     Manager-only dispatch to project contributors
                                 </p>
                             </div>
@@ -87,24 +87,24 @@ const WorkspaceModals = memo(
                         <button
                             type="button"
                             onClick={onClose}
-                            className="text-text-muted hover:text-text-main p-1 cursor-pointer"
+                            className="text-text-muted hover:text-text-main p-2 rounded-lg cursor-pointer shrink-0"
                         >
                             <FaTimes />
                         </button>
                     </div>
 
                     {projects.length === 0 ? (
-                        <div className="py-6 text-center flex flex-col items-center gap-3">
+                        <div className="p-6 text-center flex flex-col items-center gap-3 overflow-y-auto">
                             <p className="text-body-md text-text-muted">
                                 You need at least one project in this workspace before
                                 creating tasks.
                             </p>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
                                 <GhostBtn
                                     type="button"
                                     onClick={onClose}
                                     text="Close"
-                                    className="px-4 py-2 rounded-lg"
+                                    className="px-4 py-2 rounded-lg justify-center"
                                 />
                                 <PrimaryBtn
                                     type="button"
@@ -113,12 +113,13 @@ const WorkspaceModals = memo(
                                         onNavigateProjects();
                                     }}
                                     text="Go to Projects"
-                                    className="px-4 py-2 rounded-lg"
+                                    className="px-4 py-2 rounded-lg justify-center"
                                 />
                             </div>
                         </div>
                     ) : (
-                        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+                        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+                            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 flex flex-col gap-4">
                             <div className="flex flex-col gap-1.5">
                                 <label className="text-label-md text-text-main">
                                     Task Title <span className="text-brand-orange">*</span>
@@ -232,12 +233,14 @@ const WorkspaceModals = memo(
                                 </div>
                             </div>
 
-                            <div className="flex items-center justify-end gap-2 pt-3 border-t border-outline-variant/30">
+                            </div>
+
+                            <div className="shrink-0 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 px-5 sm:px-6 py-4 border-t border-outline-variant/30 bg-panel/95 dark:bg-surface-container">
                                 <GhostBtn
                                     type="button"
                                     onClick={onClose}
                                     text="Cancel"
-                                    className="px-4 py-2 rounded-lg"
+                                    className="px-4 py-2.5 sm:py-2 rounded-lg justify-center"
                                 />
                                 <PrimaryBtn
                                     type="submit"
@@ -255,7 +258,7 @@ const WorkspaceModals = memo(
                                         )
                                     }
                                     position="left"
-                                    className="px-5 py-2.5 rounded-lg disabled:opacity-60"
+                                    className="px-5 py-2.5 rounded-lg justify-center disabled:opacity-60"
                                 />
                             </div>
                         </form>

@@ -458,7 +458,7 @@ const NotificationBell = ({ workspaceId = null, buttonClassName = "" }) => {
         <div
           role="menu"
           aria-label="Notifications feed"
-          className="fixed sm:absolute right-3 sm:right-0 top-16 sm:top-full sm:mt-2.5 w-[min(94vw,420px)] rounded-2xl bg-panel dark:bg-surface-container border border-outline-variant/50 shadow-level-3 z-50 overflow-hidden flex flex-col max-h-[min(78vh,560px)]"
+          className="fixed inset-x-3 top-16 sm:inset-x-auto sm:absolute sm:right-0 sm:top-full sm:mt-2.5 sm:w-96 md:w-[420px] rounded-2xl bg-panel dark:bg-surface-container border border-outline-variant/50 shadow-level-3 z-50 overflow-hidden flex flex-col max-h-[min(78dvh,560px)]"
         >
           {/* Header */}
           <div className="px-4 py-3.5 border-b border-outline-variant/35 bg-surface-container-low/70 dark:bg-surface-container-low flex items-center justify-between gap-2">
@@ -547,7 +547,7 @@ const NotificationBell = ({ workspaceId = null, buttonClassName = "" }) => {
           </div>
 
           {/* Notification Items List */}
-          <div className="flex-1 overflow-y-auto divide-y divide-outline-variant/25">
+          <div className="flex-1 overflow-y-auto custom-scrollbar divide-y divide-outline-variant/25">
             {isLoading && (
               <div className="p-4 space-y-3">
                 {[1, 2, 3].map((slot) => (

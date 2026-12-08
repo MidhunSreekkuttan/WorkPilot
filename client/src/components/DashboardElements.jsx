@@ -245,7 +245,7 @@ export const RocketPromo3DIllustration = React.memo(() => (
         viewBox="0 0 220 200"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="absolute right-0 bottom-0 w-48 sm:w-56 h-full pointer-events-none select-none overflow-visible"
+        className="absolute right-0 bottom-0 w-36 sm:w-56 h-full pointer-events-none select-none overflow-visible opacity-35 sm:opacity-100"
     >
         <defs>
             {/* 3D Cloud Sphere Radial Gradient */}

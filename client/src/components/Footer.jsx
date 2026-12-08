@@ -50,10 +50,10 @@ const Footer = () => {
         className="absolute -top-24 right-1/6 w-[20rem] h-[14rem] bg-brand-orange/15 dark:bg-brand-orange-light/10 rounded-full blur-[100px] pointer-events-none z-0"
       />
 
-      <div className="relative z-10 max-w-5xl md:max-w-7xl mx-auto px-6 lg:px-8 pt-12 pb-8">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10 pb-10">
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-12 pb-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10 pb-10">
           {/* Brand & Social Lockup (Matches Landing Navbar) */}
-          <div className="lg:col-span-4 flex flex-col gap-4">
+          <div className="sm:col-span-2 lg:col-span-4 flex flex-col gap-4 min-w-0">
             <Link
               to="/"
               onClick={scrollToTop}
@@ -74,7 +74,7 @@ const Footer = () => {
               </div>
             </Link>
 
-            <p className="text-body-md text-text-muted leading-relaxed max-w-[30vw]">
+            <p className="text-body-md text-text-muted leading-relaxed max-w-sm">
               The all-in-one workspace for modern teams. Manage projects,
               track tasks, collaborate in real time, and get more done.
             </p>

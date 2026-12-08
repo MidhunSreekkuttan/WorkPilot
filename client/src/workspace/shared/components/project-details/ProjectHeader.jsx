@@ -42,7 +42,7 @@ const ProjectHeader = memo(
     onChangeProjectStatus,
   }) => {
     return (
-      <section className="bg-panel dark:bg-surface-container rounded-2xl p-5 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-5">
+      <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
@@ -174,14 +174,14 @@ const ProjectHeader = memo(
             </div>
 
             {isManager ? (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <PrimaryBtn
                   type="button"
                   onClick={onOpenAssignModal}
                   text="Assign Task"
                   icon={<FaPlus className="text-xs" />}
                   position="left"
-                  className="px-4 py-2.5 rounded-xl text-label-md"
+                  className="px-4 py-2.5 min-h-[40px] rounded-xl text-label-md"
                 />
                 <SecondaryBtn
                   type="button"
@@ -189,7 +189,7 @@ const ProjectHeader = memo(
                   text="Add Contributor"
                   icon={<FaUserPlus className="text-xs text-brand-orange" />}
                   position="left"
-                  className="px-4 py-2.5 rounded-xl text-label-md"
+                  className="px-4 py-2.5 min-h-[40px] rounded-xl text-label-md"
                 />
                 {onOpenEditModal && (
                   <SecondaryBtn
@@ -198,7 +198,7 @@ const ProjectHeader = memo(
                     text="Edit Project"
                     icon={<FaPen className="text-[11px] text-brand-cyan" />}
                     position="left"
-                    className="px-4 py-2.5 rounded-xl text-label-md"
+                    className="px-4 py-2.5 min-h-[40px] rounded-xl text-label-md"
                   />
                 )}
               </div>

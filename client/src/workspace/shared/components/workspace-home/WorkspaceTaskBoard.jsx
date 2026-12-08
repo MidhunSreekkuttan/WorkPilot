@@ -265,7 +265,7 @@ const WorkspaceTaskBoard = memo(
                 {/* LEFT / CENTER COLUMN (8 COLS) */}
                 <div className="xl:col-span-8 flex flex-col gap-6">
                     {/* A. ACTIVE PROJECTS MATRIX */}
-                    <section className="bg-panel dark:bg-surface-container rounded-2xl p-5 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-5">
+                    <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-5">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <div className="flex items-center gap-2.5">
                                 <FaLayerGroup className="text-brand-orange text-base" />
@@ -279,7 +279,7 @@ const WorkspaceTaskBoard = memo(
                                 </div>
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-1.5 bg-card/70 dark:bg-surface-container-lowest p-1 rounded-xl border border-outline-variant/30">
+                            <div className="w-full sm:w-auto flex items-center gap-1 overflow-x-auto no-scrollbar bg-card/70 dark:bg-surface-container-lowest p-1 rounded-xl border border-outline-variant/30">
                                 {PROJECT_FILTER_TABS.map((tab) => {
                                     const active = projectFilter === tab.id;
                                     return (
@@ -287,7 +287,7 @@ const WorkspaceTaskBoard = memo(
                                             key={tab.id}
                                             type="button"
                                             onClick={() => onProjectFilterChange(tab.id)}
-                                            className={`px-2.5 py-1 rounded-lg text-label-md transition-colors cursor-pointer ${
+                                            className={`px-2.5 py-1 rounded-lg text-label-md whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                                                 active
                                                     ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
                                                     : "text-text-muted hover:text-text-main"
@@ -337,7 +337,7 @@ const WorkspaceTaskBoard = memo(
                     </section>
 
                     {/* B. SPRINT EXECUTION QUEUE */}
-                    <section className="bg-panel dark:bg-surface-container rounded-2xl p-5 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4">
+                    <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <div className="flex items-center gap-2.5">
                                 <FaTasks className="text-brand-orange text-base" />
@@ -353,14 +353,14 @@ const WorkspaceTaskBoard = memo(
                                 </div>
                             </div>
 
-                            <div className="flex items-center gap-2 flex-wrap">
-                                <div className="flex items-center gap-1 bg-card/70 dark:bg-surface-container-lowest p-1 rounded-xl border border-outline-variant/30">
+                            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
+                                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full bg-card/70 dark:bg-surface-container-lowest p-1 rounded-xl border border-outline-variant/30">
                                     {TASK_FILTER_TABS.map((tab) => (
                                         <button
                                             key={tab.id}
                                             type="button"
                                             onClick={() => onTaskFilterChange(tab.id)}
-                                            className={`px-2.5 py-1 rounded-lg text-label-md transition-colors cursor-pointer ${
+                                            className={`px-2.5 py-1 rounded-lg text-label-md whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                                                 taskFilter === tab.id
                                                     ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
                                                     : "text-text-muted hover:text-text-main"
@@ -404,7 +404,7 @@ const WorkspaceTaskBoard = memo(
                 {/* RIGHT COLUMN (4 COLS) */}
                 <aside className="xl:col-span-4 flex flex-col gap-6">
                     {/* A. TASK VELOCITY TELEMETRY */}
-                    <section className="bg-panel dark:bg-surface-container rounded-2xl p-5 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4">
+                    <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-5 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4">
                         <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
                                 <FaChartLine className="text-brand-cyan text-sm" />
@@ -454,7 +454,7 @@ const WorkspaceTaskBoard = memo(
                             })}
                         </div>
 
-                        <div className="flex items-center justify-between text-body-sm text-text-muted pt-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm text-text-muted pt-1">
                             <span>Open Queue: {openTasksCount} tasks</span>
                             {attentionCount > 0 ? (
                                 <span className="text-error font-mono font-semibold flex items-center gap-1">
@@ -470,7 +470,7 @@ const WorkspaceTaskBoard = memo(
                     </section>
 
                     {/* B. ACTIVE SQUAD ROSTER */}
-                    <section className="bg-panel dark:bg-surface-container rounded-2xl p-5 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4">
+                    <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-5 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4">
                         <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
                                 <FaUsers className="text-brand-orange text-sm" />
@@ -547,7 +547,7 @@ const WorkspaceTaskBoard = memo(
                     </section>
 
                     {/* C. LIVE TELEMETRY & ACTIVITY STREAM */}
-                    <section className="bg-panel dark:bg-surface-container rounded-2xl p-5 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4">
+                    <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-5 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4">
                         <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
                                 <FaHistory className="text-brand-orange text-sm" />

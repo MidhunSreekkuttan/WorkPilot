@@ -181,7 +181,7 @@ const MessageItem = memo(
           </div>
         )}
 
-        <div className="flex items-end gap-2.5 max-w-[85%] sm:max-w-[74%]">
+        <div className="flex items-end gap-2 sm:gap-2.5 max-w-[88%] sm:max-w-[74%]">
           {!isMe && (
             <div className="w-7 shrink-0 mb-0.5">
               {showSenderHeader ? (
@@ -212,7 +212,7 @@ const MessageItem = memo(
           ) : isImage ? (
             /* WhatsApp-style image + optional caption inside unified bubble */
             <div
-              className={`p-1.5 rounded-2xl shadow-xs overflow-hidden max-w-[300px] sm:max-w-[330px] ${
+              className={`p-1.5 rounded-2xl shadow-xs overflow-hidden max-w-[min(100%,280px)] sm:max-w-[330px] ${
                 isMe
                   ? "bg-gradient-to-br from-brand-orange-light to-brand-orange-dark text-white rounded-br-xs shadow-orange-glow"
                   : "bg-card dark:bg-surface-container-high text-text-main border border-outline-variant/45 rounded-bl-xs"
@@ -224,11 +224,11 @@ const MessageItem = memo(
                   alt={activeAttachment.name}
                   onClick={handleOpenLightbox}
                   onMissing={markMissingAndSync}
-                  className="w-full max-h-[300px] object-cover cursor-pointer transition-transform duration-200 group-hover:scale-[1.02]"
-                  fallbackClassName="w-[260px] h-[180px] rounded-xl"
+                  className="w-full max-h-[280px] sm:max-h-[300px] object-cover cursor-pointer transition-transform duration-200 group-hover:scale-[1.02]"
+                  fallbackClassName="w-full max-w-[240px] h-[160px] sm:h-[180px] rounded-xl"
                 />
 
-                <div className="absolute top-2 right-2 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="absolute top-2 right-2 flex items-center gap-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                   <button
                     type="button"
                     onClick={handleDownloadAttachment}
@@ -301,7 +301,7 @@ const MessageItem = memo(
                     }
                   }}
                   title={`Preview ${activeAttachment.name}`}
-                  className={`p-3 rounded-2xl border shadow-xs flex items-center justify-between gap-3 min-w-[230px] max-w-sm cursor-pointer transition-colors hover:border-brand-orange/50 ${
+                  className={`p-3 rounded-2xl border shadow-xs flex items-center justify-between gap-2.5 sm:gap-3 w-full min-w-0 max-w-xs sm:min-w-[230px] sm:max-w-sm cursor-pointer transition-colors hover:border-brand-orange/50 ${
                     isMe
                       ? "bg-card dark:bg-surface-container-high border-brand-orange/35"
                       : "bg-card dark:bg-surface-container-high border-outline-variant/45"

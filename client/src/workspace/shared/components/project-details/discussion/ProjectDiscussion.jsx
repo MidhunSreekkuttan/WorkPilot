@@ -448,9 +448,9 @@ const ProjectDiscussion = ({
   return (
     <section
       aria-label="Project Discussion"
-      className="bg-panel dark:bg-surface-container rounded-2xl border border-outline-variant/40 shadow-level-2 overflow-hidden flex h-[calc(100vh-17rem)] min-h-[520px] max-h-[780px] relative"
+      className="bg-panel dark:bg-surface-container rounded-2xl border border-outline-variant/40 shadow-level-2 overflow-hidden flex h-[calc(100dvh-13rem)] sm:h-[calc(100dvh-16rem)] min-h-[440px] max-h-[780px] relative"
     >
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0">
         <DiscussionHeader
           projectName={projectName}
           participants={participants}
@@ -495,7 +495,7 @@ const ProjectDiscussion = ({
       {showParticipants && (
         <aside
           aria-label="Project Discussion Participants"
-          className="w-72 border-l border-outline-variant/40 bg-panel dark:bg-surface-container-low flex flex-col shrink-0 max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-30 max-lg:shadow-level-3"
+          className="w-full max-w-[288px] sm:w-72 border-l border-outline-variant/40 bg-panel dark:bg-surface-container-low flex flex-col shrink-0 max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-30 max-lg:shadow-level-3"
         >
           <div className="px-4 py-3.5 border-b border-outline-variant/40 flex items-center justify-between">
             <div>
@@ -516,7 +516,7 @@ const ProjectDiscussion = ({
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
+          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 space-y-1.5">
             {sortedParticipants.map((member) => {
               const online = Boolean(isUserOnline(member.id));
               const isSelf = String(member.id) === currentUserId;

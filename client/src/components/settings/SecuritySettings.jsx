@@ -274,7 +274,7 @@ const SecuritySettings = () => {
           </div>
         </div>
 
-        <div className="flex justify-end pt-1">
+        <div className="flex flex-col sm:flex-row sm:justify-end pt-1">
           <PrimaryBtn
             type="submit"
             disabled={changePasswordMutation.isPending}
@@ -293,18 +293,18 @@ const SecuritySettings = () => {
               )
             }
             position="left"
-            className="px-5 py-2.5 rounded-lg text-label-md disabled:opacity-55 disabled:cursor-not-allowed"
+            className="w-full sm:w-auto px-5 py-2.5 rounded-lg text-label-md justify-center disabled:opacity-55 disabled:cursor-not-allowed"
           />
         </div>
       </form>
 
       {/* Current Session */}
       <div className="p-4 sm:p-5 rounded-xl bg-card/30 dark:bg-surface-container-low border border-outline-variant/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-3 min-w-0">
           <div className="w-10 h-10 rounded-lg bg-brand-cyan/15 border border-brand-cyan/30 text-brand-cyan flex items-center justify-center shrink-0">
             <FaShieldAlt className="text-base" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-title-md font-bold text-text-main">
                 Current Browser Session
@@ -315,7 +315,7 @@ const SecuritySettings = () => {
             </div>
             <p className="text-body-sm text-text-muted mt-0.5">
               Signed in as{" "}
-              <span className="font-mono text-text-main">
+              <span className="font-mono text-text-main break-all">
                 {userData?.email || "authenticated operator"}
               </span>{" "}
               using secure HttpOnly cookies.
@@ -336,7 +336,7 @@ const SecuritySettings = () => {
             )
           }
           position="left"
-          className="px-4 py-2 rounded-lg text-xs shrink-0 disabled:opacity-55 disabled:cursor-not-allowed"
+          className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-lg text-xs justify-center shrink-0 disabled:opacity-55 disabled:cursor-not-allowed"
         />
       </div>
 

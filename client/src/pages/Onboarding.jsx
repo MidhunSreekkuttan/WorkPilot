@@ -62,14 +62,14 @@ const Onboarding = () => {
     }, [activeModal]);
 
     return (
-        <div className="bg-background text-body-md text-on-surface antialiased min-h-screen flex flex-col">
+        <div className="bg-background text-body-md text-on-surface antialiased min-h-dvh flex flex-col overflow-x-clip">
             {/* Main Content */}
-            <main className="w-full bg-background flex-1 flex flex-col items-center justify-center min-h-[calc(100vh-4rem)] 
-                px-4 sm:px-8">
-                <div className="flex flex-col w-full py-10 max-w-7xl mx-auto">
+            <main className="w-full bg-background flex-1 flex flex-col items-center justify-center min-h-[calc(100dvh-4rem)] 
+                px-4 sm:px-6 lg:px-8">
+                <div className="flex flex-col w-full py-6 sm:py-10 max-w-7xl mx-auto">
                     {/* Top Ambient Glow Field */}
                     <div className="relative w-full overflow-hidden flex flex-col items-center">
-                        <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-[720px] h-[320px] 
+                        <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-[min(92vw,720px)] h-[320px] 
                             bg-gradient-to-b from-primary-container/15 via-primary/5 to-transparent blur-3xl
                                  pointer-events-none -z-10" />
 
@@ -140,9 +140,9 @@ const Onboarding = () => {
                             </div>
 
                             {/* Center Operational Node Hub */}
-                            <div className="md:col-span-6 bg-surface-container rounded-xl p-6 shadow-xl border 
+                            <div className="md:col-span-6 bg-surface-container rounded-xl p-4 sm:p-6 shadow-xl border 
                                 border-outline-variant/30 relative overflow-hidden">
-                                <div className="flex items-center justify-between mb-4">
+                                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                                     <div className="flex items-center gap-2">
                                         <div className="w-2.5 h-2.5 rounded-full bg-primary-container animate-pulse" />
                                         <span className="text-label-caps text-on-surface tracking-wider">
@@ -270,21 +270,21 @@ const Onboarding = () => {
                     {/* Primary Choice Action Cards Grid */}
                     <div className="mt-10 grid grid-cols-1 lg:grid-cols-2 gap-6 w-full items-stretch">
                         {/* OPTION A: Create Workspace */}
-                        <div className="relative rounded-xl p-6 bg-surface-container border border-outline-variant/30 flex
+                        <div className="relative rounded-xl p-4 sm:p-6 bg-surface-container border border-outline-variant/30 flex
                              flex-col justify-between shadow-2xl transition-all duration-300 hover:-translate-y-1
                                  overflow-hidden group">
                             {/* Glow Underlay */}
-                            <div className="absolute -top-24 -right-24 w-80 h-80 bg-primary-container/20 rounded-full blur-3xl 
+                            <div className="absolute -top-24 -right-24 w-64 sm:w-80 h-64 sm:h-80 bg-primary-container/20 rounded-full blur-3xl 
                                 pointer-events-none group-hover:bg-primary-container/30 transition-all duration-500" />
                             {/* Top Accent Ribbon Line */}
                             <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-primary 
                                 via-primary-container to-primary" />
 
                             <div>
-                                <div className="flex items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
                                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/10
                                          text-primary text-label-caps uppercase tracking-wide">
-                                        <FaStar className="text-xs" /> Recommended for Team Leads &amp;
+                                        <FaStar className="text-xs shrink-0" /> Recommended for Team Leads &amp;
                                         Owners
                                     </span>
                                     <span className="text-label-caps text-on-surface-variant uppercase tracking-widest font-mono">
@@ -292,10 +292,10 @@ const Onboarding = () => {
                                     </span>
                                 </div>
 
-                                <div className="flex items-start gap-4 mt-6">
-                                    <div className="w-14 h-14 rounded-xl bg-gradient-to-b from-primary to-primary-container 
+                                <div className="flex items-start gap-3 sm:gap-4 mt-5 sm:mt-6">
+                                    <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-xl bg-gradient-to-b from-primary to-primary-container 
                                         flex items-center justify-center shadow-lg shadow-primary-container/30 shrink-0">
-                                        <FaPlusSquare className="text-on-primary-container text-2xl" />
+                                        <FaPlusSquare className="text-on-primary-container text-xl sm:text-2xl" />
                                     </div>
                                     <div className="flex flex-col">
                                         <h2 className="text-headline-md text-on-surface tracking-tight">
@@ -327,10 +327,10 @@ const Onboarding = () => {
                             </div>
 
                             {/* Action Button Area */}
-                            <div className="mt-10 pt-4 flex flex-col sm:flex-row items-center justify-between gap-4 border-t 
+                            <div className="mt-6 sm:mt-10 pt-4 flex flex-col sm:flex-row items-center justify-between gap-4 border-t 
                                 border-outline-variant/20">
                                 <div className="flex items-center gap-1.5 text-on-surface-variant text-label-md">
-                                    <FaBolt className="text-tertiary text-sm" />
+                                    <FaBolt className="text-tertiary text-sm shrink-0" />
                                     <span>Zero credit card required for setup</span>
                                 </div>
                                 <PrimaryBtn
@@ -340,36 +340,36 @@ const Onboarding = () => {
                                     position="right"
                                     icon={<FaArrowRight className="text-base" />}
                                     iconHover="group-hover:translate-x-1"
-                                    className="w-full sm:w-auto text-headline-sm"
+                                    className="w-full sm:w-auto min-h-[44px] text-headline-sm"
                                 />
                             </div>
                         </div>
 
                         {/* OPTION B: Join Workspace */}
-                        <div className="relative rounded-xl p-6 bg-surface-container border border-outline-variant/30 flex 
+                        <div className="relative rounded-xl p-4 sm:p-6 bg-surface-container border border-outline-variant/30 flex 
                             flex-col justify-between shadow-2xl transition-all duration-300 hover:-translate-y-1
                                  overflow-hidden group">
                             {/* Glow Underlay */}
-                            <div className="absolute -top-24 -right-24 w-80 h-80 bg-secondary/10 rounded-full blur-3xl
+                            <div className="absolute -top-24 -right-24 w-64 sm:w-80 h-64 sm:h-80 bg-secondary/10 rounded-full blur-3xl
                                  pointer-events-none group-hover:bg-secondary/20 transition-all duration-500" />
                             {/* Top Neutral Accent Line */}
                             <div className="absolute top-0 left-0 right-0 h-1 bg-surface-container-highest" />
 
                             <div>
-                                <div className="flex items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
                                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-secondary/10 
                                         text-secondary text-label-caps uppercase tracking-wide">
-                                        <FaUserPlus className="text-xs" /> For Invited Teammates
+                                        <FaUserPlus className="text-xs shrink-0" /> For Invited Teammates
                                     </span>
                                     <span className="text-label-caps text-on-surface-variant uppercase tracking-widest font-mono">
                                         OPT_02
                                     </span>
                                 </div>
 
-                                <div className="flex items-start gap-4 mt-6">
-                                    <div className="w-14 h-14 rounded-xl bg-surface-container-high flex items-center
+                                <div className="flex items-start gap-3 sm:gap-4 mt-5 sm:mt-6">
+                                    <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-xl bg-surface-container-high flex items-center
                                          justify-center shadow-lg shrink-0">
-                                        <FaUsers className="text-secondary text-2xl" />
+                                        <FaUsers className="text-secondary text-xl sm:text-2xl" />
                                     </div>
                                     <div className="flex flex-col">
                                         <h2 className="text-headline-md text-on-surface tracking-tight">
@@ -400,10 +400,10 @@ const Onboarding = () => {
                             </div>
 
                             {/* Action Button Area */}
-                            <div className="mt-10 pt-4 flex flex-col sm:flex-row items-center justify-between gap-4 border-t 
+                            <div className="mt-6 sm:mt-10 pt-4 flex flex-col sm:flex-row items-center justify-between gap-4 border-t 
                                 border-outline-variant/20">
                                 <div className="flex items-center gap-1.5 text-on-surface-variant text-label-md">
-                                    <FaKey className="text-secondary text-sm" />
+                                    <FaKey className="text-secondary text-sm shrink-0" />
                                     <span>Requires 6-digit code or invite URL</span>
                                 </div>
                                 <SecondaryBtn
@@ -413,7 +413,7 @@ const Onboarding = () => {
                                     position="right"
                                     icon={<FaArrowRight className="text-base" />}
                                     iconHover="group-hover:translate-x-1"
-                                    className="w-full sm:w-auto text-headline-sm"
+                                    className="w-full sm:w-auto min-h-[44px] text-headline-sm"
                                 />
                             </div>
                         </div>
@@ -436,7 +436,7 @@ const Onboarding = () => {
                                 account settings.
                             </p>
                         </div>
-                        <div className="flex items-center gap-4 text-right shrink-0">
+                        <div className="flex flex-wrap items-center justify-center md:justify-end gap-3 sm:gap-4 text-right shrink-0">
                             <a
                                 href="#guide"
                                 className="text-label-md text-primary hover:text-on-surface transition-colors flex items-center

@@ -65,7 +65,7 @@ const ChatSessionLoader = () => (
 
 const MessageBubble = memo(({ msg, isMe, peerAvatar, peerName }) => (
   <div className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}>
-    <div className="flex items-end gap-2.5 max-w-[82%] sm:max-w-[70%]">
+    <div className="flex items-end gap-2 sm:gap-2.5 max-w-[88%] sm:max-w-[72%]">
       {!isMe && (
         <ChatAvatar
           src={msg.sender_avatar_url || peerAvatar}
@@ -119,7 +119,7 @@ const ChatMessageList = memo(
     return (
       <div
         ref={scrollContainerRef}
-        className="flex-1 overflow-y-auto p-5 space-y-4 bg-canvas/40 dark:bg-surface-container-lowest/40"
+        className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3.5 sm:p-5 space-y-3.5 sm:space-y-4 bg-canvas/40 dark:bg-surface-container-lowest/40"
       >
         <div className="flex items-center justify-center my-1">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-card/80 dark:bg-surface-container-low border border-outline-variant/30 text-[11px] font-mono text-text-muted">
@@ -147,7 +147,7 @@ const ChatMessageList = memo(
             <p className="text-title-md font-semibold text-text-main">
               Start the conversation with {selectedContact.name}
             </p>
-            <p className="text-body-sm text-text-muted max-w-[40vw]">
+            <p className="text-body-sm text-text-muted max-w-md">
               Messages are saved persistently and delivered in real time when
               teammates are online.
             </p>

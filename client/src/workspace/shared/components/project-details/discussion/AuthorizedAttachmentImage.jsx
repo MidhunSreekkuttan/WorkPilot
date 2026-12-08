@@ -147,10 +147,10 @@ export const ImageLightboxModal = memo(({ preview, onClose }) => {
       role="dialog"
       aria-modal="true"
       aria-label={preview.name || "File preview"}
-      className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col justify-between p-4 sm:p-6"
+      className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col justify-between p-3 sm:p-6"
     >
-      <div className="flex items-center justify-between gap-4 text-white">
-        <div className="min-w-0">
+      <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 sm:gap-4 text-white shrink-0">
+        <div className="min-w-0 flex-1">
           <p className="text-body-md font-semibold truncate">
             {preview.name || "File Preview"}
           </p>
@@ -168,7 +168,7 @@ export const ImageLightboxModal = memo(({ preview, onClose }) => {
               disabled={isDownloading}
               aria-label={`Download ${preview.name || "file"}`}
               title="Download file"
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/12 hover:bg-brand-orange text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-2 px-3.5 py-2 min-h-[38px] rounded-xl bg-white/12 hover:bg-brand-orange text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
             >
               {isDownloading ? (
                 <FaSpinner className="animate-spin text-xs" />
@@ -183,7 +183,7 @@ export const ImageLightboxModal = memo(({ preview, onClose }) => {
             onClick={onClose}
             aria-label="Close file preview"
             title="Close (Esc)"
-            className="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+            className="p-2.5 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
           >
             <FaTimes className="text-sm" />
           </button>
@@ -194,13 +194,13 @@ export const ImageLightboxModal = memo(({ preview, onClose }) => {
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}
-        className="flex-1 flex items-center justify-center min-h-0 py-4"
+        className="flex-1 flex items-center justify-center min-h-0 py-3 sm:py-4"
       >
         {previewKind === "image" && (
           <img
             src={preview.src}
             alt={preview.name || "Preview"}
-            className="max-h-[78vh] max-w-[92vw] object-contain rounded-xl shadow-2xl select-none"
+            className="max-h-[78dvh] max-w-[94vw] sm:max-w-[92vw] object-contain rounded-xl shadow-2xl select-none"
           />
         )}
 
@@ -208,18 +208,18 @@ export const ImageLightboxModal = memo(({ preview, onClose }) => {
           <iframe
             src={preview.src}
             title={preview.name || "PDF Preview"}
-            className="w-full max-w-5xl h-[78vh] rounded-xl bg-white shadow-2xl border border-white/15"
+            className="w-full max-w-5xl h-[78dvh] rounded-xl bg-white shadow-2xl border border-white/15"
           />
         )}
 
         {previewKind === "text" && (
-          <div className="w-full max-w-5xl h-[78vh] rounded-xl bg-[#0d1117] border border-white/15 shadow-2xl flex flex-col overflow-hidden text-left">
+          <div className="w-full max-w-5xl h-[78dvh] rounded-xl bg-[#0d1117] border border-white/15 shadow-2xl flex flex-col overflow-hidden text-left">
             {preview.isTruncated && (
               <div className="px-4 py-2 bg-brand-orange/20 border-b border-brand-orange/35 text-xs font-mono text-amber-200 shrink-0">
                 Showing first 250,000 characters — click Download for the full file.
               </div>
             )}
-            <pre className="flex-1 overflow-auto p-4 sm:p-5 text-xs sm:text-sm font-mono leading-relaxed text-slate-100 whitespace-pre-wrap break-words">
+            <pre className="flex-1 overflow-auto p-4 sm:p-5 text-xs sm:text-sm font-mono leading-relaxed text-slate-100 whitespace-pre-wrap break-words custom-scrollbar">
               {preview.textContent || "(Empty file)"}
             </pre>
           </div>
@@ -229,12 +229,12 @@ export const ImageLightboxModal = memo(({ preview, onClose }) => {
           <video
             controls
             src={preview.src}
-            className="max-h-[78vh] max-w-[92vw] rounded-xl shadow-2xl bg-black"
+            className="max-h-[78dvh] max-w-[94vw] sm:max-w-[92vw] rounded-xl shadow-2xl bg-black"
           />
         )}
 
         {previewKind === "audio" && (
-          <div className="w-full max-w-md rounded-2xl bg-surface-container border border-white/15 p-6 shadow-2xl flex flex-col items-center gap-4 text-center text-white">
+          <div className="w-full max-w-md rounded-2xl bg-surface-container border border-white/15 p-5 sm:p-6 shadow-2xl flex flex-col items-center gap-4 text-center text-white">
             <div className="w-14 h-14 rounded-2xl bg-brand-cyan/20 text-brand-cyan border border-brand-cyan/35 flex items-center justify-center">
               <FaVolumeUp className="text-2xl" />
             </div>

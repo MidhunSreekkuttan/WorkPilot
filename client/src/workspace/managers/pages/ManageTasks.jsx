@@ -414,7 +414,7 @@ const ManageTasks = () => {
 
   if (isTasksError && !tasksResponse?.data) {
     return (
-      <div className="min-h-[calc(100vh-7.5rem)] flex flex-col items-center justify-center gap-4 px-6 text-center">
+      <div className="min-h-[calc(100dvh-7.5rem)] flex flex-col items-center justify-center gap-4 px-6 text-center">
         <p className="text-body-md text-text-muted max-w-md">
           {extractApiError(
             tasksError,
@@ -445,10 +445,10 @@ const ManageTasks = () => {
         <title>WorkPilot | Manage Tasks • {workspaceName}</title>
       </Helmet>
 
-      <div className="min-h-[calc(100vh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
-        <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-8 py-6 flex flex-col gap-6">
+      <div className="min-h-[calc(100dvh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
+        <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col gap-5 sm:gap-6">
           {/* 1. HEADER & SPRINT TELEMETRY BAR */}
-          <section className="bg-panel dark:bg-surface-container rounded-2xl p-5 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-5">
+          <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center gap-2.5 flex-wrap">
@@ -470,7 +470,7 @@ const ManageTasks = () => {
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto shrink-0">
                 <div className="inline-flex items-center bg-surface-container-lowest p-1 rounded-xl border border-outline-variant/40">
                   <button
                     type="button"
@@ -502,13 +502,13 @@ const ManageTasks = () => {
                   text="Create & Assign Task"
                   icon={<FaPlus className="text-xs" />}
                   position="left"
-                  className="px-5 py-2.5 rounded-xl text-label-lg"
+                  className="w-full sm:w-auto min-h-[42px] px-5 py-2.5 rounded-xl text-label-lg justify-center"
                 />
               </div>
             </div>
 
             {/* KPI Telemetry Strip */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 pt-2 border-t border-outline-variant/30">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5 pt-2 border-t border-outline-variant/30">
               <div className="bg-surface-container-low rounded-xl p-4 border border-outline-variant/30 flex items-center justify-between">
                 <div>
                   <span className="text-label-caps text-text-muted">TOTAL TASKS</span>

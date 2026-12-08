@@ -51,11 +51,11 @@ const AppearanceSettings = () => {
                 : "border-outline-variant/40 bg-card/50 dark:bg-surface-container-low hover:border-outline-variant"
             }`}
           >
-            <div className="flex items-center gap-3.5">
+            <div className="flex items-center gap-3.5 min-w-0">
               <div className="w-10 h-10 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-500 flex items-center justify-center shrink-0">
                 <FaSun className="text-lg" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-title-md font-bold text-text-main">
                   Kinetic Daylight
                 </p>
@@ -80,11 +80,11 @@ const AppearanceSettings = () => {
                 : "border-outline-variant/40 bg-card/50 dark:bg-surface-container-low hover:border-outline-variant"
             }`}
           >
-            <div className="flex items-center gap-3.5">
+            <div className="flex items-center gap-3.5 min-w-0">
               <div className="w-10 h-10 rounded-lg bg-brand-cyan/15 border border-brand-cyan/30 text-brand-cyan flex items-center justify-center shrink-0">
                 <FaMoon className="text-lg" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-title-md font-bold text-text-main">
                   Horizon Obsidian
                 </p>

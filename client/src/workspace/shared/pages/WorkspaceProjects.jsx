@@ -284,7 +284,7 @@ const WorkspaceProjects = () => {
 
   if (isError || !projectsResponse?.data) {
     return (
-      <div className="min-h-[calc(100vh-7.5rem)] flex flex-col items-center justify-center gap-4 px-6 text-center">
+      <div className="min-h-[calc(100dvh-7.5rem)] flex flex-col items-center justify-center gap-4 px-6 text-center">
         <p className="text-body-md text-text-muted max-w-md">
           {extractApiError(
             error,
@@ -411,13 +411,13 @@ const WorkspaceProjects = () => {
         <title>WorkPilot | Projects • {workspaceName}</title>
       </Helmet>
 
-      <div className="min-h-[calc(100vh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
-        <main className="w-full mx-auto px-4 sm:px-8 py-6 flex flex-col gap-6">
+      <div className="min-h-[calc(100dvh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
+        <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col gap-5 sm:gap-6">
           {/* =========================================================
                         1. PORTFOLIO HEADER & CONTROLS BAR
                        ========================================================= */}
-          <section className="bg-panel dark:bg-surface-container rounded-2xl p-5 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-5">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between">
+          <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="flex items-start gap-3.5">
                 <div className="w-11 h-11 rounded-xl bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center shrink-0 mt-0.5">
                   <FaFolderOpen className="text-lg" />
@@ -441,8 +441,8 @@ const WorkspaceProjects = () => {
               </div>
 
               {/* Search, View Switcher & Manager CTA */}
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="relative flex items-center flex-1 sm:flex-initial min-w-[220px]">
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto">
+                <div className="relative flex items-center flex-1 min-w-0 sm:flex-initial sm:w-60">
                   <FaSearch className="absolute left-3.5 text-text-muted text-xs pointer-events-none" />
                   <input
                     type="text"
@@ -486,7 +486,7 @@ const WorkspaceProjects = () => {
                     text="New Project"
                     icon={<FaPlus className="text-xs" />}
                     position="left"
-                    className="px-4 py-2.5 rounded-xl text-label-md"
+                    className="px-4 py-2.5 min-h-[40px] rounded-xl text-label-md"
                   />
                 )}
               </div>
@@ -494,7 +494,7 @@ const WorkspaceProjects = () => {
 
             {/* Portfolio Telemetry Strip + Filter Tabs */}
             <div className="pt-4 border-t border-outline-variant/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex flex-wrap items-center gap-1.5 bg-card/70 dark:bg-surface-container-lowest p-1 rounded-xl border border-outline-variant/30 self-start">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full bg-card/70 dark:bg-surface-container-lowest p-1 rounded-xl border border-outline-variant/30 self-start">
                 {filterTabs.map((tab) => {
                   const active = statusFilter === tab.id;
                   return (
@@ -502,7 +502,7 @@ const WorkspaceProjects = () => {
                       key={tab.id}
                       type="button"
                       onClick={() => setStatusFilter(tab.id)}
-                      className={`px-3 py-1.5 rounded-lg text-label-md transition-colors cursor-pointer ${active
+                      className={`px-3 py-1.5 rounded-lg text-label-md whitespace-nowrap shrink-0 transition-colors cursor-pointer ${active
                         ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
                         : "text-text-muted hover:text-text-main"
                         }`}
@@ -542,7 +542,7 @@ const WorkspaceProjects = () => {
                   ? "No projects created yet"
                   : "No matching projects found"}
               </h2>
-              <p className="text-body-sm text-text-muted max-w-[40vw]">
+              <p className="text-body-sm text-text-muted max-w-md">
                 {projects.length === 0
                   ? "Initialize the first project board in this workspace to organize tasks and collaborate with your squad."
                   : "Try clearing your search filter or switching status tabs."}
@@ -787,13 +787,13 @@ const WorkspaceProjects = () => {
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between lg:justify-end gap-5 shrink-0">
+                    <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3 sm:gap-5 shrink-0">
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-container-lowest border border-outline-variant/30 text-xs font-mono text-text-muted">
                         Lead:{" "}
                         <strong className="text-text-main">{project.lead}</strong>
                       </span>
 
-                      <div className="w-36 flex flex-col gap-1">
+                      <div className="w-28 sm:w-36 flex flex-col gap-1">
                         <div className="flex justify-between text-[11px] font-mono">
                           <span className="text-text-muted">
                             {project.tasksDone}/{project.tasksTotal}
@@ -858,19 +858,19 @@ const WorkspaceProjects = () => {
             onClick={(e) => {
               if (e.target === e.currentTarget) setIsCreateModalOpen(false);
             }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-6 bg-background/80 backdrop-blur-md"
           >
-            <div className="w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl p-6 flex flex-col gap-4 max-h-[90vh] overflow-y-auto">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-lg bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center">
+            <div className="w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl">
+              <div className="shrink-0 flex items-center justify-between p-5 sm:p-6 border-b border-outline-variant/30">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center shrink-0">
                     <FaFolderOpen className="text-sm" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <h3 className="text-headline-sm text-text-main font-bold">
                       Provision New Project
                     </h3>
-                    <p className="text-body-sm text-text-muted">
+                    <p className="text-body-sm text-text-muted truncate">
                       Initialize a shared project board in {workspaceName}
                     </p>
                   </div>
@@ -878,13 +878,14 @@ const WorkspaceProjects = () => {
                 <button
                   type="button"
                   onClick={() => setIsCreateModalOpen(false)}
-                  className="text-text-muted hover:text-text-main p-1 cursor-pointer"
+                  className="text-text-muted hover:text-text-main p-2 rounded-lg cursor-pointer shrink-0"
                 >
                   <FaTimes />
                 </button>
               </div>
 
-              <form onSubmit={handleCreateProject} className="flex flex-col gap-4">
+              <form onSubmit={handleCreateProject} className="flex flex-col flex-1 min-h-0">
+                <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 flex flex-col gap-4">
                 <div className="flex flex-col gap-1.5">
                   <label className="text-label-md text-text-main">
                     Project Name <span className="text-brand-orange">*</span>
@@ -1006,12 +1007,14 @@ const WorkspaceProjects = () => {
                   </div>
                 )}
 
-                <div className="flex items-center justify-end gap-2 pt-3 border-t border-outline-variant/30">
+                </div>
+
+                <div className="shrink-0 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 px-5 sm:px-6 py-4 border-t border-outline-variant/30 bg-panel/95 dark:bg-surface-container">
                   <GhostBtn
                     type="button"
                     onClick={() => setIsCreateModalOpen(false)}
                     text="Cancel"
-                    className="px-4 py-2 rounded-lg"
+                    className="px-4 py-2.5 sm:py-2 rounded-lg justify-center"
                   />
                   <PrimaryBtn
                     type="submit"
@@ -1029,7 +1032,7 @@ const WorkspaceProjects = () => {
                       )
                     }
                     position="left"
-                    className="px-5 py-2.5 rounded-lg disabled:opacity-60"
+                    className="px-5 py-2.5 rounded-lg justify-center disabled:opacity-60"
                   />
                 </div>
               </form>

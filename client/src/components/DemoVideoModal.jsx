@@ -576,12 +576,12 @@ const DemoVideoPlayerDialog = ({ onClose, onGetStarted }) => {
       <div
         ref={modalCardRef}
         tabIndex={-1}
-        className={`w-full max-w-[1000px] rounded-2xl bg-panel dark:bg-surface-container border border-outline-variant/60 shadow-level-3 overflow-hidden transition-all duration-200 focus:outline-none ${
+        className={`w-full max-w-[1000px] max-h-[92dvh] flex flex-col rounded-2xl bg-panel dark:bg-surface-container border border-outline-variant/60 shadow-level-3 overflow-hidden transition-all duration-200 focus:outline-none ${
           isVisible ? "scale-100 translate-y-0" : "scale-95 translate-y-2"
         }`}
       >
         {/* Modal Header */}
-        <div className="px-4 sm:px-5 py-3.5 border-b border-outline-variant/40 bg-panel dark:bg-surface-container-low flex items-center justify-between gap-3">
+        <div className="shrink-0 px-4 sm:px-5 py-3 sm:py-3.5 border-b border-outline-variant/40 bg-panel dark:bg-surface-container-low flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-brand-orange/15 border border-brand-orange/35 text-brand-orange flex items-center justify-center shrink-0">
               <FaFilm className="text-sm" />
@@ -638,7 +638,7 @@ const DemoVideoPlayerDialog = ({ onClose, onGetStarted }) => {
               void togglePlayPause();
             }
           }}
-          className={`relative w-full aspect-video bg-[#060e20] overflow-hidden select-none group ${
+          className={`relative w-full aspect-video max-h-[calc(92dvh-4.25rem)] bg-[#060e20] overflow-hidden select-none group ${
             controlsVisible ? "cursor-pointer" : "cursor-none"
           }`}
         >
@@ -762,7 +762,7 @@ const DemoVideoPlayerDialog = ({ onClose, onGetStarted }) => {
           {isEnded && !hasLoadError && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className="absolute inset-0 z-20 flex flex-col items-center justify-center p-6 text-center bg-black/75 backdrop-blur-xs gap-4"
+              className="absolute inset-0 z-20 flex flex-col items-center justify-center p-4 sm:p-6 text-center bg-black/75 backdrop-blur-xs gap-3 sm:gap-4 overflow-y-auto"
             >
               <div className="space-y-1.5 max-w-md">
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-brand-orange/20 border border-brand-orange/40 text-brand-orange text-[11px] font-mono font-semibold uppercase tracking-wider">

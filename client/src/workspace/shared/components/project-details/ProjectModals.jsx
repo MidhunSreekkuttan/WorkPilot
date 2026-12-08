@@ -75,10 +75,10 @@ export const InspectTaskModal = memo(
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-6 bg-background/80 backdrop-blur-md"
       >
-        <div className="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl">
-          <div className="px-6 pt-5 pb-4 flex items-start justify-between gap-4 border-b border-outline-variant/30 sticky top-0 bg-panel dark:bg-surface-container z-10">
+        <div className="relative w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl">
+          <div className="shrink-0 px-5 sm:px-6 pt-5 pb-4 flex items-start justify-between gap-4 border-b border-outline-variant/30 bg-panel dark:bg-surface-container z-10">
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="px-2 py-0.5 rounded bg-brand-orange/15 text-brand-orange font-mono text-xs font-bold">
@@ -112,13 +112,13 @@ export const InspectTaskModal = memo(
               type="button"
               aria-label="Close task audit"
               onClick={onClose}
-              className="text-text-muted hover:text-text-main p-1.5 rounded-lg cursor-pointer shrink-0"
+              className="text-text-muted hover:text-text-main p-2 rounded-lg cursor-pointer shrink-0"
             >
               <FaTimes />
             </button>
           </div>
 
-          <div className="p-6 flex flex-col gap-5">
+          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 flex flex-col gap-5">
             <div>
               <span className="text-[11px] font-mono uppercase text-text-muted block mb-1.5">
                 Description
@@ -359,12 +359,14 @@ export const InspectTaskModal = memo(
               )}
             </div>
 
-            <div className="pt-3 border-t border-outline-variant/30 flex items-center justify-between gap-3">
+            </div>
+
+            <div className="shrink-0 px-5 sm:px-6 py-4 border-t border-outline-variant/30 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2.5 bg-panel/95 dark:bg-surface-container">
               <GhostBtn
                 type="button"
                 onClick={onClose}
                 text="Close"
-                className="px-4 py-2 rounded-lg"
+                className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-lg justify-center"
               />
               <PrimaryBtn
                 type="button"
@@ -372,10 +374,9 @@ export const InspectTaskModal = memo(
                 text={tasksCtaLabel}
                 icon={<FaArrowRight className="text-xs" />}
                 position="right"
-                className="px-4 py-2 rounded-lg text-xs"
+                className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-lg text-xs justify-center"
               />
             </div>
-          </div>
         </div>
       </div>
     );
@@ -427,19 +428,19 @@ export const AssignProjectTaskModal = memo(
         onClick={(e) => {
           if (e.target === e.currentTarget && !isPending) onClose();
         }}
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-6 bg-background/80 backdrop-blur-md"
       >
-        <div className="relative w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl overflow-hidden">
-          <div className="px-6 pt-6 pb-4 flex items-center justify-between border-b border-outline-variant/30">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center">
+        <div className="relative w-full max-w-lg max-h-[90dvh] flex flex-col bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl overflow-hidden">
+          <div className="shrink-0 px-5 sm:px-6 pt-5 pb-4 flex items-center justify-between gap-3 border-b border-outline-variant/30">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center shrink-0">
                 <FaPlus className="text-sm" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h3 className="text-headline-sm font-bold text-text-main">
                   Assign Task to {projectCode}
                 </h3>
-                <p className="text-body-sm text-text-muted">
+                <p className="text-body-sm text-text-muted truncate">
                   Create and assign a new task deliverable to this project.
                 </p>
               </div>
@@ -448,13 +449,14 @@ export const AssignProjectTaskModal = memo(
               type="button"
               disabled={isPending}
               onClick={onClose}
-              className="text-text-muted hover:text-text-main p-1.5 rounded-lg cursor-pointer disabled:opacity-50"
+              className="text-text-muted hover:text-text-main p-2 rounded-lg cursor-pointer disabled:opacity-50 shrink-0"
             >
               <FaTimes />
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="p-6 flex flex-col gap-4">
+          <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
               <label className="text-label-md text-text-main">
                 Task Title <span className="text-brand-orange">*</span>
@@ -556,13 +558,15 @@ export const AssignProjectTaskModal = memo(
               </div>
             </div>
 
-            <div className="pt-4 mt-2 border-t border-outline-variant/30 flex items-center justify-end gap-2.5">
+            </div>
+
+            <div className="shrink-0 px-5 sm:px-6 py-4 border-t border-outline-variant/30 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2.5 bg-panel/95 dark:bg-surface-container">
               <GhostBtn
                 type="button"
                 disabled={isPending}
                 onClick={onClose}
                 text="Cancel"
-                className="px-4 py-2.5 rounded-lg"
+                className="px-4 py-2.5 rounded-lg justify-center"
               />
               <PrimaryBtn
                 type="submit"
@@ -576,7 +580,7 @@ export const AssignProjectTaskModal = memo(
                   )
                 }
                 position="left"
-                className="px-5 py-2.5 rounded-lg disabled:opacity-60"
+                className="px-5 py-2.5 rounded-lg justify-center disabled:opacity-60"
               />
             </div>
           </form>
@@ -618,19 +622,19 @@ export const AddContributorModal = memo(
         onClick={(e) => {
           if (e.target === e.currentTarget && !isPending) onClose();
         }}
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-6 bg-background/80 backdrop-blur-md"
       >
-        <div className="relative w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl overflow-hidden">
-          <div className="px-6 pt-6 pb-4 flex items-center justify-between border-b border-outline-variant/30">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-brand-cyan/15 border border-brand-cyan/30 text-brand-cyan flex items-center justify-center">
+        <div className="relative w-full max-w-md max-h-[90dvh] flex flex-col bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl overflow-hidden">
+          <div className="shrink-0 px-5 sm:px-6 pt-5 pb-4 flex items-center justify-between gap-3 border-b border-outline-variant/30">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-brand-cyan/15 border border-brand-cyan/30 text-brand-cyan flex items-center justify-center shrink-0">
                 <FaUserPlus className="text-sm" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h3 className="text-headline-sm font-bold text-text-main">
                   Add Project Contributor
                 </h3>
-                <p className="text-body-sm text-text-muted">
+                <p className="text-body-sm text-text-muted truncate">
                   Select an active workspace member to join {projectCode}.
                 </p>
               </div>
@@ -639,49 +643,51 @@ export const AddContributorModal = memo(
               type="button"
               disabled={isPending}
               onClick={onClose}
-              className="text-text-muted hover:text-text-main p-1.5 rounded-lg cursor-pointer disabled:opacity-50"
+              className="text-text-muted hover:text-text-main p-2 rounded-lg cursor-pointer disabled:opacity-50 shrink-0"
             >
               <FaTimes />
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="p-6 flex flex-col gap-4">
-            {availableCandidates.length === 0 ? (
-              <p className="text-body-sm text-text-muted bg-surface-container-lowest p-4 rounded-xl border border-outline-variant/30">
-                Every active member of this workspace is already assigned to{" "}
-                {projectName}.
-              </p>
-            ) : (
-              <div className="flex flex-col gap-1.5">
-                <label className="text-label-md text-text-main">
-                  Workspace Member
-                </label>
-                <select
-                  disabled={isPending}
-                  value={
-                    selectedCandidateId ||
-                    availableCandidates[0]?.membershipId ||
-                    ""
-                  }
-                  onChange={(e) => setSelectedCandidateId(e.target.value)}
-                  className="input-kinetic bg-surface-container-lowest"
-                >
-                  {availableCandidates.map((cand) => (
-                    <option key={cand.membershipId} value={cand.membershipId}>
-                      {cand.fullName} — {cand.jobTitle || cand.role}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
+          <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 flex flex-col gap-4">
+              {availableCandidates.length === 0 ? (
+                <p className="text-body-sm text-text-muted bg-surface-container-lowest p-4 rounded-xl border border-outline-variant/30">
+                  Every active member of this workspace is already assigned to{" "}
+                  {projectName}.
+                </p>
+              ) : (
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-label-md text-text-main">
+                    Workspace Member
+                  </label>
+                  <select
+                    disabled={isPending}
+                    value={
+                      selectedCandidateId ||
+                      availableCandidates[0]?.membershipId ||
+                      ""
+                    }
+                    onChange={(e) => setSelectedCandidateId(e.target.value)}
+                    className="input-kinetic bg-surface-container-lowest"
+                  >
+                    {availableCandidates.map((cand) => (
+                      <option key={cand.membershipId} value={cand.membershipId}>
+                        {cand.fullName} — {cand.jobTitle || cand.role}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
 
-            <div className="pt-4 mt-2 border-t border-outline-variant/30 flex items-center justify-end gap-2.5">
+            <div className="shrink-0 px-5 sm:px-6 py-4 border-t border-outline-variant/30 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2.5 bg-panel/95 dark:bg-surface-container">
               <GhostBtn
                 type="button"
                 disabled={isPending}
                 onClick={onClose}
                 text="Cancel"
-                className="px-4 py-2.5 rounded-lg"
+                className="px-4 py-2.5 rounded-lg justify-center"
               />
               {availableCandidates.length > 0 && (
                 <PrimaryBtn
@@ -696,7 +702,7 @@ export const AddContributorModal = memo(
                     )
                   }
                   position="left"
-                  className="px-5 py-2.5 rounded-lg disabled:opacity-60"
+                  className="px-5 py-2.5 rounded-lg justify-center disabled:opacity-60"
                 />
               )}
             </div>
@@ -718,18 +724,18 @@ export const RemoveContributorConfirmModal = memo(
         onClick={(e) => {
           if (e.target === e.currentTarget && !isPending) onClose();
         }}
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-6 bg-background/80 backdrop-blur-md"
       >
-        <div className="w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl p-6 flex flex-col gap-4">
-          <div className="flex items-start gap-3">
+        <div className="w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl">
+          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-error/15 border border-error/30 text-error flex items-center justify-center shrink-0">
               <FaExclamationTriangle className="text-base" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h3 className="text-headline-sm font-bold text-text-main">
                 Remove Contributor
               </h3>
-              <p className="text-body-sm text-text-muted mt-1">
+              <p className="text-body-sm text-text-muted mt-1 break-words">
                 Remove{" "}
                 <strong className="text-text-main">
                   {contributor.fullName}
@@ -740,19 +746,19 @@ export const RemoveContributorConfirmModal = memo(
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant/30">
+          <div className="shrink-0 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 px-5 sm:px-6 py-4 border-t border-outline-variant/30 bg-panel/95 dark:bg-surface-container">
             <GhostBtn
               type="button"
               disabled={isPending}
               onClick={onClose}
               text="Cancel"
-              className="px-4 py-2 rounded-lg"
+              className="px-4 py-2.5 sm:py-2 rounded-lg justify-center"
             />
             <button
               type="button"
               disabled={isPending}
               onClick={() => onConfirm(contributor.membershipId)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-error hover:brightness-110 text-white text-label-md font-semibold transition-all cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-lg bg-error hover:brightness-110 text-white text-label-md font-semibold transition-all cursor-pointer disabled:opacity-60"
             >
               {isPending && <FaSpinner className="text-xs animate-spin" />}
               <span>
@@ -812,22 +818,22 @@ export const EditProjectModal = memo(
         role="dialog"
         aria-modal="true"
         aria-labelledby="edit-project-modal-title"
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-6 bg-background/80 backdrop-blur-md"
       >
-        <div className="relative w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl overflow-hidden">
-          <div className="px-6 pt-6 pb-4 flex items-center justify-between border-b border-outline-variant/30">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-brand-cyan/15 border border-brand-cyan/30 text-brand-cyan flex items-center justify-center">
+        <div className="relative w-full max-w-lg max-h-[90dvh] flex flex-col bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl overflow-hidden">
+          <div className="shrink-0 px-5 sm:px-6 pt-5 pb-4 flex items-center justify-between gap-3 border-b border-outline-variant/30">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-brand-cyan/15 border border-brand-cyan/30 text-brand-cyan flex items-center justify-center shrink-0">
                 <FaFolderOpen className="text-sm" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h3
                   id="edit-project-modal-title"
                   className="text-headline-sm font-bold text-text-main"
                 >
                   Edit Project Details
                 </h3>
-                <p className="text-body-sm text-text-muted">
+                <p className="text-body-sm text-text-muted truncate">
                   Update project lifecycle status, timeline, and scope.
                 </p>
               </div>
@@ -837,13 +843,14 @@ export const EditProjectModal = memo(
               aria-label="Close edit project dialog"
               disabled={isPending}
               onClick={onClose}
-              className="text-text-muted hover:text-text-main p-1.5 rounded-lg cursor-pointer disabled:opacity-50"
+              className="text-text-muted hover:text-text-main p-2 rounded-lg cursor-pointer disabled:opacity-50 shrink-0"
             >
               <FaTimes />
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="p-6 flex flex-col gap-4">
+          <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
               <label className="text-label-md text-text-main">
                 Project Name <span className="text-brand-orange">*</span>
@@ -920,13 +927,15 @@ export const EditProjectModal = memo(
               />
             </div>
 
-            <div className="pt-4 mt-2 border-t border-outline-variant/30 flex items-center justify-end gap-2.5">
+            </div>
+
+            <div className="shrink-0 px-5 sm:px-6 py-4 border-t border-outline-variant/30 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2.5 bg-panel/95 dark:bg-surface-container">
               <GhostBtn
                 type="button"
                 disabled={isPending}
                 onClick={onClose}
                 text="Cancel"
-                className="px-4 py-2.5 rounded-lg"
+                className="px-4 py-2.5 rounded-lg justify-center"
               />
               <PrimaryBtn
                 type="submit"
@@ -940,7 +949,7 @@ export const EditProjectModal = memo(
                   )
                 }
                 position="left"
-                className="px-5 py-2.5 rounded-lg disabled:opacity-60"
+                className="px-5 py-2.5 rounded-lg justify-center disabled:opacity-60"
               />
             </div>
           </form>

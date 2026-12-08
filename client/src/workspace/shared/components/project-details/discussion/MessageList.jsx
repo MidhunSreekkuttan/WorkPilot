@@ -144,12 +144,12 @@ const MessageList = memo(
         <div
           ref={scrollContainerRef}
           onScroll={onScroll}
-          className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5 bg-canvas/40 dark:bg-surface-container-lowest/40"
+          className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3.5 sm:p-5 space-y-3 sm:space-y-3.5 bg-canvas/40 dark:bg-surface-container-lowest/40"
         >
           <div className="flex items-center justify-center my-1">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-card/80 dark:bg-surface-container-low border border-outline-variant/30 text-[11px] font-mono text-text-muted">
-              <FaComments className="text-[10px] text-brand-orange" />
-              <span>PROJECT CHANNEL · {(projectName || "PROJECT").toUpperCase()}</span>
+            <div className="inline-flex items-center gap-2 max-w-full px-3 py-1 rounded-full bg-card/80 dark:bg-surface-container-low border border-outline-variant/30 text-[11px] font-mono text-text-muted">
+              <FaComments className="text-[10px] text-brand-orange shrink-0" />
+              <span className="truncate">PROJECT CHANNEL · {(projectName || "PROJECT").toUpperCase()}</span>
             </div>
           </div>
 
@@ -201,7 +201,7 @@ const MessageList = memo(
               <p className="text-title-md font-semibold text-text-main">
                 Start the discussion for {projectName || "this project"}
               </p>
-              <p className="text-body-sm text-text-muted max-w-[40vw]">
+              <p className="text-body-sm text-text-muted max-w-md">
                 Share project updates, coordinate handoffs, and keep everyone aligned in
                 real time.
               </p>

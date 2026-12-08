@@ -245,23 +245,23 @@ const JoinWorkSpace = ({ setActiveModal }) => {
       onClick={(e) => {
         if (e.target === e.currentTarget) handleClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-8 bg-background/80 backdrop-blur-md transition-opacity duration-200"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-6 bg-background/80 backdrop-blur-md transition-opacity duration-200"
     >
-      <div className="relative w-full max-w-[32rem] bg-surface-container border border-outline-variant/40 rounded-xl shadow-2xl overflow-hidden flex flex-col">
+      <div className="relative w-full max-w-lg max-h-[90dvh] bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
         {/* Glow Corner */}
         <div className="absolute -top-16 -right-16 w-48 h-48 bg-secondary/20 rounded-full blur-2xl pointer-events-none" />
 
         {/* Modal Header */}
-        <div className="px-6 pt-6 pb-4 flex items-start justify-between">
-          <div className="flex items-center gap-4">
-            <div className="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center text-secondary shadow-md">
+        <div className="shrink-0 px-5 sm:px-6 pt-5 pb-4 border-b border-outline-variant/25 flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+            <div className="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center text-secondary shadow-md shrink-0">
               <FaKey className="text-lg" />
             </div>
-            <div>
-              <h3 className="text-headline-md text-on-surface">
+            <div className="min-w-0">
+              <h3 className="text-headline-sm sm:text-headline-md text-on-surface truncate">
                 Join Workspace
               </h3>
-              <p className="text-body-sm text-on-surface-variant">
+              <p className="text-body-sm text-on-surface-variant truncate">
                 Paste the invitation token sent to your email.
               </p>
             </div>
@@ -271,7 +271,7 @@ const JoinWorkSpace = ({ setActiveModal }) => {
             type="button"
             disabled={isBusy}
             onClick={handleClose}
-            className="text-on-surface-variant hover:text-on-surface p-1 rounded-md transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            className="text-on-surface-variant hover:text-on-surface p-2 rounded-md transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
           >
             <FaTimes className="text-lg" />
           </button>
@@ -280,24 +280,25 @@ const JoinWorkSpace = ({ setActiveModal }) => {
         {/* Modal Body */}
         <form
           onSubmit={handleJoinSubmit}
-          className="px-6 py-4 flex flex-col gap-4"
+          className="flex flex-col flex-1 min-h-0"
         >
-          {submitError && (
-            <div className="px-3.5 py-2.5 rounded-lg bg-error-container/20 border border-error/40 text-error text-body-sm">
-              {submitError}
-            </div>
-          )}
+          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-5 sm:px-6 py-4 flex flex-col gap-4">
+            {submitError && (
+              <div className="px-3.5 py-2.5 rounded-lg bg-error-container/20 border border-error/40 text-error text-body-sm">
+                {submitError}
+              </div>
+            )}
 
-          <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="input-invite-code"
-              className="text-label-md text-on-surface flex items-center justify-between"
-            >
-              <span>Invitation Token or URL</span>
-              <span className="text-label-caps text-on-surface-variant">
-                From invitation email
-              </span>
-            </label>
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="input-invite-code"
+                className="text-label-md text-on-surface flex flex-wrap items-center justify-between gap-1.5"
+              >
+                <span>Invitation Token or URL</span>
+                <span className="text-label-caps text-on-surface-variant">
+                  From invitation email
+                </span>
+              </label>
             <div className="relative flex items-center">
               <FaLink className="absolute left-3.5 text-on-surface-variant text-sm pointer-events-none" />
               <input
@@ -381,19 +382,21 @@ const JoinWorkSpace = ({ setActiveModal }) => {
             </div>
           )}
 
+          </div>
+
           {/* Modal Footer Actions */}
-          <div className="pt-4 mt-2 flex items-center justify-end gap-2 border-t border-outline-variant/20">
+          <div className="shrink-0 px-5 sm:px-6 py-4 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 border-t border-outline-variant/25 bg-surface-container">
             <GhostBtn
               type="button"
               disabled={isBusy}
               onClick={handleClose}
-              className="px-4 py-2.5 rounded-lg disabled:opacity-60 disabled:cursor-not-allowed"
+              className="px-4 py-2.5 rounded-lg justify-center disabled:opacity-60 disabled:cursor-not-allowed"
               text="Cancel"
             />
             <SecondaryBtn
               type="submit"
               disabled={isBusy || !extractedToken}
-              className="px-6 py-3 rounded-lg gap-2 shadow-md disabled:cursor-not-allowed disabled:opacity-70"
+              className="px-6 py-2.5 sm:py-3 rounded-lg gap-2 shadow-md justify-center disabled:cursor-not-allowed disabled:opacity-70"
               icon={
                 joinStatus === "loading" ? (
                   <FaSpinner className="text-base animate-spin" />

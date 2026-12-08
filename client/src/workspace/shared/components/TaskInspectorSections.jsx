@@ -364,13 +364,13 @@ export const TaskDiscussionAndFiles = ({
                       {att.uploaded_by_name}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                     <a
                       href={`/api/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/attachments/${att.id}/download/`}
                       target="_blank"
                       rel="noreferrer"
                       title="Download attachment"
-                      className="p-1.5 rounded-lg text-brand-cyan hover:bg-brand-cyan/10 transition-colors"
+                      className="p-2 min-w-[34px] min-h-[34px] flex items-center justify-center rounded-lg text-brand-cyan hover:bg-brand-cyan/10 transition-colors"
                     >
                       <FaDownload />
                     </a>
@@ -383,7 +383,7 @@ export const TaskDiscussionAndFiles = ({
                           setPendingAttachmentId(att.id);
                           deleteAttachmentMutation.mutate(att.id);
                         }}
-                        className="p-1.5 rounded-lg text-text-muted hover:text-error hover:bg-error/10 transition-colors cursor-pointer disabled:opacity-50"
+                        className="p-2 min-w-[34px] min-h-[34px] flex items-center justify-center rounded-lg text-text-muted hover:text-error hover:bg-error/10 transition-colors cursor-pointer disabled:opacity-50"
                       >
                         {isBusy ? (
                           <FaSpinner className="animate-spin" />
@@ -409,19 +409,19 @@ export const TaskDiscussionAndFiles = ({
           </h4>
         </div>
 
-        <form onSubmit={handleAddComment} className="flex items-start gap-2">
+        <form onSubmit={handleAddComment} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
           <input
             type="text"
             value={commentText}
             disabled={addCommentMutation.isPending}
             onChange={(e) => setCommentText(e.target.value)}
             placeholder="Write a status update or comment..."
-            className="input-kinetic bg-surface-container-lowest h-9 text-body-sm flex-1"
+            className="input-kinetic bg-surface-container-lowest h-10 sm:h-9 text-body-sm flex-1 min-w-0"
           />
           <button
             type="submit"
             disabled={!commentText.trim() || addCommentMutation.isPending}
-            className="px-4 h-9 rounded-lg btn-primary text-xs font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+            className="w-full sm:w-auto px-4 h-10 sm:h-9 rounded-lg btn-primary text-xs font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
           >
             {addCommentMutation.isPending ? "Posting..." : "Post"}
           </button>
@@ -434,7 +434,7 @@ export const TaskDiscussionAndFiles = ({
             No comments yet.
           </p>
         ) : (
-          <div className="flex flex-col gap-2 max-h-56 overflow-y-auto pr-1">
+          <div className="flex flex-col gap-2 max-h-56 overflow-y-auto custom-scrollbar pr-1">
             {comments.map((comment) => {
               const canModify =
                 isManager ||
@@ -498,13 +498,13 @@ export const TaskDiscussionAndFiles = ({
                         type="text"
                         value={editingContent}
                         onChange={(e) => setEditingContent(e.target.value)}
-                        className="input-kinetic bg-panel h-8 text-xs flex-1"
+                        className="input-kinetic bg-panel h-8 text-xs flex-1 min-w-0"
                       />
                       <button
                         type="button"
                         disabled={isBusy || !editingContent.trim()}
                         onClick={() => handleSaveCommentEdit(comment.id)}
-                        className="p-1.5 rounded bg-brand-emerald/15 text-brand-emerald hover:bg-brand-emerald hover:text-white transition-colors cursor-pointer"
+                        className="p-2 min-w-[32px] min-h-[32px] flex items-center justify-center rounded bg-brand-emerald/15 text-brand-emerald hover:bg-brand-emerald hover:text-white transition-colors cursor-pointer shrink-0"
                       >
                         <FaCheck className="text-[10px]" />
                       </button>
@@ -514,7 +514,7 @@ export const TaskDiscussionAndFiles = ({
                           setEditingCommentId(null);
                           setEditingContent("");
                         }}
-                        className="p-1.5 rounded bg-card text-text-muted hover:text-text-main transition-colors cursor-pointer"
+                        className="p-2 min-w-[32px] min-h-[32px] flex items-center justify-center rounded bg-card text-text-muted hover:text-text-main transition-colors cursor-pointer shrink-0"
                       >
                         <FaTimes className="text-[10px]" />
                       </button>

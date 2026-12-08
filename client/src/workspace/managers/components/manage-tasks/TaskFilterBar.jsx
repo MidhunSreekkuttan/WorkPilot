@@ -43,7 +43,7 @@ const TaskFilterBar = memo(
 
     return (
       <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3.5">
-        <div className="relative flex-1 flex items-center">
+        <div className="relative flex-1 min-w-0 flex items-center">
           <FaSearch className="absolute left-3.5 text-text-muted text-xs pointer-events-none" />
           <input
             type="text"
@@ -54,8 +54,8 @@ const TaskFilterBar = memo(
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="inline-flex items-center gap-1.5 text-label-md text-text-muted mr-1">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+          <div className="hidden sm:inline-flex items-center gap-1.5 text-label-md text-text-muted mr-1">
             <FaFilter className="text-xs text-brand-orange" />
             <span>Filters:</span>
           </div>
@@ -64,7 +64,7 @@ const TaskFilterBar = memo(
             aria-label="Filter by project"
             value={projectFilter}
             onChange={(e) => onProjectFilterChange(e.target.value)}
-            className="h-10 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant/50 text-body-sm text-text-main focus:outline-none focus:border-brand-orange cursor-pointer"
+            className="h-10 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant/50 text-body-sm text-text-main focus:outline-none focus:border-brand-orange cursor-pointer w-full sm:w-auto sm:max-w-[200px]"
           >
             <option value="all">All Projects</option>
             {workspaceProjects.map((proj) => (
@@ -78,7 +78,7 @@ const TaskFilterBar = memo(
             aria-label="Filter by status"
             value={statusFilter}
             onChange={(e) => onStatusFilterChange(e.target.value)}
-            className="h-10 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant/50 text-body-sm text-text-main focus:outline-none focus:border-brand-orange cursor-pointer"
+            className="h-10 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant/50 text-body-sm text-text-main focus:outline-none focus:border-brand-orange cursor-pointer flex-1 sm:flex-initial min-w-[130px]"
           >
             <option value="all">All Statuses</option>
             {TASK_STATUS_COLUMNS.map((st) => (
@@ -92,7 +92,7 @@ const TaskFilterBar = memo(
             aria-label="Filter by priority"
             value={priorityFilter}
             onChange={(e) => onPriorityFilterChange(e.target.value)}
-            className="h-10 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant/50 text-body-sm text-text-main focus:outline-none focus:border-brand-orange cursor-pointer"
+            className="h-10 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant/50 text-body-sm text-text-main focus:outline-none focus:border-brand-orange cursor-pointer flex-1 sm:flex-initial min-w-[130px]"
           >
             <option value="all">All Priorities</option>
             {TASK_PRIORITY_OPTIONS.map((p) => (

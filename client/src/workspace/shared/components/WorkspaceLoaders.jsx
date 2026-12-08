@@ -21,9 +21,9 @@ const HeaderSkeleton = ({ label, hasCta = true }) => (
   <section className="bg-panel dark:bg-surface-container rounded-2xl p-5 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-pulse">
     <div className="flex items-center gap-3.5 min-w-0 flex-1">
       <div className="w-12 h-12 rounded-xl bg-brand-orange/15 border border-brand-orange/25 shrink-0" />
-      <div className="space-y-2.5 flex-1 max-w-md">
-        <div className="h-5 w-48 sm:w-64 rounded-full bg-outline-variant/35" />
-        <div className="h-3 w-64 sm:w-80 rounded-full bg-outline-variant/25" />
+      <div className="space-y-2.5 flex-1 min-w-0 max-w-md">
+        <div className="h-5 w-36 sm:w-64 max-w-full rounded-full bg-outline-variant/35" />
+        <div className="h-3 w-44 sm:w-80 max-w-full rounded-full bg-outline-variant/25" />
       </div>
     </div>
     <div className="flex items-center gap-3 shrink-0">
@@ -63,7 +63,7 @@ const KpiGridSkeleton = ({ count = 4 }) => {
 const FilterBarSkeleton = ({ tabs = 3 }) => (
   <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3.5 animate-pulse">
     <div className="h-10 flex-1 rounded-xl bg-surface-container-lowest border border-outline-variant/30" />
-    <div className="flex items-center gap-1.5 bg-surface-container-lowest p-1.5 rounded-xl border border-outline-variant/30">
+    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-surface-container-lowest p-1.5 rounded-xl border border-outline-variant/30">
       {Array.from({ length: tabs }, (_, idx) => (
         <div
           key={`tab-sk-${idx}`}
@@ -133,9 +133,9 @@ const TableBodySkeleton = ({ rows = 6 }) => (
         >
           <div className="flex items-center gap-3.5 min-w-0 flex-1">
             <div className="w-10 h-10 rounded-full bg-card dark:bg-surface-container-high border border-outline-variant/30 shrink-0" />
-            <div className="space-y-2 flex-1 max-w-xs">
-              <div className="h-3.5 w-40 rounded-full bg-outline-variant/35" />
-              <div className="h-2.5 w-56 rounded-full bg-outline-variant/25" />
+            <div className="space-y-2 flex-1 min-w-0 max-w-xs">
+              <div className="h-3.5 w-32 sm:w-40 max-w-full rounded-full bg-outline-variant/35" />
+              <div className="h-2.5 w-40 sm:w-56 max-w-full rounded-full bg-outline-variant/25" />
             </div>
           </div>
           <div className="hidden sm:block h-6 w-20 rounded-full bg-brand-cyan/15" />
@@ -228,7 +228,7 @@ export const TaskStreamSkeleton = ({ count = 5 }) => (
               <div className="h-4 w-14 rounded-full bg-brand-orange/20" />
             </div>
             <div className="h-4 w-3/4 max-w-md rounded-full bg-outline-variant/35" />
-            <div className="h-2.5 w-48 rounded-full bg-outline-variant/20" />
+            <div className="h-2.5 w-36 sm:w-48 max-w-full rounded-full bg-outline-variant/20" />
           </div>
         </div>
         <div className="flex items-center gap-3 shrink-0">
@@ -272,10 +272,10 @@ export const WorkspaceSkeleton = ({
       role="status"
       aria-label={message}
       className={`${
-        isFullHeight ? "min-h-screen py-8" : "min-h-[calc(100vh-7.5rem)] py-6"
+        isFullHeight ? "min-h-dvh py-6 sm:py-8" : "min-h-[calc(100dvh-7.5rem)] py-4 sm:py-6"
       } surface-level-0 text-text-main select-none`}
     >
-      <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-8 flex flex-col gap-6">
+      <main className="max-w-[1440px] w-full mx-auto px-3 sm:px-6 lg:px-8 flex flex-col gap-5 sm:gap-6">
         <HeaderSkeleton label={message} hasCta={variant !== "settings"} />
 
         {(variant === "overview" ||

@@ -118,7 +118,7 @@ const AccountDangerZone = () => {
         <button
           type="button"
           onClick={handleOpen}
-          className="px-4 py-2.5 rounded-lg bg-error text-white text-label-md font-semibold hover:opacity-90 active:scale-95 transition-all cursor-pointer shrink-0"
+          className="w-full sm:w-auto min-h-[42px] px-4 py-2.5 rounded-lg bg-error text-white text-label-md font-semibold hover:opacity-90 active:scale-95 transition-all cursor-pointer shrink-0 text-center"
         >
           Deactivate Account
         </button>
@@ -129,15 +129,15 @@ const AccountDangerZone = () => {
           onClick={(e) => {
             if (e.target === e.currentTarget) handleClose();
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-6 bg-background/80 backdrop-blur-md"
         >
-          <div className="relative w-full max-w-md bg-panel dark:bg-surface-container border border-outline-variant/50 rounded-2xl shadow-level-3 overflow-hidden">
-            <div className="px-6 pt-5 pb-4 border-b border-outline-variant/30 flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
+          <div className="relative w-full max-w-md max-h-[90dvh] flex flex-col bg-panel dark:bg-surface-container border border-outline-variant/50 rounded-2xl shadow-level-3 overflow-hidden">
+            <div className="shrink-0 px-5 sm:px-6 pt-5 pb-4 border-b border-outline-variant/30 flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-error/15 text-error border border-error/30 flex items-center justify-center shrink-0">
                   <FaExclamationTriangle className="text-sm" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h3 className="text-headline-sm font-bold text-text-main">
                     Confirm Deactivation
                   </h3>
@@ -151,7 +151,7 @@ const AccountDangerZone = () => {
                 aria-label="Close confirmation modal"
                 onClick={handleClose}
                 disabled={deactivateMutation.isPending}
-                className="text-text-muted hover:text-text-main p-1.5 rounded-lg cursor-pointer"
+                className="text-text-muted hover:text-text-main p-2 rounded-lg cursor-pointer shrink-0"
               >
                 <FaTimes />
               </button>
@@ -159,8 +159,9 @@ const AccountDangerZone = () => {
 
             <form
               onSubmit={handleConfirmDeactivate}
-              className="p-6 flex flex-col gap-4"
+              className="flex flex-col flex-1 min-h-0"
             >
+              <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 flex flex-col gap-4">
               {modalError && (
                 <div className="p-3 rounded-xl bg-error/10 border border-error/30 text-xs text-error font-medium">
                   {modalError}
@@ -215,13 +216,15 @@ const AccountDangerZone = () => {
                 />
               </div>
 
-              <div className="pt-3 border-t border-outline-variant/30 flex items-center justify-end gap-2.5">
+              </div>
+
+              <div className="shrink-0 px-5 sm:px-6 py-4 border-t border-outline-variant/30 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2.5 bg-panel/95 dark:bg-surface-container">
                 <GhostBtn
                   type="button"
                   disabled={deactivateMutation.isPending}
                   onClick={handleClose}
                   text="Cancel"
-                  className="px-4 py-2 rounded-lg"
+                  className="px-4 py-2.5 sm:py-2 rounded-lg justify-center"
                 />
                 <button
                   type="submit"
@@ -229,7 +232,7 @@ const AccountDangerZone = () => {
                     deactivateMutation.isPending ||
                     confirmation.trim().toUpperCase() !== "DEACTIVATE"
                   }
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-error text-white text-label-md font-semibold hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-lg bg-error text-white text-label-md font-semibold hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
                 >
                   {deactivateMutation.isPending && (
                     <FaSpinner className="text-xs animate-spin" />

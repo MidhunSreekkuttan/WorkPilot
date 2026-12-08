@@ -54,7 +54,7 @@ const PageNotFound = () => {
         <title>WorkPilot | 404 Signal Lost</title>
       </Helmet>
 
-      <div className="relative min-h-[calc(100vh-4rem)] w-full surface-level-0 text-text-main flex items-center justify-center overflow-hidden px-4 sm:px-8 py-8 selection:bg-brand-orange selection:text-white">
+      <div className="relative min-h-[calc(100dvh-4rem)] w-full surface-level-0 text-text-main flex items-center justify-center overflow-hidden px-4 sm:px-8 py-8 selection:bg-brand-orange selection:text-white">
         {/* Background Grid & Atmospheric Glows */}
         <div className="absolute inset-0 bg-grid-pattern opacity-60 pointer-events-none z-0" />
         <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[22rem] sm:w-[34rem] h-[22rem] sm:h-[34rem] bg-brand-orange/15 rounded-full blur-[120px] pointer-events-none z-0" />
@@ -81,24 +81,24 @@ const PageNotFound = () => {
           </div>
 
           {/* 3D / Kinetic 404 Visual Badge */}
-          <div className="relative flex items-center justify-center mb-6 select-none">
-            <div className="floating-card-a relative px-8 py-5 glass-kinetic flex items-center gap-5 border border-outline-variant/50">
-              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-brand-orange/20 to-error/15 border border-brand-orange/40 flex items-center justify-center text-brand-orange shadow-orange-glow shrink-0">
-                <FaSatelliteDish className="text-2xl sm:text-3xl animate-pulse" />
+          <div className="relative flex items-center justify-center mb-6 select-none max-w-full">
+            <div className="floating-card-a relative px-5 sm:px-8 py-4 sm:py-5 glass-kinetic flex items-center gap-3.5 sm:gap-5 border border-outline-variant/50 max-w-full">
+              <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-brand-orange/20 to-error/15 border border-brand-orange/40 flex items-center justify-center text-brand-orange shadow-orange-glow shrink-0">
+                <FaSatelliteDish className="text-xl sm:text-3xl animate-pulse" />
               </div>
 
-              <div className="text-left">
-                <div className="text-4xl sm:text-6xl font-extrabold font-display tracking-tight leading-none bg-gradient-to-r from-brand-orange via-amber-400 to-brand-cyan bg-clip-text text-transparent">
+              <div className="text-left min-w-0">
+                <div className="text-3xl sm:text-6xl font-extrabold font-display tracking-tight leading-none bg-gradient-to-r from-brand-orange via-amber-400 to-brand-cyan bg-clip-text text-transparent">
                   404
                 </div>
-                <p className="text-label-caps text-text-muted font-mono mt-1">
+                <p className="text-[10px] sm:text-label-caps text-text-muted font-mono mt-1">
                   NODE NOT FOUND IN CLUSTER
                 </p>
               </div>
             </div>
 
             {/* Floating Warning Sub-badge */}
-            <div className="floating-card-c absolute -top-3 -right-4 sm:-right-6 px-2.5 py-1 rounded-lg bg-surface-container-highest border border-outline-variant/50 shadow-level-2 flex items-center gap-1.5 text-[11px] font-mono text-amber-400">
+            <div className="floating-card-c absolute -top-3 -right-1 sm:-right-6 px-2.5 py-1 rounded-lg bg-surface-container-highest border border-outline-variant/50 shadow-level-2 flex items-center gap-1.5 text-[10px] sm:text-[11px] font-mono text-amber-400">
               <FaExclamationTriangle className="text-[10px]" />
               <span>NULL_VECTOR</span>
             </div>
@@ -116,10 +116,10 @@ const PageNotFound = () => {
           </p>
 
           {/* Terminal Diagnostic Readout */}
-          <div className="mt-5 w-full px-4 py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/40 shadow-inner flex items-center justify-between gap-3 font-mono text-xs">
-            <div className="flex items-center gap-2 text-text-muted truncate">
+          <div className="mt-5 w-full px-3.5 sm:px-4 py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/40 shadow-inner flex items-center justify-between gap-3 font-mono text-xs min-w-0">
+            <div className="flex items-center gap-2 text-text-muted min-w-0 flex-1">
               <FaTerminal className="text-brand-orange shrink-0 text-[11px]" />
-              <span className="text-text-placeholder">GET</span>
+              <span className="text-text-placeholder shrink-0">GET</span>
               <span className="text-text-main font-semibold truncate">
                 {pathname}
               </span>

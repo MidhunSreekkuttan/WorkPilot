@@ -28,7 +28,7 @@ const WorkspaceHeader = memo(
         }, [localSearch, searchQuery, onSearchChange]);
 
         return (
-            <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary-container/35 via-panel to-secondary-container/25 dark:from-surface-container-high dark:via-surface-container dark:to-surface-container-lowest border border-outline-variant/40 p-5 sm:p-7 shadow-level-2">
+            <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary-container/35 via-panel to-secondary-container/25 dark:from-surface-container-high dark:via-surface-container dark:to-surface-container-lowest border border-outline-variant/40 p-4 sm:p-6 md:p-7 shadow-level-2">
                 <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-brand-orange/15 blur-3xl pointer-events-none" />
                 <div className="absolute -bottom-24 left-1/3 w-64 h-64 rounded-full bg-brand-cyan/10 blur-3xl pointer-events-none" />
 
@@ -75,8 +75,8 @@ const WorkspaceHeader = memo(
                         </p>
                     </div>
 
-                    <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 shrink-0">
-                        <div className="relative flex items-center min-w-[200px]">
+                    <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 w-full lg:w-auto shrink-0">
+                        <div className="relative flex items-center w-full sm:w-auto sm:min-w-[200px]">
                             <FaSearch className="absolute left-3.5 text-text-muted text-xs pointer-events-none" />
                             <input
                                 type="text"
@@ -93,7 +93,7 @@ const WorkspaceHeader = memo(
                             text="Projects"
                             icon={<FaFolderOpen className="text-xs text-brand-cyan" />}
                             position="left"
-                            className="px-4 py-2.5 rounded-lg text-label-md whitespace-nowrap"
+                            className="px-4 py-2.5 min-h-[40px] rounded-lg text-label-md whitespace-nowrap justify-center"
                         />
 
                         {isManager ? (
@@ -103,7 +103,7 @@ const WorkspaceHeader = memo(
                                 text="Assign Task"
                                 icon={<FaPlus className="text-xs" />}
                                 position="left"
-                                className="px-4 py-2.5 rounded-lg text-label-md whitespace-nowrap"
+                                className="px-4 py-2.5 min-h-[40px] rounded-lg text-label-md whitespace-nowrap justify-center"
                             />
                         ) : (
                             <PrimaryBtn
@@ -112,7 +112,7 @@ const WorkspaceHeader = memo(
                                 text="My Tasks"
                                 icon={<FaClipboardList className="text-xs" />}
                                 position="left"
-                                className="px-4 py-2.5 rounded-lg text-label-md whitespace-nowrap"
+                                className="px-4 py-2.5 min-h-[40px] rounded-lg text-label-md whitespace-nowrap justify-center"
                             />
                         )}
                     </div>

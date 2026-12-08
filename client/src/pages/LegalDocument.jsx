@@ -88,44 +88,44 @@ const LegalDocument = ({ docType = "terms" }) => {
   }, [docType]);
 
   return (
-    <div className="relative min-h-screen overflow-hidden surface-level-0 text-text-main">
+    <div className="relative min-h-dvh overflow-x-clip surface-level-0 text-text-main">
       <Helmet>
         <title>{`${activeDoc.title} | WorkPilot`}</title>
       </Helmet>
 
       {/* Matching Landing Grid Pattern & Ambient Glows */}
       <div className="absolute inset-0 bg-grid-pattern pointer-events-none z-0" />
-      <div className="absolute top-12 right-1/6 w-[24rem] h-[24rem] bg-brand-orange/25 dark:bg-brand-orange/15 rounded-full blur-[120px] pointer-events-none z-0" />
-      <div className="absolute bottom-24 -left-16 w-[20rem] h-[20rem] bg-brand-orange/20 dark:bg-brand-orange-light/12 rounded-full blur-[100px] pointer-events-none z-0" />
+      <div className="absolute top-12 right-1/6 w-56 sm:w-[24rem] h-56 sm:h-[24rem] bg-brand-orange/25 dark:bg-brand-orange/15 rounded-full blur-[120px] pointer-events-none z-0" />
+      <div className="absolute bottom-24 -left-16 w-48 sm:w-[20rem] h-48 sm:h-[20rem] bg-brand-orange/20 dark:bg-brand-orange-light/12 rounded-full blur-[100px] pointer-events-none z-0" />
 
       {/* Full-width Navbar Bottom Divider */}
-      <div className="absolute pointer-events-none inset-x-0 top-20 border-b border-outline-variant/60 z-10" />
+      <div className="absolute pointer-events-none inset-x-0 top-16 sm:top-20 border-b border-outline-variant/60 z-10" />
 
-      <div className="relative z-10 max-w-5xl md:max-w-7xl mx-auto px-6 lg:px-8 pb-14 md:pb-20">
+      <div className="relative z-10 max-w-5xl md:max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 sm:pb-16 md:pb-20">
         {/* Matching Landing Navbar */}
-        <nav className="w-full h-20 flex items-center justify-between gap-4">
-          <Link to="/" className="flex items-center gap-2.5 md:gap-3">
+        <nav className="w-full h-16 sm:h-20 flex items-center justify-between gap-2 sm:gap-4">
+          <Link to="/" className="flex items-center gap-2 sm:gap-2.5 md:gap-3 min-w-0">
             <img
-              className="h-8 md:h-10 w-auto"
+              className="h-7 sm:h-8 md:h-10 w-auto shrink-0"
               src="/workPilot_logo.svg"
               alt="WorkPilot Logo"
             />
-            <div className="flex flex-col">
-              <span className="text-lg md:text-2xl font-extrabold text-text-main leading-tight font-display">
+            <div className="flex flex-col min-w-0">
+              <span className="text-base sm:text-lg md:text-2xl font-extrabold text-text-main leading-tight font-display truncate">
                 WorkPilot
               </span>
-              <p className="text-[10px] md:text-xs text-text-muted leading-none">
+              <p className="hidden sm:block text-[10px] md:text-xs text-text-muted leading-none">
                 Task Management
               </p>
             </div>
           </Link>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={toggleTheme}
               aria-label="Toggle Theme"
-              className="btn-secondary p-2.5"
+              className="btn-secondary p-2.5 min-w-[40px] min-h-[40px] flex items-center justify-center"
             >
               {theme === "light" ? (
                 <FaMoon className="size-4 md:size-5" />
@@ -140,14 +140,14 @@ const LegalDocument = ({ docType = "terms" }) => {
               text="Home"
               icon={<FaArrowLeft className="text-xs" />}
               position="left"
-              className="text-sm md:text-base hidden sm:inline-flex"
+              className="text-sm md:text-base hidden sm:inline-flex min-h-[40px]"
             />
 
             <PrimaryBtn
               type="button"
               onClick={() => navigate("/login")}
               text="Get Started"
-              className="text-sm md:text-base"
+              className="text-xs sm:text-sm md:text-base px-3 sm:px-4 min-h-[40px]"
               icon={<FaArrowRight />}
               iconHover="group-hover:translate-x-1"
               position="right"
@@ -156,18 +156,18 @@ const LegalDocument = ({ docType = "terms" }) => {
         </nav>
 
         {/* Document Header & Switcher */}
-        <section className="pt-10 md:pt-14 max-w-4xl mx-auto space-y-6">
-          <div className="glass-kinetic p-6 sm:p-8 flex flex-col gap-5">
-            <div className="flex flex-wrap items-center justify-between gap-4">
+        <section className="pt-6 sm:pt-10 md:pt-14 max-w-4xl mx-auto space-y-5 sm:space-y-6">
+          <div className="glass-kinetic p-4 sm:p-6 md:p-8 flex flex-col gap-4 sm:gap-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
               <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full badge-in-progress text-[11px] font-mono font-semibold uppercase tracking-wider">
                 <DocIcon className="text-xs" />
                 <span>{activeDoc.badge}</span>
               </span>
 
-              <div className="inline-flex items-center p-1 rounded-xl bg-card dark:bg-surface-container-highest border border-outline-variant/50">
+              <div className="w-full sm:w-auto flex sm:inline-flex items-center p-1 rounded-xl bg-card dark:bg-surface-container-highest border border-outline-variant/50 overflow-x-auto no-scrollbar">
                 <Link
                   to="/terms"
-                  className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors ${
+                  className={`flex-1 sm:flex-initial text-center whitespace-nowrap px-3.5 py-2 sm:py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors ${
                     activeDoc.id === "terms"
                       ? "bg-brand-orange text-white shadow-orange-glow"
                       : "text-text-muted hover:text-text-main"
@@ -177,7 +177,7 @@ const LegalDocument = ({ docType = "terms" }) => {
                 </Link>
                 <Link
                   to="/privacy"
-                  className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors ${
+                  className={`flex-1 sm:flex-initial text-center whitespace-nowrap px-3.5 py-2 sm:py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors ${
                     activeDoc.id === "privacy"
                       ? "bg-brand-orange text-white shadow-orange-glow"
                       : "text-text-muted hover:text-text-main"
@@ -202,7 +202,7 @@ const LegalDocument = ({ docType = "terms" }) => {
           </div>
 
           {/* Policy / Terms Sections */}
-          <div className="glass-kinetic p-6 sm:p-8 space-y-7">
+          <div className="glass-kinetic p-4 sm:p-6 md:p-8 space-y-6 sm:space-y-7">
             {activeDoc.sections.map((section) => (
               <article
                 key={section.heading}

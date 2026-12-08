@@ -457,7 +457,7 @@ const WorkspaceOverview = () => {
   // API error state.
   if (isError || !dashboardResponse) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-6 text-center">
+      <div className="min-h-dvh flex flex-col items-center justify-center gap-4 px-6 text-center">
         <p className="text-body-md text-text-muted">
           We could not load your workspaces. Please try again.
         </p>
@@ -478,12 +478,12 @@ const WorkspaceOverview = () => {
         <title>WorkPilot | Joined Workspaces</title>
       </Helmet>
 
-      <div className="min-h-[calc(100vh-4.5rem)] surface-level-0 text-text-main flex selection:bg-brand-orange selection:text-white">
-        <main className="flex-1 px-4 sm:px-8 py-6 max-w-[1440px] w-full mx-auto flex flex-col gap-6">
+      <div className="min-h-[calc(100dvh-4.5rem)] surface-level-0 text-text-main flex selection:bg-brand-orange selection:text-white">
+        <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-4 sm:py-6 max-w-[1440px] w-full mx-auto flex flex-col gap-5 sm:gap-6">
           {/* =========================================================
               1. HEADER BANNER & GLOBAL TELEMETRY
              ========================================================= */}
-          <section className="relative overflow-hidden rounded-2xl bg-panel dark:bg-surface-container border border-outline-variant/40 p-6 md:p-7 md:py-4 shadow-level-2 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <section className="relative overflow-hidden rounded-2xl bg-panel dark:bg-surface-container border border-outline-variant/40 p-4 sm:p-6 md:p-7 md:py-5 shadow-level-2 flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6">
             <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-brand-orange/10 blur-3xl pointer-events-none" />
             <div className="absolute -bottom-24 left-1/3 w-64 h-64 rounded-full bg-brand-cyan/10 blur-3xl pointer-events-none" />
 
@@ -534,14 +534,14 @@ const WorkspaceOverview = () => {
             </div>
 
             {/* Action Triggers */}
-            <div className="relative z-10 flex flex-wrap items-center gap-3 shrink-0">
+            <div className="relative z-10 w-full lg:w-auto flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 shrink-0">
               <SecondaryBtn
                 type="button"
                 onClick={() => setActiveModal("join")}
                 text="Join with Code"
                 icon={<FaUsers className="text-sm text-brand-orange" />}
                 position="left"
-                className="px-4 py-2.5 rounded-xl text-label-lg"
+                className="w-full sm:w-auto min-h-[42px] px-4 py-2.5 rounded-xl text-label-lg justify-center"
               />
               <PrimaryBtn
                 type="button"
@@ -549,7 +549,7 @@ const WorkspaceOverview = () => {
                 text="Create Workspace"
                 icon={<FaPlus className="text-xs" />}
                 position="left"
-                className="px-5 py-2.5 rounded-xl text-label-lg"
+                className="w-full sm:w-auto min-h-[42px] px-5 py-2.5 rounded-xl text-label-lg justify-center"
               />
             </div>
           </section>
@@ -979,10 +979,10 @@ const WorkspaceOverview = () => {
                 setWorkspaceToDelete(null);
               }
             }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-6 bg-background/80 backdrop-blur-md"
           >
-            <div className="w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl p-6 flex flex-col gap-4">
-              <div className="flex items-start gap-3">
+            <div className="w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl">
+              <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 flex items-start gap-3">
                 <div className="w-10 h-10 rounded-xl bg-error/15 border border-error/30 text-error flex items-center justify-center shrink-0">
                   <FaExclamationTriangle className="text-base" />
                 </div>
@@ -1007,13 +1007,13 @@ const WorkspaceOverview = () => {
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant/30">
+              <div className="shrink-0 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 px-5 sm:px-6 py-4 border-t border-outline-variant/30 bg-panel/95 dark:bg-surface-container">
                 <GhostBtn
                   type="button"
                   disabled={deleteWorkspaceMutation.isPending}
                   onClick={() => setWorkspaceToDelete(null)}
                   text="Cancel"
-                  className="px-4 py-2 rounded-lg disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="px-4 py-2.5 sm:py-2 rounded-lg justify-center disabled:opacity-60 disabled:cursor-not-allowed"
                 />
                 <button
                   type="button"
@@ -1021,7 +1021,7 @@ const WorkspaceOverview = () => {
                   onClick={() =>
                     deleteWorkspaceMutation.mutate(workspaceToDelete)
                   }
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-error hover:brightness-110 text-white text-label-md font-semibold transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-lg bg-error hover:brightness-110 text-white text-label-md font-semibold transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {deleteWorkspaceMutation.isPending && (
                     <FaSpinner className="text-xs animate-spin" />

@@ -389,7 +389,7 @@ const ProjectFilesTab = memo(
                     <FaPaperclip className="text-xs" />
                   </span>
                 </div>
-                <div className="space-y-1.5 max-w-[40vw]">
+                <div className="space-y-1.5 max-w-md">
                   <h3 className="text-title-md font-semibold text-text-main">
                     No files or media shared yet
                   </h3>
@@ -496,13 +496,13 @@ const ProjectFilesTab = memo(
 
                       <div
                         onClick={(e) => e.stopPropagation()}
-                        className="flex items-center gap-2 shrink-0 self-end sm:self-center"
+                        className="flex flex-wrap sm:flex-nowrap items-center justify-end gap-2 shrink-0 w-full sm:w-auto"
                       >
                         {file.task_id && onOpenTask && (
                           <button
                             type="button"
                             onClick={() => onOpenTask(file.task_id)}
-                            className="px-2.5 py-1.5 rounded-lg bg-panel dark:bg-surface-container border border-outline-variant/40 hover:border-brand-orange/45 text-xs font-mono text-text-muted hover:text-brand-orange transition-colors cursor-pointer max-w-[190px] truncate"
+                            className="px-2.5 py-1.5 min-h-[36px] rounded-lg bg-panel dark:bg-surface-container border border-outline-variant/40 hover:border-brand-orange/45 text-xs font-mono text-text-muted hover:text-brand-orange transition-colors cursor-pointer max-w-[160px] sm:max-w-[190px] truncate"
                             title={`Open task: ${file.task_title}`}
                           >
                             {file.task_short_code} · {file.task_title}
@@ -521,7 +521,7 @@ const ProjectFilesTab = memo(
                               <FaDownload className="text-xs" />
                             )
                           }
-                          className="px-3.5 py-1.5 rounded-lg text-label-sm"
+                          className="px-3.5 py-1.5 min-h-[36px] rounded-lg text-label-sm"
                         />
 
                         {sourceType === "project_file" && file.can_delete && (
@@ -530,7 +530,7 @@ const ProjectFilesTab = memo(
                             onClick={() => setFileToDelete(file)}
                             title={`Delete ${displayName}`}
                             aria-label={`Delete ${displayName}`}
-                            className="p-2 rounded-lg text-text-muted hover:text-error hover:bg-error/10 transition-colors cursor-pointer"
+                            className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-text-muted hover:text-error hover:bg-error/10 transition-colors cursor-pointer"
                           >
                             <FaTrashAlt className="text-xs" />
                           </button>
@@ -557,18 +557,18 @@ const ProjectFilesTab = memo(
                 setFileToDelete(null);
               }
             }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-6 bg-background/80 backdrop-blur-md"
           >
-            <div className="w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl p-6 flex flex-col gap-4">
-              <div className="flex items-start gap-3">
+            <div className="w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl">
+              <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 flex items-start gap-3">
                 <div className="w-10 h-10 rounded-xl bg-error/15 border border-error/30 text-error flex items-center justify-center shrink-0">
                   <FaExclamationTriangle className="text-base" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h3 className="text-headline-sm font-bold text-text-main">
                     Delete Project File
                   </h3>
-                  <p className="text-body-sm text-text-muted mt-1">
+                  <p className="text-body-sm text-text-muted mt-1 break-words">
                     Remove{" "}
                     <strong className="text-text-main">
                       {fileToDelete.name || fileToDelete.original_filename}
@@ -579,19 +579,19 @@ const ProjectFilesTab = memo(
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant/30">
+              <div className="shrink-0 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 px-5 sm:px-6 py-4 border-t border-outline-variant/30 bg-panel/95 dark:bg-surface-container">
                 <GhostBtn
                   type="button"
                   disabled={deleteMutation.isPending}
                   onClick={() => setFileToDelete(null)}
                   text="Cancel"
-                  className="px-4 py-2 rounded-lg"
+                  className="px-4 py-2.5 sm:py-2 rounded-lg justify-center"
                 />
                 <button
                   type="button"
                   disabled={deleteMutation.isPending}
                   onClick={() => deleteMutation.mutate(fileToDelete.id)}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-error hover:brightness-110 text-white text-label-md font-semibold transition-all cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-lg bg-error hover:brightness-110 text-white text-label-md font-semibold transition-all cursor-pointer disabled:opacity-60"
                 >
                   {deleteMutation.isPending && (
                     <FaSpinner className="text-xs animate-spin" />

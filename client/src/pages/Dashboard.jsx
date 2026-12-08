@@ -481,14 +481,14 @@ const Dashboard = () => {
                 <title>WorkPilot | Dashboard</title>
             </Helmet>
 
-            <div className="min-h-screen surface-level-0 text-text-main flex selection:bg-brand-orange selection:text-white">
+            <div className="min-h-dvh surface-level-0 text-text-main flex selection:bg-brand-orange selection:text-white">
                 <div className="flex-1 flex flex-col min-w-0">
-                    <main className="flex-1 px-4 sm:px-8 py-2 max-w-[1440px] w-full mx-auto">
-                        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+                    <main className="flex-1 px-4 sm:px-6 lg:px-8 py-4 sm:py-3 max-w-[1440px] w-full mx-auto">
+                        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 sm:gap-6 items-start">
                             {/* LEFT / CENTER COLUMN */}
-                            <div className="xl:col-span-8 flex flex-col gap-7">
+                            <div className="xl:col-span-8 flex flex-col gap-6 sm:gap-7">
                                 {/* HERO BANNER */}
-                                <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary-container/40 via-panel to-secondary-container/30 dark:from-surface-container-high dark:via-surface-container dark:to-surface-container-lowest border border-outline-variant/40 p-6 sm:p-8 shadow-level-2">
+                                <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary-container/40 via-panel to-secondary-container/30 dark:from-surface-container-high dark:via-surface-container dark:to-surface-container-lowest border border-outline-variant/40 p-4 sm:p-6 md:p-8 shadow-level-2">
                                     <div className="absolute -top-20 -right-16 w-72 h-72 rounded-full bg-brand-orange/15 blur-3xl pointer-events-none" />
                                     <div className="absolute -bottom-20 right-1/4 w-60 h-60 rounded-full bg-brand-cyan/15 blur-3xl pointer-events-none" />
 
@@ -527,14 +527,14 @@ const Dashboard = () => {
                                                 Your workspaces, projects and teams — all in one place.
                                             </p>
 
-                                            <div className="mt-6 flex flex-wrap items-center gap-3.5">
+                                            <div className="mt-5 sm:mt-6 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 sm:gap-3.5 w-full sm:w-auto">
                                                 <PrimaryBtn
                                                     type="button"
                                                     onClick={() => setActiveModal("create")}
                                                     text="Create Workspace"
                                                     icon={<FaPlus className="text-xs" />}
                                                     position="left"
-                                                    className="px-5 py-3 rounded-lg text-label-lg"
+                                                    className="w-full sm:w-auto min-h-[44px] px-5 py-3 rounded-lg text-label-lg"
                                                 />
                                                 <SecondaryBtn
                                                     type="button"
@@ -542,7 +542,7 @@ const Dashboard = () => {
                                                     text="Join Workspace"
                                                     icon={<FaUsers className="text-sm text-brand-orange" />}
                                                     position="left"
-                                                    className="px-5 py-3 rounded-lg text-label-lg bg-panel/90"
+                                                    className="w-full sm:w-auto min-h-[44px] px-5 py-3 rounded-lg text-label-lg bg-panel/90"
                                                 />
                                             </div>
                                         </div>
@@ -625,7 +625,7 @@ const Dashboard = () => {
                                                     <h3 className="text-title-md font-bold text-text-main mt-1">
                                                         No Workspaces Yet
                                                     </h3>
-                                                    <p className="text-body-sm text-text-muted max-w-[40vw]">
+                                                    <p className="text-body-sm text-text-muted max-w-md">
                                                         Create your first operational hub or join an
                                                         existing squad using an invitation token.
                                                     </p>
@@ -702,7 +702,7 @@ const Dashboard = () => {
                                             return (
                                                 <div
                                                     key={stat.id}
-                                                    className={`${stat.cardTint} rounded-xl p-4 border border-outline-variant/30 flex flex-col gap-2.5 transition-transform hover:-translate-y-0.5`}
+                                                    className={`${stat.cardTint} rounded-xl p-3.5 sm:p-4 border border-outline-variant/30 flex flex-col gap-2.5 transition-transform hover:-translate-y-0.5`}
                                                 >
                                                     <div
                                                         className={`w-8 h-8 rounded-lg flex items-center justify-center ${stat.iconStyle}`}
@@ -822,11 +822,11 @@ const Dashboard = () => {
                                 </section>
 
                                 {/* 3. PROMO CTA BANNER (Adaptive Light & Dark Theme) */}
-                                <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-100/90 via-purple-100/60 to-blue-100/90 dark:from-[#0D1025] dark:via-[#17183B] dark:to-[#251E54] text-text-main dark:text-white p-6 min-h-[178px] shadow-level-3 border border-outline-variant/30 dark:border-white/10 flex items-center">
+                                <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-100/90 via-purple-100/60 to-blue-100/90 dark:from-[#0D1025] dark:via-[#17183B] dark:to-[#251E54] text-text-main dark:text-white p-5 sm:p-6 min-h-[178px] shadow-level-3 border border-outline-variant/30 dark:border-white/10 flex items-center">
                                     <svg
                                         viewBox="0 0 36 36"
                                         fill="none"
-                                        className="w-6 h-6 text-indigo-500/30 dark:text-indigo-400/25 mb-2"
+                                        className="w-6 h-6 text-indigo-500/30 dark:text-indigo-400/25 mb-2 shrink-0"
                                         aria-hidden="true"
                                     >
                                         <path
@@ -835,7 +835,7 @@ const Dashboard = () => {
                                         />
                                     </svg>
 
-                                    <div className="relative z-10 flex flex-col items-start max-w-[68%]">
+                                    <div className="relative z-10 flex flex-col items-start max-w-full sm:max-w-[68%]">
                                         <div className="w-6 h-6 mb-2 rounded-md flex items-center justify-center text-indigo-600/60 dark:text-indigo-400/40">
                                             <svg viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5">
                                                 <path d="M21 3L3 10.53v.98l6.84 2.65L12.48 21h.98L21 3z" />

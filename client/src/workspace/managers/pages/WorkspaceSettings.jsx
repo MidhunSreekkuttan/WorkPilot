@@ -146,7 +146,7 @@ const WorkspaceSettings = () => {
 
   if (isError || !workspaceResponse?.data) {
     return (
-      <div className="min-h-[calc(100vh-7.5rem)] flex flex-col items-center justify-center gap-4 px-6 text-center">
+      <div className="min-h-[calc(100dvh-7.5rem)] flex flex-col items-center justify-center gap-4 px-6 text-center">
         <p className="text-body-md text-text-muted max-w-md">
           {extractApiError(
             error,
@@ -233,10 +233,10 @@ const WorkspaceSettings = () => {
         <title>WorkPilot | Settings • {ws.name}</title>
       </Helmet>
 
-      <div className="min-h-[calc(100vh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
-        <main className="max-w-4xl w-full mx-auto px-4 sm:px-8 py-8 flex flex-col gap-6">
+      <div className="min-h-[calc(100dvh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
+        <main className="max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 flex flex-col gap-5 sm:gap-6">
           {/* Header */}
-          <div className="bg-panel dark:bg-surface-container rounded-2xl p-6 border border-outline-variant/40 shadow-level-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4 min-w-0">
               <div
                 style={{ backgroundColor: formValues.avatarColor }}
@@ -269,7 +269,7 @@ const WorkspaceSettings = () => {
 
           <form onSubmit={handleSettingsSubmit} className="flex flex-col gap-6">
             {/* General Information Card */}
-            <div className="bg-panel dark:bg-surface-container rounded-2xl p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4">
+            <div className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4">
               <h2 className="text-headline-sm font-bold text-text-main pb-3 border-b border-outline-variant/30 flex items-center gap-2">
                 <FaCog className="text-brand-orange text-sm" />
                 <span>General Information</span>
@@ -299,12 +299,12 @@ const WorkspaceSettings = () => {
                   <label className="text-label-md text-text-main">
                     Workspace Key (Slug)
                   </label>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
                     <input
                       type="text"
                       readOnly
                       value={ws.slug || ""}
-                      className="input-kinetic bg-surface-container-lowest font-mono text-xs text-text-muted flex-1"
+                      className="input-kinetic bg-surface-container-lowest font-mono text-xs text-text-muted flex-1 min-w-0"
                     />
                     <button
                       type="button"
@@ -404,14 +404,14 @@ const WorkspaceSettings = () => {
             </div>
 
             {/* Save Button Bar */}
-            <div className="flex items-center justify-end gap-3">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2.5 sm:gap-3">
               {isDirty && (
                 <GhostBtn
                   type="button"
                   disabled={updateSettingsMutation.isPending}
                   onClick={() => setDraft(null)}
                   text="Reset Changes"
-                  className="px-4 py-2.5 rounded-xl"
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl justify-center"
                 />
               )}
               <PrimaryBtn
@@ -430,13 +430,13 @@ const WorkspaceSettings = () => {
                   )
                 }
                 position="left"
-                className="px-6 py-3 rounded-xl text-label-lg shadow-orange-glow disabled:opacity-60 disabled:cursor-not-allowed"
+                className="w-full sm:w-auto px-6 py-3 rounded-xl text-label-lg shadow-orange-glow justify-center disabled:opacity-60 disabled:cursor-not-allowed"
               />
             </div>
           </form>
 
           {/* Danger Zone Card */}
-          <section className="bg-panel dark:bg-surface-container rounded-2xl p-6 border border-error/30 shadow-level-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-6 border border-error/30 shadow-level-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h2 className="text-headline-sm font-bold text-error flex items-center gap-2">
                 <FaExclamationTriangle className="text-sm" />
@@ -450,7 +450,7 @@ const WorkspaceSettings = () => {
             <button
               type="button"
               onClick={() => setIsDeleteModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-error/15 hover:bg-error text-error hover:text-white border border-error/30 text-label-md font-semibold transition-colors cursor-pointer shrink-0"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-error/15 hover:bg-error text-error hover:text-white border border-error/30 text-label-md font-semibold transition-colors cursor-pointer shrink-0"
             >
               <FaTrashAlt className="text-xs" />
               <span>Delete Workspace</span>
@@ -469,14 +469,14 @@ const WorkspaceSettings = () => {
                 setIsDeleteModalOpen(false);
               }
             }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-6 bg-background/80 backdrop-blur-md"
           >
-            <div className="w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl p-6 flex flex-col gap-4">
-              <div className="flex items-start gap-3">
+            <div className="w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl">
+              <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 flex items-start gap-3">
                 <div className="w-10 h-10 rounded-xl bg-error/15 border border-error/30 text-error flex items-center justify-center shrink-0">
                   <FaExclamationTriangle className="text-base" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h3 className="text-headline-sm font-bold text-text-main">
                     Delete Workspace
                   </h3>
@@ -489,19 +489,19 @@ const WorkspaceSettings = () => {
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant/30">
+              <div className="shrink-0 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 px-5 sm:px-6 py-4 border-t border-outline-variant/30 bg-panel/95 dark:bg-surface-container">
                 <GhostBtn
                   type="button"
                   disabled={deleteWorkspaceMutation.isPending}
                   onClick={() => setIsDeleteModalOpen(false)}
                   text="Cancel"
-                  className="px-4 py-2 rounded-lg"
+                  className="px-4 py-2.5 sm:py-2 rounded-lg justify-center"
                 />
                 <button
                   type="button"
                   disabled={deleteWorkspaceMutation.isPending}
                   onClick={() => deleteWorkspaceMutation.mutate()}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-error hover:brightness-110 text-white text-label-md font-semibold transition-all cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-lg bg-error hover:brightness-110 text-white text-label-md font-semibold transition-all cursor-pointer disabled:opacity-60"
                 >
                   {deleteWorkspaceMutation.isPending && (
                     <FaSpinner className="text-xs animate-spin" />

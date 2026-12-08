@@ -427,7 +427,7 @@ const Workspace = () => {
 
     if (isError && !overviewResponse?.data) {
         return (
-            <div className="min-h-[calc(100vh-7.5rem)] flex flex-col items-center justify-center gap-4 px-6 text-center">
+            <div className="min-h-[calc(100dvh-7.5rem)] flex flex-col items-center justify-center gap-4 px-6 text-center">
                 <p className="text-body-md text-text-muted max-w-md">
                     {extractApiError(
                         error,
@@ -458,8 +458,8 @@ const Workspace = () => {
                 <title>WorkPilot | {workspace.name || `Workspace #${workspaceId}`}</title>
             </Helmet>
 
-            <div className="min-h-[calc(100vh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
-                <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-8 py-6 flex flex-col gap-6">
+            <div className="min-h-[calc(100dvh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
+                <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col gap-5 sm:gap-6">
                     <WorkspaceHeader
                         workspaceId={workspaceId}
                         workspaceSlug={workspace.slug}

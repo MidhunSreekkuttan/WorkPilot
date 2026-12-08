@@ -130,7 +130,7 @@ const DiscoverPeopleTab = memo(
   }) => {
     return (
       <div className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2">
           <h2 className="text-title-md font-bold text-text-main">
             {debouncedDiscoverQuery
               ? `Search Results for "${debouncedDiscoverQuery}"`
@@ -163,7 +163,7 @@ const DiscoverPeopleTab = memo(
                 ? "No matching workspace teammates found"
                 : "No workspace teammates to add right now"}
             </p>
-            <p className="text-body-sm text-text-muted max-w-[42vw]">
+            <p className="text-body-sm text-text-muted max-w-md">
               {debouncedDiscoverQuery
                 ? "Try a different name, username, or email, or use Add Friend above to connect with people outside your workspaces."
                 : "Teammates from your shared workspaces who aren't friends yet will appear here. Use the Add Friend button to connect with people outside your workspaces by email or username."}

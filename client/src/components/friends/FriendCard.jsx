@@ -42,7 +42,7 @@ const FriendCard = memo(
             onClick={() => onRemove(friend)}
             title="Remove friend"
             aria-label={`Remove ${friend.full_name}`}
-            className="p-2 rounded-lg text-text-placeholder hover:text-error hover:bg-error/10 transition-colors cursor-pointer shrink-0"
+            className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-text-placeholder hover:text-error hover:bg-error/10 transition-colors cursor-pointer shrink-0"
           >
             <FaUserMinus className="text-xs" />
           </button>
@@ -54,7 +54,7 @@ const FriendCard = memo(
           <button
             type="button"
             onClick={() => onMessage(friend)}
-            className="flex-1 inline-flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-panel/80 dark:bg-surface-container border border-outline-variant/40 text-label-md font-semibold text-text-main hover:border-brand-orange hover:text-brand-orange hover:bg-brand-orange/5 transition-all cursor-pointer"
+            className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-panel/80 dark:bg-surface-container border border-outline-variant/40 text-label-md font-semibold text-text-main hover:border-brand-orange hover:text-brand-orange hover:bg-brand-orange/5 transition-all cursor-pointer"
           >
             <FaComments className="text-xs" />
             <span>Message</span>
@@ -76,7 +76,7 @@ const FriendCard = memo(
                 ? `Invite ${friend.full_name || friend.email} to workspace`
                 : inviteDisabledReason || "Invite unavailable"
             }
-            className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg border text-xs font-semibold transition-all shrink-0 ${
+            className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg border text-xs font-semibold transition-all shrink-0 ${
               isInvitable
                 ? "bg-brand-cyan/12 text-brand-cyan border-brand-cyan/30 hover:bg-brand-cyan/20 cursor-pointer"
                 : "bg-surface-container/70 text-text-muted border-outline-variant/30 opacity-45 cursor-not-allowed"

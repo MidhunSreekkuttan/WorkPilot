@@ -225,7 +225,7 @@ const MessageComposer = memo(
         />
 
         {showEmojiPicker && (
-          <div className="absolute bottom-18 right-4 z-20 p-2 rounded-xl bg-panel dark:bg-surface-container-high border border-outline-variant/50 shadow-level-3 flex items-center gap-1.5">
+          <div className="absolute bottom-18 right-2 sm:right-4 z-20 p-2 rounded-xl bg-panel dark:bg-surface-container-high border border-outline-variant/50 shadow-level-3 flex items-center gap-1.5 max-w-[calc(100vw-2rem)] overflow-x-auto no-scrollbar">
             {QUICK_EMOJIS.map((emoji) => (
               <button
                 key={emoji}
@@ -276,7 +276,7 @@ const MessageComposer = memo(
           </div>
         )}
 
-        <div className="flex items-end gap-2">
+        <div className="flex items-end gap-1.5 sm:gap-2">
           <button
             type="button"
             disabled={disabled || isSending}
@@ -303,7 +303,7 @@ const MessageComposer = memo(
             <FaCode className="text-sm" />
           </button>
 
-          <div className="relative flex-1 flex items-end">
+          <div className="relative flex-1 min-w-0 flex items-end">
             <textarea
               ref={textareaRef}
               rows={1}
@@ -344,7 +344,7 @@ const MessageComposer = memo(
               )
             }
             position="right"
-            className="px-4 py-2.5 rounded-xl text-label-md shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-3.5 sm:px-4 py-2.5 min-h-[42px] rounded-xl text-label-md shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </div>
 

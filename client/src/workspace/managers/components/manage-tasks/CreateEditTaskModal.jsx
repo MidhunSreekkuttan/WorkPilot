@@ -82,19 +82,19 @@ export const CreateTaskModal = memo(
             onClose();
           }
         }}
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-6 bg-background/80 backdrop-blur-md"
       >
-        <div className="relative w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl overflow-hidden">
-          <div className="px-6 pt-6 pb-4 flex items-center justify-between border-b border-outline-variant/30">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center">
+        <div className="relative w-full max-w-lg max-h-[90dvh] flex flex-col bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl overflow-hidden">
+          <div className="shrink-0 px-5 sm:px-6 pt-5 pb-4 flex items-center justify-between gap-3 border-b border-outline-variant/30">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center shrink-0">
                 <FaPlus className="text-base" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h3 className="text-headline-sm text-text-main font-bold">
                   Create &amp; Assign Task
                 </h3>
-                <p className="text-body-sm text-text-muted">
+                <p className="text-body-sm text-text-muted truncate">
                   Dispatch a deliverable to a workspace project squad.
                 </p>
               </div>
@@ -103,13 +103,14 @@ export const CreateTaskModal = memo(
               type="button"
               disabled={isPending}
               onClick={onClose}
-              className="text-text-muted hover:text-text-main p-1.5 rounded-lg cursor-pointer"
+              className="text-text-muted hover:text-text-main p-2 rounded-lg cursor-pointer shrink-0"
             >
               <FaTimes />
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="p-6 flex flex-col gap-4">
+          <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
               <label className="text-label-md text-text-main">
                 Task Title <span className="text-brand-orange">*</span>
@@ -234,13 +235,15 @@ export const CreateTaskModal = memo(
               </div>
             </div>
 
-            <div className="pt-4 mt-2 border-t border-outline-variant/30 flex items-center justify-end gap-2.5">
+            </div>
+
+            <div className="shrink-0 px-5 sm:px-6 py-4 border-t border-outline-variant/30 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2.5 bg-panel/95 dark:bg-surface-container">
               <SecondaryBtn
                 type="button"
                 disabled={isPending}
                 onClick={onClose}
                 text="Cancel"
-                className="px-4 py-2.5 rounded-lg"
+                className="px-4 py-2.5 rounded-lg justify-center"
               />
               <PrimaryBtn
                 type="submit"
@@ -254,7 +257,7 @@ export const CreateTaskModal = memo(
                   )
                 }
                 position="left"
-                className="px-5 py-2.5 rounded-lg disabled:opacity-60"
+                className="px-5 py-2.5 rounded-lg justify-center disabled:opacity-60"
               />
             </div>
           </form>
@@ -326,10 +329,10 @@ export const EditTaskInspectorModal = memo(
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-6 bg-background/80 backdrop-blur-md"
       >
-        <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl">
-          <div className="px-6 pt-5 pb-4 flex items-start justify-between gap-3 border-b border-outline-variant/30 sticky top-0 bg-panel dark:bg-surface-container z-10">
+        <div className="relative w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl">
+          <div className="shrink-0 px-5 sm:px-6 pt-5 pb-4 flex items-start justify-between gap-3 border-b border-outline-variant/30 bg-panel dark:bg-surface-container z-10">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="px-2.5 py-0.5 rounded bg-brand-orange/15 text-brand-orange font-mono text-xs font-bold">
                 #{task.shortCode}
@@ -350,13 +353,13 @@ export const EditTaskInspectorModal = memo(
               type="button"
               aria-label="Close task inspector"
               onClick={onClose}
-              className="text-text-muted hover:text-text-main p-1.5 rounded-lg cursor-pointer"
+              className="text-text-muted hover:text-text-main p-2 rounded-lg cursor-pointer shrink-0"
             >
               <FaTimes />
             </button>
           </div>
 
-          <div className="p-6 flex flex-col gap-6">
+          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 flex flex-col gap-6">
             {task.status === "in_review" && (
               <div className="p-3.5 rounded-xl bg-brand-cyan/10 border border-brand-cyan/30 flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
@@ -529,8 +532,8 @@ export const EditTaskInspectorModal = memo(
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-                <div className="flex items-center gap-2">
+              <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-2.5 pt-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <SecondaryBtn
                     type="button"
                     onClick={() => onNavigateProject(task.projectId)}
@@ -539,12 +542,12 @@ export const EditTaskInspectorModal = memo(
                       <FaFolderOpen className="text-xs text-brand-orange" />
                     }
                     position="left"
-                    className="px-3.5 py-2 rounded-lg text-xs"
+                    className="flex-1 sm:flex-initial px-3.5 py-2.5 sm:py-2 rounded-lg text-xs justify-center"
                   />
                   <button
                     type="button"
                     onClick={() => onRequestDelete(task)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-error bg-error/10 hover:bg-error/20 text-xs font-semibold transition-colors cursor-pointer"
+                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-2.5 sm:py-2 rounded-lg text-error bg-error/10 hover:bg-error/20 text-xs font-semibold transition-colors cursor-pointer"
                   >
                     <FaTrashAlt className="text-[11px]" />
                     <span>Delete Task</span>
@@ -557,7 +560,7 @@ export const EditTaskInspectorModal = memo(
                   text={isSaving ? "Saving..." : "Save Changes"}
                   icon={<FaCheck className="text-xs" />}
                   position="left"
-                  className="px-4 py-2 rounded-lg text-xs disabled:opacity-60"
+                  className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-lg text-xs justify-center disabled:opacity-60"
                 />
               </div>
             </form>
@@ -589,18 +592,18 @@ export const DeleteTaskConfirmModal = memo(
             onClose();
           }
         }}
-        className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+        className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-2.5 sm:p-6 bg-background/80 backdrop-blur-md"
       >
-        <div className="w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl p-6 flex flex-col gap-4">
-          <div className="flex items-start gap-3">
+        <div className="w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl">
+          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-error/15 border border-error/30 text-error flex items-center justify-center shrink-0">
               <FaExclamationTriangle className="text-base" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h3 className="text-headline-sm font-bold text-text-main">
                 Delete Task #{task.shortCode}
               </h3>
-              <p className="text-body-sm text-text-muted mt-1">
+              <p className="text-body-sm text-text-muted mt-1 break-words">
                 Permanently delete{" "}
                 <strong className="text-text-main">{task.title}</strong> and its
                 comments and attachments?
@@ -608,13 +611,13 @@ export const DeleteTaskConfirmModal = memo(
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant/30">
+          <div className="shrink-0 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 px-5 sm:px-6 py-4 border-t border-outline-variant/30 bg-panel/95 dark:bg-surface-container">
             <GhostBtn
               type="button"
               disabled={isPending}
               onClick={onClose}
               text="Cancel"
-              className="px-4 py-2 rounded-lg"
+              className="px-4 py-2.5 sm:py-2 rounded-lg justify-center"
             />
             <button
               type="button"
@@ -622,7 +625,7 @@ export const DeleteTaskConfirmModal = memo(
               onClick={() =>
                 onConfirm({ projectId: task.projectId, taskId: task.id })
               }
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-error hover:brightness-110 text-white text-label-md font-semibold transition-all cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-lg bg-error hover:brightness-110 text-white text-label-md font-semibold transition-all cursor-pointer disabled:opacity-60"
             >
               {isPending && <FaSpinner className="text-xs animate-spin" />}
               <span>{isPending ? "Deleting..." : "Delete Task"}</span>

@@ -107,10 +107,10 @@ const ChatMessageInput = memo(
     return (
       <form
         onSubmit={handleSubmit}
-        className="p-3.5 sm:p-4 bg-panel dark:bg-surface-container border-t border-outline-variant/40 flex items-center gap-2.5 shrink-0 relative"
+        className="p-2.5 sm:p-4 bg-panel dark:bg-surface-container border-t border-outline-variant/40 flex items-center gap-2 sm:gap-2.5 shrink-0 relative"
       >
         {showEmojiPicker && (
-          <div className="absolute bottom-16 right-4 z-20 p-2 rounded-xl bg-panel dark:bg-surface-container-high border border-outline-variant/50 shadow-level-3 flex items-center gap-1.5">
+          <div className="absolute bottom-16 right-2 sm:right-4 z-20 p-2 rounded-xl bg-panel dark:bg-surface-container-high border border-outline-variant/50 shadow-level-3 flex items-center gap-1.5 max-w-[calc(100vw-2rem)] overflow-x-auto no-scrollbar">
             {QUICK_EMOJIS.map((emoji) => (
               <button
                 key={emoji}
@@ -134,7 +134,7 @@ const ChatMessageInput = memo(
           <FaCode className="text-sm" />
         </button>
 
-        <div className="relative flex-1 flex items-center">
+        <div className="relative flex-1 min-w-0 flex items-center">
           <input
             ref={inputRef}
             type="text"
@@ -168,7 +168,7 @@ const ChatMessageInput = memo(
             )
           }
           position="right"
-          className="px-4 py-2.5 rounded-lg text-label-md shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="px-3.5 sm:px-4 py-2.5 min-h-[42px] rounded-lg text-label-md shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
         />
       </form>
     );

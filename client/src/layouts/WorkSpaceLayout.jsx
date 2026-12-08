@@ -43,7 +43,7 @@ const WorkSpaceLayout = () => {
     const isWorkspaceLoading = Boolean(workspaceId) && isOverviewLoading && !activeWorkspace;
 
     return (
-        <div className="flex flex-col">
+        <div className="flex flex-col flex-1 min-w-0 w-full">
             {!hideNavbar && (
                 <WorkspaceNavigation
                     role={role}
@@ -51,7 +51,9 @@ const WorkSpaceLayout = () => {
                     workspaceSubtitle={activeWorkspace?.description || "Workspace Collaboration Hub"}
                 />
             )}
-            <Outlet context={{ role, isWorkspaceLoading, workspace: activeWorkspace }} />
+            <div className="flex-1 min-w-0">
+                <Outlet context={{ role, isWorkspaceLoading, workspace: activeWorkspace }} />
+            </div>
         </div>
     )
 }

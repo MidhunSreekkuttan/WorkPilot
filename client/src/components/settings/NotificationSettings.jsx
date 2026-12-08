@@ -249,9 +249,9 @@ const NotificationSettings = () => {
             return (
               <div
                 key={item.key}
-                className="flex items-center justify-between gap-4 p-4 rounded-xl bg-card/50 dark:bg-surface-container-low border border-outline-variant/40"
+                className="flex items-start sm:items-center justify-between gap-3 sm:gap-4 p-3.5 sm:p-4 rounded-xl bg-card/50 dark:bg-surface-container-low border border-outline-variant/40"
               >
-                <label htmlFor={`pref-${item.key}`} className="flex-1 cursor-pointer">
+                <label htmlFor={`pref-${item.key}`} className="flex-1 min-w-0 cursor-pointer">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-title-md font-bold text-text-main">
                       {item.title}
@@ -291,9 +291,9 @@ const NotificationSettings = () => {
             return (
               <div
                 key={item.key}
-                className="flex items-center justify-between gap-4 p-4 rounded-xl bg-card/50 dark:bg-surface-container-low border border-outline-variant/40"
+                className="flex items-start sm:items-center justify-between gap-3 sm:gap-4 p-3.5 sm:p-4 rounded-xl bg-card/50 dark:bg-surface-container-low border border-outline-variant/40"
               >
-                <label htmlFor={`pref-${item.key}`} className="flex-1 cursor-pointer">
+                <label htmlFor={`pref-${item.key}`} className="flex-1 min-w-0 cursor-pointer">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-title-md font-bold text-text-main">
                       {item.title}

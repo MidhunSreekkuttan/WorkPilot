@@ -3,7 +3,7 @@ import { useLocation, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Helmet } from "react-helmet-async";
 import { toast } from "react-toastify";
-import { FaCircle, FaRegComments, FaTimes } from "react-icons/fa";
+import { FaArrowLeft, FaCircle, FaRegComments, FaTimes } from "react-icons/fa";
 import {
   fetchConversationMessages,
   fetchConversations,
@@ -654,20 +654,33 @@ const Chats = () => {
         <title>WorkPilot | Chats</title>
       </Helmet>
 
-      <div className="min-h-[calc(100vh-4.5rem)] surface-level-0 text-text-main flex selection:bg-brand-orange selection:text-white">
-        <main className="flex-1 px-4 sm:px-8 py-4 max-w-[1440px] w-full mx-auto">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-[calc(100vh-6.5rem)] min-h-[580px]">
+      <div className="min-h-[calc(100dvh-4.5rem)] surface-level-0 text-text-main flex selection:bg-brand-orange selection:text-white">
+        <main className="flex-1 min-w-0 px-3 sm:px-6 lg:px-8 py-3 sm:py-4 max-w-[1440px] w-full mx-auto flex flex-col">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 h-[calc(100dvh-5.75rem)] sm:h-[calc(100dvh-6.5rem)] min-h-[440px] flex-1">
             {/* LEFT COLUMN: ACTIVE CHAT SESSION (8 COLS) */}
-            <section className="lg:col-span-8 bg-panel dark:bg-surface-container rounded-2xl border border-outline-variant/40 shadow-level-2 flex flex-col overflow-hidden relative">
+            <section
+              className={`${
+                selectedContact ? "flex" : "hidden lg:flex"
+              } lg:col-span-8 min-h-0 bg-panel dark:bg-surface-container rounded-2xl border border-outline-variant/40 shadow-level-2 flex-col overflow-hidden relative`}
+            >
               {selectedContact ? (
                 <>
-                  <header className="px-5 py-3.5 bg-panel/90 dark:bg-surface-container-high/60 border-b border-outline-variant/40 flex items-center justify-between gap-4 shrink-0">
-                    <div className="flex items-center gap-3.5 min-w-0">
+                  <header className="px-3.5 sm:px-5 py-3 sm:py-3.5 bg-panel/90 dark:bg-surface-container-high/60 border-b border-outline-variant/40 flex items-center justify-between gap-2.5 sm:gap-4 shrink-0">
+                    <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedConversationId(null)}
+                        aria-label="Back to contacts"
+                        className="lg:hidden p-2 -ml-1 rounded-lg text-text-muted hover:text-text-main hover:bg-card transition-colors cursor-pointer shrink-0 min-w-[38px] min-h-[38px] flex items-center justify-center"
+                      >
+                        <FaArrowLeft className="text-sm" />
+                      </button>
+
                       <div className="relative shrink-0">
                         <ChatAvatar
                           src={selectedContact.avatar}
                           name={selectedContact.name}
-                          sizeClass="w-11 h-11"
+                          sizeClass="w-9 h-9 sm:w-11 sm:h-11"
                         />
                         <span
                           title={selectedContact.online ? "Online" : "Offline"}
@@ -680,12 +693,12 @@ const Chats = () => {
                       </div>
 
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h2 className="text-title-md font-bold text-text-main truncate">
+                        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                          <h2 className="text-title-md font-bold text-text-main truncate max-w-full">
                             {selectedContact.name}
                           </h2>
                           <span
-                            className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                            className={`px-2 py-0.5 rounded text-[11px] font-medium max-w-[140px] sm:max-w-none truncate ${
                               selectedContact.workspaceVariant === "marketing"
                                 ? "bg-brand-emerald/15 text-brand-emerald border border-brand-emerald/30"
                                 : "bg-brand-cyan/15 text-brand-cyan border border-brand-cyan/30"
@@ -694,7 +707,7 @@ const Chats = () => {
                             {selectedContact.workspace}
                           </span>
                           {selectedContact.handle && (
-                            <span className="px-2 py-0.5 rounded bg-brand-orange/15 text-brand-orange border border-brand-orange/30 text-[11px] font-mono font-semibold">
+                            <span className="hidden sm:inline-flex px-2 py-0.5 rounded bg-brand-orange/15 text-brand-orange border border-brand-orange/30 text-[11px] font-mono font-semibold">
                               {selectedContact.handle}
                             </span>
                           )}
@@ -737,7 +750,7 @@ const Chats = () => {
                         onClick={() => setSelectedConversationId(null)}
                         aria-label="Close chat session"
                         title="Close session (Esc)"
-                        className="p-2.5 rounded-lg text-text-muted hover:text-error hover:bg-error/10 transition-colors cursor-pointer"
+                        className="hidden lg:inline-flex p-2.5 rounded-lg text-text-muted hover:text-error hover:bg-error/10 transition-colors cursor-pointer"
                       >
                         <FaTimes className="text-sm" />
                       </button>
@@ -796,7 +809,7 @@ const Chats = () => {
                   <h2 className="text-headline-md text-text-main font-bold tracking-tight">
                     No conversation selected
                   </h2>
-                  <p className="text-body-md text-text-muted mt-2 leading-relaxed max-w-[40vw]">
+                  <p className="text-body-md text-text-muted mt-2 leading-relaxed max-w-md">
                     Select a connection or workspace teammate from the{" "}
                     <span className="text-text-main font-semibold">
                       Contacts Directory
@@ -837,6 +850,7 @@ const Chats = () => {
 
             {/* RIGHT COLUMN: CONTACTS DIRECTORY (4 COLS) */}
             <ConversationSidebar
+              className={selectedContact ? "hidden lg:flex" : "flex"}
               contacts={contacts}
               onlineCount={onlineCount}
               unreadTotal={unreadTotal}

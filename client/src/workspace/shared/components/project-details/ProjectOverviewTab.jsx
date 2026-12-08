@@ -39,7 +39,7 @@ const ProjectOverviewTab = memo(
     return (
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         <div className="xl:col-span-8 space-y-6">
-          <section className="bg-panel dark:bg-surface-container rounded-2xl border border-outline-variant/40 p-5 sm:p-6 shadow-level-1 space-y-5">
+          <section className="bg-panel dark:bg-surface-container rounded-2xl border border-outline-variant/40 p-4 sm:p-6 shadow-level-1 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-title-md font-semibold text-text-main">
@@ -92,34 +92,34 @@ const ProjectOverviewTab = memo(
               </p>
             ) : null}
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3.5 rounded-xl bg-card/60 dark:bg-surface-container-high/50 border border-outline-variant/30">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+              <div className="p-3 sm:p-3.5 rounded-xl bg-card/60 dark:bg-surface-container-high/50 border border-outline-variant/30 min-w-0">
                 <span className="text-[11px] font-mono text-text-muted uppercase">
                   Start Date
                 </span>
-                <p className="text-label-md font-semibold text-text-main mt-1 flex items-center gap-1.5">
-                  <FaCalendarAlt className="text-brand-cyan text-xs" />
-                  <span>{projectStartLabel || "Not set"}</span>
+                <p className="text-label-md font-semibold text-text-main mt-1 flex items-center gap-1.5 min-w-0">
+                  <FaCalendarAlt className="text-brand-cyan text-xs shrink-0" />
+                  <span className="truncate">{projectStartLabel || "Not set"}</span>
                 </p>
               </div>
-              <div className="p-3.5 rounded-xl bg-card/60 dark:bg-surface-container-high/50 border border-outline-variant/30">
+              <div className="p-3 sm:p-3.5 rounded-xl bg-card/60 dark:bg-surface-container-high/50 border border-outline-variant/30 min-w-0">
                 <span className="text-[11px] font-mono text-text-muted uppercase">
                   Target Due
                 </span>
-                <p className="text-label-md font-semibold text-text-main mt-1 flex items-center gap-1.5">
-                  <FaCalendarAlt className="text-brand-orange text-xs" />
-                  <span>{projectDueLabel || "Not set"}</span>
+                <p className="text-label-md font-semibold text-text-main mt-1 flex items-center gap-1.5 min-w-0">
+                  <FaCalendarAlt className="text-brand-orange text-xs shrink-0" />
+                  <span className="truncate">{projectDueLabel || "Not set"}</span>
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => onSwitchTab("discussion")}
-                className="p-3.5 rounded-xl bg-card/60 dark:bg-surface-container-high/50 border border-outline-variant/30 hover:border-brand-orange/45 text-left transition-colors cursor-pointer"
+                className="p-3 sm:p-3.5 rounded-xl bg-card/60 dark:bg-surface-container-high/50 border border-outline-variant/30 hover:border-brand-orange/45 text-left transition-colors cursor-pointer min-w-0"
               >
-                <span className="text-[11px] font-mono text-text-muted uppercase flex items-center justify-between">
-                  <span>Discussion</span>
+                <span className="text-[11px] font-mono text-text-muted uppercase flex items-center justify-between gap-1">
+                  <span className="truncate">Discussion</span>
                   {unreadDiscussionCount > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-brand-orange text-white text-[10px]">
+                    <span className="px-1.5 py-0.5 rounded-full bg-brand-orange text-white text-[10px] shrink-0">
                       {unreadDiscussionCount} new
                     </span>
                   )}
@@ -138,14 +138,14 @@ const ProjectOverviewTab = memo(
               <button
                 type="button"
                 onClick={() => onSwitchTab("files")}
-                className="p-3.5 rounded-xl bg-card/60 dark:bg-surface-container-high/50 border border-outline-variant/30 hover:border-brand-cyan/45 text-left transition-colors cursor-pointer"
+                className="p-3 sm:p-3.5 rounded-xl bg-card/60 dark:bg-surface-container-high/50 border border-outline-variant/30 hover:border-brand-cyan/45 text-left transition-colors cursor-pointer min-w-0"
               >
-                <span className="text-[11px] font-mono text-text-muted uppercase">
+                <span className="text-[11px] font-mono text-text-muted uppercase block truncate">
                   Project Files
                 </span>
                 <p className="text-label-md font-semibold text-text-main mt-1 flex items-center gap-1.5">
-                  <FaFolderOpen className="text-brand-cyan text-xs" />
-                  <span>{filesCount} attached</span>
+                  <FaFolderOpen className="text-brand-cyan text-xs shrink-0" />
+                  <span className="truncate">{filesCount} attached</span>
                 </p>
               </button>
             </div>
@@ -179,7 +179,7 @@ const ProjectOverviewTab = memo(
             )}
           </section>
 
-          <section className="bg-panel dark:bg-surface-container rounded-2xl border border-outline-variant/40 p-5 sm:p-6 shadow-level-1 space-y-4">
+          <section className="bg-panel dark:bg-surface-container rounded-2xl border border-outline-variant/40 p-4 sm:p-6 shadow-level-1 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <FaTasks className="text-brand-orange text-sm" />

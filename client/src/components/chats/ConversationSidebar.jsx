@@ -145,6 +145,7 @@ const ConversationSidebar = memo(
     directoryError,
     onRetryDirectory,
     onSelectContact,
+    className = "flex",
   }) => {
     const [contactFilter, setContactFilter] = useState("all");
     const [searchQueryParams, setSearchQueryParams] = useSearchParams()
@@ -189,8 +190,8 @@ const ConversationSidebar = memo(
     );
 
     return (
-      <aside className="lg:col-span-4 bg-panel dark:bg-surface-container rounded-2xl border border-outline-variant/40 shadow-level-2 flex flex-col overflow-hidden">
-        <div className="p-5 border-b border-outline-variant/40 flex flex-col gap-4 shrink-0">
+      <aside className={`lg:col-span-4 min-h-0 bg-panel dark:bg-surface-container rounded-2xl border border-outline-variant/40 shadow-level-2 flex-col overflow-hidden ${className}`}>
+        <div className="p-4 sm:p-5 border-b border-outline-variant/40 flex flex-col gap-3 sm:gap-4 shrink-0">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-headline-sm text-text-main font-bold tracking-tight">
@@ -228,7 +229,7 @@ const ConversationSidebar = memo(
                   key={tab.id}
                   type="button"
                   onClick={() => setContactFilter(tab.id)}
-                  className={`py-1.5 px-2 rounded-lg text-label-md font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer ${active
+                  className={`py-2 sm:py-1.5 px-2 min-h-[36px] rounded-lg text-xs sm:text-label-md font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer ${active
                     ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
                     : "text-text-muted hover:text-text-main"
                     }`}
@@ -248,7 +249,7 @@ const ConversationSidebar = memo(
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-outline-variant/25 no-scrollbar">
+        <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-outline-variant/25 custom-scrollbar">
           {isLoadingDirectory ? (
             <ContactsListLoader />
           ) : directoryError ? (

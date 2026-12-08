@@ -2,13 +2,13 @@ import { memo } from "react";
 
 const WorkspaceQuickStats = memo(({ kpiCards }) => {
     return (
-        <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
             {kpiCards.map((card) => {
                 const Icon = card.icon;
                 return (
                     <div
                         key={card.id}
-                        className="bg-panel dark:bg-surface-container rounded-2xl p-5 border border-outline-variant/40 shadow-level-2 card-kinetic-interactive flex flex-col justify-between gap-3"
+                        className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-5 border border-outline-variant/40 shadow-level-2 card-kinetic-interactive flex flex-col justify-between gap-3"
                     >
                         <div className="flex items-center justify-between gap-2">
                             <span className="text-label-md text-text-muted font-medium">

@@ -59,7 +59,7 @@ const FriendRequestCard = memo(
               )
             }
             position="left"
-            className="text-xs px-3.5 py-2 border border-outline-variant/40 rounded-lg text-error hover:text-error self-end sm:self-center disabled:opacity-55 disabled:cursor-not-allowed"
+            className="text-xs w-full sm:w-auto min-h-[40px] px-3.5 py-2 border border-outline-variant/40 rounded-lg text-error hover:text-error justify-center sm:self-center disabled:opacity-55 disabled:cursor-not-allowed"
           />
         </div>
       );
@@ -92,12 +92,12 @@ const FriendRequestCard = memo(
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 self-end sm:self-center shrink-0">
+        <div className="flex items-center gap-2.5 w-full sm:w-auto sm:self-center shrink-0">
           <button
             type="button"
             disabled={isBusy}
             onClick={() => onAccept(req.id)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-brand-emerald/15 text-brand-emerald border border-brand-emerald/40 hover:bg-brand-emerald/25 disabled:opacity-55 disabled:cursor-not-allowed transition-all cursor-pointer"
+            className="flex-1 sm:flex-initial min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-brand-emerald/15 text-brand-emerald border border-brand-emerald/40 hover:bg-brand-emerald/25 disabled:opacity-55 disabled:cursor-not-allowed transition-all cursor-pointer"
           >
             {isBusy && isAcceptPending ? (
               <FaSpinner className="animate-spin text-xs" />
@@ -111,7 +111,7 @@ const FriendRequestCard = memo(
             type="button"
             disabled={isBusy}
             onClick={() => onDecline(req.id)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-error/15 text-error border border-error/40 hover:bg-error/25 disabled:opacity-55 disabled:cursor-not-allowed transition-all cursor-pointer"
+            className="flex-1 sm:flex-initial min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-error/15 text-error border border-error/40 hover:bg-error/25 disabled:opacity-55 disabled:cursor-not-allowed transition-all cursor-pointer"
           >
             <FaTimes className="text-xs" />
             <span>Decline</span>

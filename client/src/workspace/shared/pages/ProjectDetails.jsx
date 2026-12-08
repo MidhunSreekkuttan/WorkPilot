@@ -786,7 +786,7 @@ const ProjectDetails = () => {
         <Helmet>
           <title>WorkPilot | Access Restricted</title>
         </Helmet>
-        <div className="min-h-[calc(100vh-7.5rem)] surface-level-0 flex items-center justify-center px-6 py-10">
+        <div className="min-h-[calc(100dvh-7.5rem)] surface-level-0 flex items-center justify-center px-4 sm:px-6 py-8 sm:py-10">
           <div className="w-full max-w-lg bg-panel dark:bg-surface-container rounded-2xl p-8 border border-outline-variant/40 shadow-level-2 flex flex-col items-center text-center gap-4">
             <div className="w-14 h-14 rounded-2xl bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center">
               <FaLock className="text-xl" />
@@ -823,7 +823,7 @@ const ProjectDetails = () => {
 
   if ((isProjectError && !projectResponse?.data) || !rawProject) {
     return (
-      <div className="min-h-[calc(100vh-7.5rem)] flex flex-col items-center justify-center gap-4 px-6 text-center">
+      <div className="min-h-[calc(100dvh-7.5rem)] flex flex-col items-center justify-center gap-4 px-6 text-center">
         <p className="text-body-md text-text-muted max-w-md">
           {extractApiError(
             projectError,
@@ -884,8 +884,8 @@ const ProjectDetails = () => {
         </title>
       </Helmet>
 
-      <div className="min-h-[calc(100vh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
-        <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-8 py-6 flex flex-col gap-6">
+      <div className="min-h-[calc(100dvh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
+        <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col gap-5 sm:gap-6">
           <ProjectHeader
             workspaceId={workspaceId}
             projectId={projectId}

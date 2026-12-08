@@ -431,7 +431,7 @@ const ManageMembers = () => {
 
   if (isError || !membersResponse?.data) {
     return (
-      <div className="min-h-[calc(100vh-7.5rem)] flex flex-col items-center justify-center gap-4 px-6 text-center">
+      <div className="min-h-[calc(100dvh-7.5rem)] flex flex-col items-center justify-center gap-4 px-6 text-center">
         <p className="text-body-md text-text-muted max-w-md">
           {extractApiError(
             error,
@@ -508,16 +508,16 @@ const ManageMembers = () => {
         <title>WorkPilot | Manage Members ({workspaceName})</title>
       </Helmet>
 
-      <div className="min-h-[calc(100vh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
-        <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-8 py-6 flex flex-col gap-6">
+      <div className="min-h-[calc(100dvh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
+        <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col gap-5 sm:gap-6">
           {/* Header & KPI Summary */}
-          <section className="bg-panel dark:bg-surface-container rounded-2xl p-5 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-xl bg-brand-cyan/15 border border-brand-cyan/30 text-brand-cyan flex items-center justify-center">
-                <FaUsers className="text-xl" />
+          <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-brand-cyan/15 border border-brand-cyan/30 text-brand-cyan flex items-center justify-center shrink-0">
+                <FaUsers className="text-lg sm:text-xl" />
               </div>
-              <div>
-                <h1 className="text-headline-md font-extrabold text-text-main">
+              <div className="min-w-0">
+                <h1 className="text-headline-sm sm:text-headline-md font-extrabold text-text-main">
                   Workspace Members &amp; Governance
                 </h1>
                 <p className="text-body-sm text-text-muted">
@@ -533,13 +533,13 @@ const ManageMembers = () => {
               text="Invite Teammate"
               icon={<FaUserPlus className="text-xs" />}
               position="left"
-              className="px-5 py-3 rounded-xl text-label-lg shadow-orange-glow"
+              className="w-full sm:w-auto min-h-[42px] px-5 py-2.5 sm:py-3 rounded-xl text-label-md sm:text-label-lg shadow-orange-glow justify-center shrink-0"
             />
           </section>
 
           {/* Search & Filter Bar */}
-          <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3.5">
-            <div className="relative flex-1 flex items-center">
+          <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3.5">
+            <div className="relative flex-1 min-w-0 flex items-center">
               <FaSearch className="absolute left-3.5 text-text-muted text-xs pointer-events-none" />
               <input
                 type="text"
@@ -550,7 +550,7 @@ const ManageMembers = () => {
               />
             </div>
 
-            <div className="flex items-center gap-1.5 bg-surface-container-lowest p-1 rounded-xl border border-outline-variant/40">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-surface-container-lowest p-1 rounded-xl border border-outline-variant/40">
               {[
                 { id: "all", label: "All Members", count: members.length },
                 { id: "manager", label: "Managers", count: managerCount },
@@ -560,7 +560,7 @@ const ManageMembers = () => {
                   key={tab.id}
                   type="button"
                   onClick={() => setRoleFilter(tab.id)}
-                  className={`px-3 py-1.5 rounded-lg text-label-md transition-all cursor-pointer ${roleFilter === tab.id
+                  className={`px-3 py-1.5 rounded-lg text-label-md whitespace-nowrap shrink-0 flex-1 sm:flex-initial justify-center transition-all cursor-pointer ${roleFilter === tab.id
                     ? "bg-panel dark:bg-surface-container-high text-brand-orange font-semibold shadow-xs"
                     : "text-text-muted hover:text-text-main"
                     }`}
@@ -574,9 +574,106 @@ const ManageMembers = () => {
             </div>
           </section>
 
-          {/* Members Table */}
+          {/* Members Table & Mobile Cards */}
           <section className="bg-panel dark:bg-surface-container rounded-2xl border border-outline-variant/40 shadow-level-2 overflow-hidden">
-            <div className="overflow-x-auto">
+            {/* Mobile Cards */}
+            <div className="md:hidden divide-y divide-outline-variant/25">
+              {filteredMembers.length > 0 ? (
+                filteredMembers.map((member) => {
+                  const isRoleManager = member.role === "manager";
+                  const isSoleManager = isRoleManager && managerCount <= 1;
+                  const isPending = pendingMemberIds.has(member.id);
+
+                  return (
+                    <div key={member.id} className="p-4 flex flex-col gap-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="relative shrink-0">
+                            <MemberAvatar src={member.avatar} name={member.name} />
+                            <span
+                              className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-panel dark:border-surface-container ${member.dotClass}`}
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <h3 className="font-bold text-text-main truncate">
+                                {member.name}
+                              </h3>
+                              {member.isSelf && (
+                                <span className="px-1.5 py-0.2 rounded bg-brand-cyan/15 text-brand-cyan text-[10px] font-mono font-semibold">
+                                  YOU
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-body-sm text-text-muted truncate">
+                              {member.title}
+                            </p>
+                            <p className="text-xs font-mono text-text-muted truncate">
+                              {member.email}
+                            </p>
+                          </div>
+                        </div>
+
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono uppercase font-semibold shrink-0 ${isRoleManager
+                            ? "bg-brand-orange/15 text-brand-orange border border-brand-orange/30"
+                            : "bg-brand-cyan/15 text-brand-cyan border border-brand-cyan/30"
+                            }`}
+                        >
+                          <FaShieldAlt className="text-[9px]" />
+                          {member.role}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-outline-variant/25">
+                        <div className="flex items-center gap-3 text-xs font-mono text-text-muted">
+                          <span
+                            className={`inline-flex items-center gap-1.5 font-semibold ${member.online ? "text-brand-emerald" : "text-text-muted"}`}
+                          >
+                            <span className={`w-2 h-2 rounded-full ${member.dotClass}`} />
+                            {member.status}
+                          </span>
+                          <span>•</span>
+                          <span>{member.assignedProjects} Active Projects</span>
+                        </div>
+
+                        <div className="flex items-center gap-2 ml-auto">
+                          <button
+                            type="button"
+                            disabled={isPending || isSoleManager}
+                            onClick={() => handleToggleRole(member)}
+                            title={
+                              isSoleManager
+                                ? "Workspace requires at least one active manager"
+                                : "Toggle Manager / Member permission"
+                            }
+                            className="px-3 py-1.5 min-h-[36px] rounded-lg bg-card hover:bg-brand-orange hover:text-white text-text-main text-xs font-mono font-semibold transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                          >
+                            Make {isRoleManager ? "Member" : "Manager"}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isPending || member.isSelf || isSoleManager}
+                            onClick={() => setMemberToRemove(member)}
+                            aria-label="Remove teammate from workspace"
+                            className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-text-muted hover:text-error hover:bg-error/10 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            <FaTrashAlt className="text-xs" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="py-12 px-4 text-center text-text-muted">
+                  No workspace members found matching your search.
+                </div>
+              )}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-outline-variant/40 bg-surface-container-low text-label-caps text-text-muted">
@@ -780,19 +877,19 @@ const ManageMembers = () => {
             onClick={(e) => {
               if (e.target === e.currentTarget) handleCloseInviteModal();
             }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-6 bg-background/80 backdrop-blur-md"
           >
-            <div className="relative w-full max-w-[40vw] bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl overflow-hidden">
-              <div className="px-6 pt-6 pb-4 flex items-center justify-between border-b border-outline-variant/30">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center">
+            <div className="relative w-full max-w-md max-h-[90dvh] flex flex-col bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl overflow-hidden">
+              <div className="shrink-0 px-5 sm:px-6 pt-5 pb-4 flex items-center justify-between gap-3 border-b border-outline-variant/30">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center shrink-0">
                     <FaEnvelope className="text-sm" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <h3 className="text-headline-sm font-bold text-on-surface">
                       Invite Teammate
                     </h3>
-                    <p className="text-body-sm text-on-surface-variant">
+                    <p className="text-body-sm text-on-surface-variant truncate">
                       Send an invitation token to join {workspaceName}.
                     </p>
                   </div>
@@ -800,110 +897,114 @@ const ManageMembers = () => {
                 <button
                   type="button"
                   onClick={handleCloseInviteModal}
-                  className="text-on-surface-variant hover:text-on-surface p-1.5 rounded-lg cursor-pointer"
+                  className="text-on-surface-variant hover:text-on-surface p-2 rounded-lg cursor-pointer shrink-0"
                 >
                   <FaTimes />
                 </button>
               </div>
 
               {generatedTokenInfo ? (
-                <div className="p-6 flex flex-col gap-4">
-                  <div className="p-4 rounded-xl bg-brand-emerald/10 border border-brand-emerald/30 flex flex-col gap-2">
-                    <div className="flex items-center gap-2 text-brand-emerald font-semibold text-body-md">
-                      <FaCheck className="text-xs" />
-                      <span>
-                        Invitation generated for {generatedTokenInfo.email} (
-                        {generatedTokenInfo.role})
-                      </span>
-                    </div>
-                    <p className="text-body-sm text-text-muted">
-                      Share this invitation token so they can join from their
-                      Workspaces page:
-                    </p>
-                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-surface-container-lowest border border-outline-variant/40">
-                      <code className="text-xs font-mono text-brand-orange truncate">
-                        {generatedTokenInfo.token}
-                      </code>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleCopyInviteToken(generatedTokenInfo.token)
-                        }
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-card hover:bg-brand-orange hover:text-white text-xs font-mono font-semibold transition-colors cursor-pointer shrink-0"
-                      >
-                        {copiedToken ? (
-                          <>
-                            <FaCheck className="text-[10px]" />
-                            <span>Copied</span>
-                          </>
-                        ) : (
-                          <>
-                            <FaCopy className="text-[10px]" />
-                            <span>Copy</span>
-                          </>
-                        )}
-                      </button>
+                <div className="flex flex-col flex-1 min-h-0">
+                  <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 flex flex-col gap-4">
+                    <div className="p-4 rounded-xl bg-brand-emerald/10 border border-brand-emerald/30 flex flex-col gap-2">
+                      <div className="flex items-center gap-2 text-brand-emerald font-semibold text-body-md">
+                        <FaCheck className="text-xs shrink-0" />
+                        <span className="break-all">
+                          Invitation generated for {generatedTokenInfo.email} (
+                          {generatedTokenInfo.role})
+                        </span>
+                      </div>
+                      <p className="text-body-sm text-text-muted">
+                        Share this invitation token so they can join from their
+                        Workspaces page:
+                      </p>
+                      <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-surface-container-lowest border border-outline-variant/40">
+                        <code className="text-xs font-mono text-brand-orange truncate min-w-0">
+                          {generatedTokenInfo.token}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCopyInviteToken(generatedTokenInfo.token)
+                          }
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-card hover:bg-brand-orange hover:text-white text-xs font-mono font-semibold transition-colors cursor-pointer shrink-0"
+                        >
+                          {copiedToken ? (
+                            <>
+                              <FaCheck className="text-[10px]" />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <FaCopy className="text-[10px]" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-end gap-2">
+                  <div className="shrink-0 px-5 sm:px-6 py-4 border-t border-outline-variant/30 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 bg-surface-container">
                     <SecondaryBtn
                       type="button"
                       onClick={() => setGeneratedTokenInfo(null)}
                       text="Invite Another"
-                      className="px-4 py-2 rounded-lg text-xs"
+                      className="px-4 py-2.5 sm:py-2 rounded-lg text-xs justify-center"
                     />
                     <PrimaryBtn
                       type="button"
                       onClick={handleCloseInviteModal}
                       text="Done"
-                      className="px-5 py-2 rounded-lg text-xs"
+                      className="px-5 py-2.5 sm:py-2 rounded-lg text-xs justify-center"
                     />
                   </div>
                 </div>
               ) : (
                 <form
                   onSubmit={handleInviteSubmit}
-                  className="p-6 flex flex-col gap-4"
+                  className="flex flex-col flex-1 min-h-0"
                 >
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-label-md text-on-surface">
-                      Corporate Email Address{" "}
-                      <span className="text-brand-orange">*</span>
-                    </label>
-                    <input
-                      ref={inviteInputRef}
-                      type="email"
-                      name="inviteEmail"
-                      required
-                      value={values.inviteEmail}
-                      onChange={handleChange}
-                      placeholder="teammate@company.com"
-                      className="input-kinetic bg-surface-container-lowest"
-                    />
+                  <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 flex flex-col gap-4">
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-label-md text-on-surface">
+                        Corporate Email Address{" "}
+                        <span className="text-brand-orange">*</span>
+                      </label>
+                      <input
+                        ref={inviteInputRef}
+                        type="email"
+                        name="inviteEmail"
+                        required
+                        value={values.inviteEmail}
+                        onChange={handleChange}
+                        placeholder="teammate@company.com"
+                        className="input-kinetic bg-surface-container-lowest"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-label-md text-on-surface">
+                        Initial Access Tier
+                      </label>
+                      <select
+                        name="inviteRole"
+                        value={values.inviteRole}
+                        onChange={handleChange}
+                        className="input-kinetic bg-surface-container-lowest"
+                      >
+                        <option value="member">Member (Standard Access)</option>
+                        <option value="manager">Manager (Admin Access)</option>
+                      </select>
+                    </div>
                   </div>
 
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-label-md text-on-surface">
-                      Initial Access Tier
-                    </label>
-                    <select
-                      name="inviteRole"
-                      value={values.inviteRole}
-                      onChange={handleChange}
-                      className="input-kinetic bg-surface-container-lowest"
-                    >
-                      <option value="member">Member (Standard Access)</option>
-                      <option value="manager">Manager (Admin Access)</option>
-                    </select>
-                  </div>
-
-                  <div className="pt-4 mt-2 border-t border-outline-variant/30 flex items-center justify-end gap-2.5">
+                  <div className="shrink-0 px-5 sm:px-6 py-4 border-t border-outline-variant/30 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2.5 bg-surface-container">
                     <GhostBtn
                       type="button"
                       onClick={handleCloseInviteModal}
                       text="Cancel"
-                      className="px-4 py-2.5 rounded-lg"
+                      className="px-4 py-2.5 sm:py-2 rounded-lg justify-center"
                     />
                     <PrimaryBtn
                       type="submit"
@@ -919,7 +1020,7 @@ const ManageMembers = () => {
                         )
                       }
                       position="left"
-                      className="px-5 py-2.5 rounded-lg shadow-orange-glow disabled:opacity-60"
+                      className="px-5 py-2.5 rounded-lg shadow-orange-glow justify-center disabled:opacity-60"
                     />
                   </div>
                 </form>
@@ -938,18 +1039,18 @@ const ManageMembers = () => {
                 setMemberToRemove(null);
               }
             }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-6 bg-background/80 backdrop-blur-md"
           >
-            <div className="w-full max-w-[40vw] bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl p-6 flex flex-col gap-4">
-              <div className="flex items-start gap-3">
+            <div className="w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl">
+              <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 flex items-start gap-3">
                 <div className="w-10 h-10 rounded-xl bg-error/15 border border-error/30 text-error flex items-center justify-center shrink-0">
                   <FaExclamationTriangle className="text-base" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h3 className="text-headline-sm font-bold text-text-main">
                     Remove Teammate
                   </h3>
-                  <p className="text-body-sm text-text-muted mt-1">
+                  <p className="text-body-sm text-text-muted mt-1 break-words">
                     Remove{" "}
                     <strong className="text-text-main">
                       {memberToRemove.name}
@@ -960,19 +1061,19 @@ const ManageMembers = () => {
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant/30">
+              <div className="shrink-0 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 px-5 sm:px-6 py-4 border-t border-outline-variant/30 bg-panel/95 dark:bg-surface-container">
                 <GhostBtn
                   type="button"
                   disabled={removeMemberMutation.isPending}
                   onClick={() => setMemberToRemove(null)}
                   text="Cancel"
-                  className="px-4 py-2 rounded-lg"
+                  className="px-4 py-2.5 sm:py-2 rounded-lg justify-center"
                 />
                 <button
                   type="button"
                   disabled={removeMemberMutation.isPending}
                   onClick={handleConfirmRemoveMember}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-error hover:brightness-110 text-white text-label-md font-semibold transition-all cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-lg bg-error hover:brightness-110 text-white text-label-md font-semibold transition-all cursor-pointer disabled:opacity-60"
                 >
                   {removeMemberMutation.isPending && (
                     <FaSpinner className="text-xs animate-spin" />

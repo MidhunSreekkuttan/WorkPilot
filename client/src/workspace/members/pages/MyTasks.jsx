@@ -192,7 +192,7 @@ const MyTasks = () => {
 
   if (isError || !tasksResponse?.data) {
     return (
-      <div className="min-h-[calc(100vh-7.5rem)] flex flex-col items-center justify-center gap-4 px-6 text-center">
+      <div className="min-h-[calc(100dvh-7.5rem)] flex flex-col items-center justify-center gap-4 px-6 text-center">
         <p className="text-body-md text-text-muted max-w-md">
           {extractApiError(
             error,
@@ -307,12 +307,12 @@ const MyTasks = () => {
         <title>WorkPilot | My Tasks • {workspaceName}</title>
       </Helmet>
 
-      <div className="min-h-[calc(100vh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
-        <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-8 py-6 flex flex-col gap-6">
+      <div className="min-h-[calc(100dvh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
+        <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col gap-5 sm:gap-6">
           {/* =========================================================
               1. PERSONAL TELEMETRY HEADER
              ========================================================= */}
-          <section className="bg-panel dark:bg-surface-container rounded-2xl p-5 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-5">
+          <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="flex items-start sm:items-center gap-3.5">
                 <div className="w-12 h-12 rounded-xl bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center shrink-0 shadow-xs">
@@ -367,7 +367,7 @@ const MyTasks = () => {
             </div>
 
             {/* 4-Card KPI Strip */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 pt-2 border-t border-outline-variant/30">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5 pt-2 border-t border-outline-variant/30">
               <div className="bg-surface-container-low rounded-xl p-4 border border-outline-variant/30 flex items-center justify-between">
                 <div>
                   <span className="text-label-caps text-text-muted">
@@ -445,7 +445,7 @@ const MyTasks = () => {
               2. SEARCH & FILTER BAR
              ========================================================= */}
           <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3.5">
-            <div className="relative flex-1 flex items-center">
+            <div className="relative flex-1 min-w-0 flex items-center">
               <FaSearch className="absolute left-3.5 text-text-muted text-xs pointer-events-none" />
               <input
                 type="text"
@@ -463,7 +463,7 @@ const MyTasks = () => {
               </div>
 
               {/* Status Tabs */}
-              <div className="flex items-center gap-1 bg-surface-container-lowest p-1 rounded-xl border border-outline-variant/40 overflow-x-auto no-scrollbar">
+              <div className="w-full sm:w-auto max-w-full flex items-center gap-1 bg-surface-container-lowest p-1 rounded-xl border border-outline-variant/40 overflow-x-auto no-scrollbar">
                 {statusTabs.map((tab) => (
                   <button
                     key={tab.id}
@@ -528,7 +528,7 @@ const MyTasks = () => {
                   return (
                     <div
                       key={task.id}
-                      className="bg-panel dark:bg-surface-container rounded-2xl p-5 sm:p-6 border border-outline-variant/40 shadow-level-2 card-kinetic-interactive flex flex-col justify-between gap-5"
+                      className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-6 border border-outline-variant/40 shadow-level-2 card-kinetic-interactive flex flex-col justify-between gap-4 sm:gap-5"
                     >
                       <div className="flex flex-col gap-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -738,7 +738,7 @@ const MyTasks = () => {
                       ? "No tasks assigned to you yet"
                       : "No assigned tasks match your filter"}
                   </h3>
-                  <p className="text-body-sm text-text-muted max-w-[40vw]">
+                  <p className="text-body-sm text-text-muted max-w-md">
                     {tasks.length === 0
                       ? "When a workspace manager assigns a task to you, it will appear here."
                       : "Try clearing your search query or switching status tabs."}
@@ -748,7 +748,7 @@ const MyTasks = () => {
             </section>
           ) : (
             /* KANBAN BOARD VIEW (ALL 5 STATUS COLUMNS) */
-            <section className="flex gap-4 overflow-x-auto pb-2 items-start">
+            <section className="flex gap-4 overflow-x-auto snap-x snap-mandatory custom-scrollbar pb-3 items-start">
               {TASK_STATUS_COLUMNS.map((col) => {
                 const colTasks = filteredTasks.filter(
                   (t) => t.status === col.id
@@ -758,7 +758,7 @@ const MyTasks = () => {
                 return (
                   <div
                     key={col.id}
-                    className="min-w-[275px] flex-1 bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4 min-h-[420px]"
+                    className="min-w-[280px] sm:min-w-[295px] flex-1 snap-start bg-panel dark:bg-surface-container rounded-2xl p-3.5 sm:p-4 border border-outline-variant/40 shadow-level-2 flex flex-col gap-3.5 sm:gap-4 min-h-[380px] sm:min-h-[420px]"
                   >
                     <div className="flex items-center justify-between pb-3 border-b border-outline-variant/30">
                       <div className="flex items-center gap-2">
@@ -898,10 +898,10 @@ const MyTasks = () => {
             onClick={(e) => {
               if (e.target === e.currentTarget) closeTaskModal();
             }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md"
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-6 bg-background/80 backdrop-blur-md"
           >
-            <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl">
-              <div className="px-6 pt-5 pb-4 flex items-start justify-between gap-3 border-b border-outline-variant/30 sticky top-0 bg-panel dark:bg-surface-container z-10">
+            <div className="relative w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden bg-panel dark:bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl">
+              <div className="shrink-0 px-5 sm:px-6 pt-5 pb-4 flex items-start justify-between gap-3 border-b border-outline-variant/30 bg-panel dark:bg-surface-container z-10">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs font-mono font-bold text-brand-orange bg-brand-orange/15 px-2 py-0.5 rounded">
@@ -925,13 +925,13 @@ const MyTasks = () => {
                   type="button"
                   aria-label="Close task modal"
                   onClick={closeTaskModal}
-                  className="text-text-muted hover:text-text-main p-1.5 rounded-lg cursor-pointer shrink-0"
+                  className="text-text-muted hover:text-text-main p-2 rounded-lg cursor-pointer shrink-0"
                 >
                   <FaTimes />
                 </button>
               </div>
 
-              <div className="p-6 flex flex-col gap-5">
+              <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 flex flex-col gap-5">
                 <p className="text-body-md text-text-muted bg-surface-container-lowest p-3.5 rounded-xl border border-outline-variant/30 whitespace-pre-wrap">
                   {activeTask.description || "No task description provided."}
                 </p>
@@ -1005,28 +1005,28 @@ const MyTasks = () => {
                   isManager={isManager}
                   currentUserId={userData?.id}
                 />
+              </div>
 
-                <div className="pt-3 border-t border-outline-variant/30 flex items-center justify-between gap-2">
-                  <SecondaryBtn
-                    type="button"
-                    onClick={() => {
-                      setActiveTaskId(null);
-                      navigate(
-                        `/work-space/${workspaceId}/projects/${activeTask.projectId}`
-                      );
-                    }}
-                    text="Inspect Project"
-                    icon={<FaFolderOpen className="text-xs text-brand-orange" />}
-                    position="left"
-                    className="px-3.5 py-2 rounded-lg text-xs"
-                  />
-                  <GhostBtn
-                    type="button"
-                    onClick={closeTaskModal}
-                    text="Close"
-                    className="px-4 py-2 rounded-lg"
-                  />
-                </div>
+              <div className="shrink-0 px-5 sm:px-6 py-4 border-t border-outline-variant/30 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2.5 bg-panel/95 dark:bg-surface-container">
+                <SecondaryBtn
+                  type="button"
+                  onClick={() => {
+                    setActiveTaskId(null);
+                    navigate(
+                      `/work-space/${workspaceId}/projects/${activeTask.projectId}`
+                    );
+                  }}
+                  text="Inspect Project"
+                  icon={<FaFolderOpen className="text-xs text-brand-orange" />}
+                  position="left"
+                  className="w-full sm:w-auto px-3.5 py-2.5 sm:py-2 rounded-lg text-xs justify-center"
+                />
+                <GhostBtn
+                  type="button"
+                  onClick={closeTaskModal}
+                  text="Close"
+                  className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-lg justify-center"
+                />
               </div>
             </div>
           </div>

@@ -358,7 +358,7 @@ const ProjectTasksView = memo(
         {/* Filter, Search & Read-Only Notice */}
         <div className="bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col gap-3">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-            <div className="relative flex-1 flex items-center">
+            <div className="relative flex-1 min-w-0 flex items-center">
               <FaSearch className="absolute left-3.5 text-text-muted text-xs pointer-events-none" />
               <input
                 type="text"
@@ -374,7 +374,7 @@ const ProjectTasksView = memo(
                 aria-label="Filter by task status"
                 value={statusFilter}
                 onChange={(e) => onStatusFilterChange(e.target.value)}
-                className="input-kinetic h-9 bg-surface-container-lowest text-xs w-auto pr-8"
+                className="input-kinetic h-9 bg-surface-container-lowest text-xs flex-1 sm:flex-initial sm:w-auto min-w-[125px] pr-8"
               >
                 <option value="all">All Statuses</option>
                 {KANBAN_COLUMNS.map((col) => (
@@ -388,7 +388,7 @@ const ProjectTasksView = memo(
                 aria-label="Filter by task priority"
                 value={priorityFilter}
                 onChange={(e) => onPriorityFilterChange(e.target.value)}
-                className="input-kinetic h-9 bg-surface-container-lowest text-xs w-auto pr-8"
+                className="input-kinetic h-9 bg-surface-container-lowest text-xs flex-1 sm:flex-initial sm:w-auto min-w-[125px] pr-8"
               >
                 <option value="all">All Priorities</option>
                 <option value="urgent">Urgent</option>
@@ -469,7 +469,7 @@ const ProjectTasksView = memo(
             <h2 className="text-title-md font-bold text-text-main">
               Task Board Restricted to Project Contributors
             </h2>
-            <p className="text-body-sm text-text-muted max-w-[40vw]">
+            <p className="text-body-sm text-text-muted max-w-md">
               You are not assigned to this project yet. Only project
               contributors and workspace managers can inspect its task details.
             </p>
@@ -502,7 +502,7 @@ const ProjectTasksView = memo(
                 ? "No tasks created in this project yet"
                 : "No matching tasks found"}
             </h2>
-            <p className="text-body-sm text-text-muted max-w-[40vw]">
+            <p className="text-body-sm text-text-muted max-w-md">
               {tasks.length === 0
                 ? isManager
                   ? "Use Assign Task above to create the first deliverable on this project."
@@ -519,7 +519,7 @@ const ProjectTasksView = memo(
             )}
           </div>
         ) : boardMode === "kanban" ? (
-          <div className="flex gap-4 overflow-x-auto pb-2 items-start">
+          <div className="flex gap-4 overflow-x-auto snap-x snap-mandatory custom-scrollbar pb-3 items-start">
             {KANBAN_COLUMNS.map((col) => {
               const colTasks = tasksByStatus[col.id] || [];
               const colStyle = getTaskStatusStyle(col.id);
@@ -527,7 +527,7 @@ const ProjectTasksView = memo(
               return (
                 <div
                   key={col.id}
-                  className="min-w-[270px] w-[270px] shrink-0 bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col gap-3.5 min-h-[360px]"
+                  className="min-w-[275px] w-[280px] sm:w-[290px] snap-start shrink-0 bg-panel dark:bg-surface-container rounded-2xl p-3.5 sm:p-4 border border-outline-variant/40 shadow-level-2 flex flex-col gap-3.5 min-h-[340px] sm:min-h-[360px]"
                 >
                   <div className="flex items-center justify-between pb-2.5 border-b border-outline-variant/30">
                     <div className="flex items-center gap-2">

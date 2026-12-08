@@ -112,13 +112,13 @@ const AddFriendModal = memo(({ isOpen, isPending, serverError, onClose, onSubmit
       onClick={() => {
         if (!isPending) onClose();
       }}
-      className="fixed inset-0 z-50 bg-background/80 backdrop-blur-md flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-background/80 backdrop-blur-md flex items-end sm:items-center justify-center p-2.5 sm:p-6"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-panel dark:bg-surface-container rounded-2xl p-6 border border-outline-variant/50 shadow-level-3 flex flex-col gap-4 w-full max-w-[30vw]"
+        className="bg-panel dark:bg-surface-container rounded-2xl border border-outline-variant/50 shadow-level-3 flex flex-col w-full max-w-md max-h-[90dvh] overflow-hidden"
       >
-        <div className="flex items-start justify-between gap-3">
+        <div className="shrink-0 flex items-start justify-between gap-3 p-5 sm:p-6 border-b border-outline-variant/30">
           <div>
             <h2 className="text-headline-sm font-bold text-text-main">
               Add Friend by Email or Username
@@ -131,39 +131,41 @@ const AddFriendModal = memo(({ isOpen, isPending, serverError, onClose, onSubmit
             type="button"
             aria-label="Close modal"
             onClick={onClose}
-            className="text-text-muted hover:text-text-main p-1 rounded-lg cursor-pointer"
+            className="text-text-muted hover:text-text-main p-2 rounded-lg cursor-pointer shrink-0"
           >
             <FaTimes />
           </button>
         </div>
 
-        {displayError && (
-          <div className="p-3 rounded-xl bg-error/10 border border-error/30 text-xs text-error font-medium">
-            {displayError}
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 flex flex-col gap-4">
+            {displayError && (
+              <div className="p-3 rounded-xl bg-error/10 border border-error/30 text-xs text-error font-medium">
+                {displayError}
+              </div>
+            )}
+
+            <input
+              ref={inputRef}
+              type="text"
+              value={identifier}
+              onChange={(e) => {
+                setIdentifier(e.target.value);
+                setLocalError("");
+                onClearError();
+              }}
+              placeholder="teammate@company.com or username..."
+              className="input-kinetic"
+            />
           </div>
-        )}
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <input
-            ref={inputRef}
-            type="text"
-            value={identifier}
-            onChange={(e) => {
-              setIdentifier(e.target.value);
-              setLocalError("");
-              onClearError();
-            }}
-            placeholder="teammate@company.com or username..."
-            className="input-kinetic"
-          />
-
-          <div className="flex items-center justify-end gap-2.5">
+          <div className="shrink-0 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2.5 px-5 sm:px-6 py-4 border-t border-outline-variant/30 bg-panel/95 dark:bg-surface-container">
             <GhostBtn
               type="button"
               disabled={isPending}
               onClick={onClose}
               text="Cancel"
-              className="px-4 py-2 rounded-lg"
+              className="px-4 py-2.5 sm:py-2 rounded-lg justify-center"
             />
             <PrimaryBtn
               type="submit"
@@ -177,7 +179,7 @@ const AddFriendModal = memo(({ isOpen, isPending, serverError, onClose, onSubmit
                 )
               }
               position="left"
-              className="px-5 py-2.5 rounded-lg text-xs disabled:opacity-55"
+              className="px-5 py-2.5 rounded-lg text-xs justify-center disabled:opacity-55"
             />
           </div>
         </form>
@@ -740,9 +742,9 @@ const Friends = () => {
         <title>WorkPilot | Friends &amp; Connections</title>
       </Helmet>
 
-      <div className="relative min-h-[calc(100vh-4.5rem)] surface-level-0 text-text-main flex selection:bg-brand-orange selection:text-white">
-        <main className="flex-1 min-w-0 px-4 sm:px-8 py-6 max-w-[1440px] w-full mx-auto">
-          <section className="bg-panel dark:bg-surface-container rounded-2xl p-5 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-6">
+      <div className="relative min-h-[calc(100dvh-4.5rem)] surface-level-0 text-text-main flex selection:bg-brand-orange selection:text-white">
+        <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-4 sm:py-6 max-w-[1440px] w-full mx-auto">
+          <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-5 sm:gap-6">
             {/* Top Header & Primary CTA */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-outline-variant/40 pb-4">
               <div>
@@ -787,7 +789,7 @@ const Friends = () => {
                       key={tab.id}
                       type="button"
                       onClick={() => handleSelectTab(tab.id)}
-                      className={`relative pb-3 inline-flex items-center gap-2 text-body-md font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0 ${isActive
+                      className={`relative pb-3 pt-1 inline-flex items-center gap-2 text-body-md font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0 min-h-[40px] ${isActive
                         ? "text-brand-orange font-semibold border-b-2 border-brand-orange"
                         : "text-text-muted hover:text-text-main"
                         }`}
@@ -860,7 +862,7 @@ const Friends = () => {
                         ? "No matching friends found"
                         : "No connections yet"}
                     </h2>
-                    <p className="text-body-sm text-text-muted max-w-[40vw]">
+                    <p className="text-body-sm text-text-muted max-w-md">
                       {debouncedFriendsSearch
                         ? "Try a different name, username, or email search."
                         : "Find teammates from your shared workspaces or add collaborators directly to start building your network."}
@@ -1033,13 +1035,13 @@ const Friends = () => {
             onClick={() => {
               if (!removeFriendMutation.isPending) setFriendToRemove(null);
             }}
-            className="fixed inset-0 z-50 bg-background/80 backdrop-blur-md flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-background/80 backdrop-blur-md flex items-end sm:items-center justify-center p-2.5 sm:p-6"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-panel dark:bg-surface-container rounded-2xl p-6 border border-outline-variant/50 shadow-level-3 flex flex-col gap-4 w-full max-w-[40vw]"
+              className="bg-panel dark:bg-surface-container rounded-2xl border border-outline-variant/50 shadow-level-3 flex flex-col w-full max-w-md max-h-[90dvh] overflow-hidden"
             >
-              <div className="flex items-start justify-between gap-3">
+              <div className="shrink-0 flex items-start justify-between gap-3 p-5 sm:p-6 border-b border-outline-variant/30">
                 <div>
                   <h2 className="text-headline-sm font-bold text-text-main">
                     Remove Friend
@@ -1057,25 +1059,25 @@ const Friends = () => {
                   type="button"
                   aria-label="Close modal"
                   onClick={() => setFriendToRemove(null)}
-                  className="text-text-muted hover:text-text-main p-1 rounded-lg cursor-pointer"
+                  className="text-text-muted hover:text-text-main p-2 rounded-lg cursor-pointer shrink-0"
                 >
                   <FaTimes />
                 </button>
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-outline-variant/30">
+              <div className="shrink-0 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2.5 px-5 sm:px-6 py-4 bg-panel/95 dark:bg-surface-container">
                 <GhostBtn
                   type="button"
                   disabled={removeFriendMutation.isPending}
                   onClick={() => setFriendToRemove(null)}
                   text="Cancel"
-                  className="px-4 py-2 rounded-lg"
+                  className="px-4 py-2.5 sm:py-2 rounded-lg justify-center"
                 />
                 <button
                   type="button"
                   disabled={removeFriendMutation.isPending}
                   onClick={() => removeFriendMutation.mutate(friendToRemove)}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-error text-white text-xs font-semibold hover:opacity-90 disabled:opacity-55 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-lg bg-error text-white text-xs font-semibold hover:opacity-90 disabled:opacity-55 cursor-pointer"
                 >
                   {removeFriendMutation.isPending && (
                     <FaSpinner className="animate-spin text-xs" />

@@ -144,23 +144,23 @@ const CreateWorkSpace = ({ setActiveModal }) => {
             onClick={(e) => {
                 if (e.target === e.currentTarget) handleClose();
             }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-8 bg-background/80 backdrop-blur-md transition-opacity duration-200"
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-6 bg-background/80 backdrop-blur-md transition-opacity duration-200"
         >
-            <div className="relative w-full max-w-[36rem] bg-surface-container border border-outline-variant/40 rounded-xl shadow-2xl overflow-hidden flex flex-col">
+            <div className="relative w-full max-w-xl max-h-[90dvh] bg-surface-container border border-outline-variant/40 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
                 {/* Glow Corner */}
                 <div className="absolute -top-16 -right-16 w-48 h-48 bg-primary-container/20 rounded-full blur-2xl pointer-events-none" />
 
                 {/* Modal Header */}
-                <div className="px-6 pt-6 pb-4 flex items-start justify-between">
-                    <div className="flex items-center gap-4">
-                        <div className="w-10 h-10 rounded-lg bg-linear-to-b from-[#FF7A00] to-[#FF5500] flex items-center justify-center text-white shadow-md">
+                <div className="shrink-0 px-5 sm:px-6 pt-5 pb-4 border-b border-outline-variant/25 flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                        <div className="w-10 h-10 rounded-lg bg-linear-to-b from-[#FF7A00] to-[#FF5500] flex items-center justify-center text-white shadow-md shrink-0">
                             <FaBuilding className="text-lg" />
                         </div>
-                        <div>
-                            <h3 className="text-headline-md text-on-surface">
+                        <div className="min-w-0">
+                            <h3 className="text-headline-sm sm:text-headline-md text-on-surface truncate">
                                 Create New Workspace
                             </h3>
-                            <p className="text-body-sm text-on-surface-variant">
+                            <p className="text-body-sm text-on-surface-variant truncate">
                                 Deploy an operational environment in seconds.
                             </p>
                         </div>
@@ -170,7 +170,7 @@ const CreateWorkSpace = ({ setActiveModal }) => {
                         type="button"
                         disabled={isBusy}
                         onClick={handleClose}
-                        className="text-on-surface-variant hover:text-on-surface p-1 rounded-md transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="text-on-surface-variant hover:text-on-surface p-2 rounded-md transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
                     >
                         <FaTimes className="text-lg" />
                     </button>
@@ -179,8 +179,9 @@ const CreateWorkSpace = ({ setActiveModal }) => {
                 {/* Modal Body */}
                 <form
                     onSubmit={handleCreateSubmit}
-                    className="px-6 py-4 flex flex-col gap-4"
+                    className="flex flex-col flex-1 min-h-0"
                 >
+                    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-5 sm:px-6 py-4 flex flex-col gap-4">
                     {errorMessage && (
                         <div className="px-3.5 py-2.5 rounded-lg bg-error-container/20 border border-error/40 text-error text-body-sm">
                             {errorMessage}
@@ -191,7 +192,7 @@ const CreateWorkSpace = ({ setActiveModal }) => {
                     <div className="flex flex-col gap-1.5">
                         <label
                             htmlFor="input-workspace-name"
-                            className="text-label-md text-on-surface flex items-center justify-between"
+                            className="text-label-md text-on-surface flex flex-wrap items-center justify-between gap-1.5"
                         >
                             <span>
                                 Workspace Name <span className="text-primary">*</span>
@@ -257,14 +258,14 @@ const CreateWorkSpace = ({ setActiveModal }) => {
                         <span className="text-label-md text-on-surface">
                             Workspace Avatar Palette
                         </span>
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
                             <div
                                 style={{ backgroundColor: selectedColor }}
-                                className="w-10 h-10 rounded-lg flex items-center justify-center font-bold text-white text-headline-sm transition-colors"
+                                className="w-10 h-10 rounded-lg flex items-center justify-center font-bold text-white text-headline-sm transition-colors shrink-0"
                             >
                                 {getInitials(values.workspaceName)}
                             </div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                                 {paletteColors.map((item) => (
                                     <button
                                         key={item.id}
@@ -286,7 +287,7 @@ const CreateWorkSpace = ({ setActiveModal }) => {
                         <span className="text-label-md text-on-surface">
                             Estimated Team Scope
                         </span>
-                        <div className="grid grid-cols-4 gap-1.5">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                             {teamSizes.map((size) => (
                                 <button
                                     key={size.value}
@@ -304,19 +305,21 @@ const CreateWorkSpace = ({ setActiveModal }) => {
                         </div>
                     </div>
 
+                    </div>
+
                     {/* Modal Footer Actions */}
-                    <div className="pt-4 mt-2 flex items-center justify-end gap-2 border-t border-outline-variant/20">
+                    <div className="shrink-0 px-5 sm:px-6 py-4 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 border-t border-outline-variant/25 bg-surface-container">
                         <SecondaryBtn
                             type="button"
                             disabled={isBusy}
                             onClick={handleClose}
                             text="Cancel"
-                            className="px-4 py-2.5 rounded-lg disabled:opacity-60 disabled:cursor-not-allowed"
+                            className="px-4 py-2.5 rounded-lg justify-center disabled:opacity-60 disabled:cursor-not-allowed"
                         />
                         <PrimaryBtn
                             type="submit"
                             disabled={isBusy}
-                            className="px-6 py-3 rounded-lg gap-2 shadow-md disabled:cursor-not-allowed disabled:opacity-70"
+                            className="px-6 py-2.5 sm:py-3 rounded-lg gap-2 shadow-md justify-center disabled:cursor-not-allowed disabled:opacity-70"
                             icon={
                                 createStatus === "loading" ? (
                                     <FaSpinner className="text-base animate-spin" />

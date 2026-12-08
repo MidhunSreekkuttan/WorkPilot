@@ -19,48 +19,48 @@ const Landing = () => {
   const navigate = useNavigate()
 
   return (
-    <div className="relative min-h-screen overflow-hidden surface-level-0 text-text-main">
+    <div className="relative min-h-dvh overflow-x-clip surface-level-0 text-text-main">
       {/* Background Grid & Ambient Glows */}
       <div className="absolute inset-0 bg-grid-pattern pointer-events-none z-0" />
 
       <div
-        className="absolute top-1/3 md:top-20 right-1/9 w-[25rem] md:w-[35rem] h-[25rem] md:h-[35rem] 
+        className="absolute top-1/3 md:top-20 right-1/9 w-64 sm:w-[25rem] md:w-[35rem] h-64 sm:h-[25rem] md:h-[35rem] 
         bg-brand-orange/35 dark:bg-brand-orange/20 rounded-full blur-[120px] pointer-events-none z-0"
       />
 
       <div
-        className="absolute top-0 md:top-30 -left-20 w-[20rem] md:w-[30rem] h-[20rem] md:h-[30rem] 
+        className="absolute top-0 md:top-30 -left-20 w-56 sm:w-[20rem] md:w-[30rem] h-56 sm:h-[20rem] md:h-[30rem] 
         bg-brand-orange/25 dark:bg-brand-orange-light/15 rounded-full blur-[100px] pointer-events-none z-0"
       />
 
       {/* Full-width Navbar Bottom Divider */}
-      <div className="absolute pointer-events-none inset-x-0 top-20 border-b border-outline-variant/60 z-10" />
+      <div className="absolute pointer-events-none inset-x-0 top-16 sm:top-20 border-b border-outline-variant/60 z-10" />
 
-      <main className="relative z-10 flex flex-col max-w-5xl md:max-w-7xl mx-auto px-6 lg:px-8 pb-12 md:pb-16">
+      <main className="relative z-10 flex flex-col max-w-5xl md:max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 md:pb-16">
 
         {/* Navbar */}
-        <nav className="w-full h-20 flex items-center justify-between">
-          <div className="flex items-center gap-2.5 md:gap-3">
+        <nav className="w-full h-16 sm:h-20 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-2.5 md:gap-3 min-w-0">
             <img
-              className="h-8 md:h-10 w-auto"
+              className="h-7 sm:h-8 md:h-10 w-auto shrink-0"
               src="/workPilot_logo.svg"
               alt="WorkPilot Logo"
             />
-            <div className="flex flex-col">
-              <span className="text-lg md:text-2xl font-extrabold text-text-main leading-tight font-display">
+            <div className="flex flex-col min-w-0">
+              <span className="text-base sm:text-lg md:text-2xl font-extrabold text-text-main leading-tight font-display truncate">
                 WorkPilot
               </span>
-              <p className="text-[10px] md:text-xs text-text-muted leading-none">
+              <p className="hidden sm:block text-[10px] md:text-xs text-text-muted leading-none">
                 Task Management
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <button
               onClick={toggleTheme}
               aria-label="Toggle Theme"
-              className="btn-secondary p-2.5"
+              className="btn-secondary p-2.5 min-w-[40px] min-h-[40px] flex items-center justify-center"
             >
               {theme === "light" ? (
                 <FaMoon className="size-4 md:size-5" />
@@ -72,7 +72,7 @@ const Landing = () => {
             <PrimaryBtn
               onClick={() => navigate('/login')}
               text="Get Started"
-              className="text-sm md:text-base"
+              className="text-xs sm:text-sm md:text-base px-3 sm:px-4 min-h-[40px]"
               icon={<FaArrowRight />}
               iconHover="group-hover:translate-x-1.5"
               position="right"
@@ -81,38 +81,38 @@ const Landing = () => {
         </nav>
 
         {/* Hero Section */}
-        <section className="relative">
-          <div className="grid lg:grid-cols-[0.85fr_1fr] gap-10 lg:gap-12 items-center">
+        <section className="relative pt-4 sm:pt-6 lg:pt-0">
+          <div className="grid lg:grid-cols-[0.85fr_1fr] gap-8 sm:gap-10 lg:gap-12 items-center">
 
             {/* Left Side */}
             <div className="relative w-full lg:mt-[4vh]">
               <div>
-                <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight leading-[1.08]">
+                <h1 className="text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-extrabold tracking-tight leading-[1.08]">
                   Work Together.
                   <span className="block text-brand-orange mt-1">
                     Build More.
                   </span>
                 </h1>
-                <p className="text-base sm:text-lg md:text-[20px] text-text-muted leading-relaxed py-6 md:py-7">
+                <p className="text-sm sm:text-lg md:text-[20px] text-text-muted leading-relaxed py-5 sm:py-6 md:py-7">
                   The all-in-one workspace for modern teams. Manage projects,
                   track tasks, collaborate, and get more done.
                 </p>
               </div>
 
               {/* CTA Buttons */}
-              <div className="flex flex-col sm:flex-row justify-between gap-4 mt-2">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 mt-2">
                 <PrimaryBtn
                   onClick={() => navigate('/login')}
                   text="Get Started"
-                  className="text-base md:text-lg w-full h-13"
+                  className="text-sm sm:text-base md:text-lg w-full h-12 sm:h-13"
                   icon={<FaArrowRight />}
-                  iconHover="group-hover:translate-x-5"
+                  iconHover="group-hover:translate-x-1.5"
                   position="right"
                 />
                 <SecondaryBtn
                   onClick={() => setIsDemoOpen(true)}
                   text="Watch Demo"
-                  className="text-base md:text-lg w-full h-13"
+                  className="text-sm sm:text-base md:text-lg w-full h-12 sm:h-13"
                   icon={<FaPlay />}
                   position="left"
                 />
@@ -156,17 +156,17 @@ const Landing = () => {
             </div>
 
             {/* Right Side: Interactive Floating Cards */}
-            <div className="relative w-full h-[520px] sm:h-[580px] lg:h-[620px] flex items-center justify-center select-none">
+            <div className="relative w-full max-w-[520px] lg:max-w-none mx-auto h-[450px] sm:h-[580px] lg:h-[620px] flex items-center justify-center select-none">
 
               {/* Orbital Rings & Center Glow */}
               <div className="orbital-ring" />
               <div className="orbital-ring-outer" />
-              <div className="absolute w-[340px] sm:w-[440px] h-[340px] sm:h-[440px] 
+              <div className="absolute w-64 sm:w-[440px] h-64 sm:h-[440px] 
                 bg-gradient-to-tr from-brand-orange/20 to-brand-orange-light/5 rounded-full blur-[90px] pointer-events-none" />
 
               {/* 1. MAIN CARD: Project Overview Panel */}
-              <div className="floating-card-a absolute top-6 sm:top-10 left-0 sm:left-6 w-[310px] sm:w-[410px] glass-kinetic 
-                p-4 sm:p-5 z-20">
+              <div className="floating-card-a absolute top-2 sm:top-10 left-0 sm:left-6 w-[calc(100%-0.5rem)] max-w-[360px] sm:max-w-none sm:w-[410px] glass-kinetic 
+                p-3.5 sm:p-5 z-20">
                 <div className="flex items-center justify-between mb-4 pb-3 border-b border-outline-variant/40">
                   <div className="flex items-center gap-3">
                     <div className="w-8 h-8 rounded-md bg-brand-orange/15 border border-brand-orange/40 flex items-center
@@ -244,8 +244,8 @@ const Landing = () => {
               </div>
 
               {/* 2. SECONDARY OVERLAY CARD: Task List Detail Card */}
-              <div className="floating-card-b absolute bottom-8 sm:bottom-12 right-0 sm:right-4 w-[290px] sm:w-[350px] 
-                surface-level-3 p-4 sm:p-5 z-30">
+              <div className="floating-card-b absolute bottom-10 sm:bottom-12 right-0 sm:right-4 w-[calc(100%-1rem)] max-w-[320px] sm:max-w-none sm:w-[350px] 
+                surface-level-3 p-3.5 sm:p-5 z-30">
                 <div className="flex items-start justify-between mb-3">
                   <div className="flex items-center gap-2">
                     <span className="px-2 py-0.5 rounded-sm text-label-caps bg-error/15 text-error border border-error/25">
@@ -316,8 +316,8 @@ const Landing = () => {
               </div>
 
               {/* 3. FLOATING BADGE 1: Green Completion Indicator */}
-              <div className="floating-card-c absolute top-14 sm:top-20 right-2 md:right-16 glass-kinetic rounded-lg px-3.5 
-                  py-2.5 border-brand-emerald/40 flex items-center gap-3 z-40">
+              <div className="floating-card-c hidden sm:flex absolute top-14 sm:top-20 right-2 md:right-16 glass-kinetic rounded-lg px-3.5 
+                  py-2.5 border-brand-emerald/40 items-center gap-3 z-40">
                 <div className="w-7 h-7 rounded-DEFAULT bg-brand-emerald/15 border border-brand-emerald/40 flex items-center
                    justify-center text-brand-emerald">
                   <svg
@@ -345,8 +345,8 @@ const Landing = () => {
               </div>
 
               {/* 4. FLOATING BADGE 2: Purple Team Collaboration Icon */}
-              <div className="floating-card-b absolute bottom-28 sm:bottom-32 left-0 sm:-left-3 glass-kinetic rounded-lg px-3.5
-                   py-2.5 border-purple-500/40 flex items-center gap-3 z-40">
+              <div className="floating-card-b hidden sm:flex absolute bottom-28 sm:bottom-32 left-0 sm:-left-3 glass-kinetic rounded-lg px-3.5
+                   py-2.5 border-purple-500/40 items-center gap-3 z-40">
                 <div className="w-8 h-8 rounded-DEFAULT bg-purple-500/15 border border-purple-500/40 flex items-center 
                     justify-center text-purple-600 dark:text-purple-400">
                   <svg
@@ -368,8 +368,8 @@ const Landing = () => {
               </div>
 
               {/* 5. FLOATING BADGE 3: Orange Telemetry Pill */}
-              <div className="floating-card-a absolute bottom-0 sm:bottom-4 left-1/3 -translate-x-1/2 glass-kinetic rounded-full
-                 px-4 py-1.5 shadow-orange-glow border-brand-orange/40 flex items-center gap-2 z-40 whitespace-nowrap">
+              <div className="floating-card-a absolute bottom-0 sm:bottom-4 left-1/2 sm:left-1/3 -translate-x-1/2 glass-kinetic rounded-full
+                 px-3 sm:px-4 py-1.5 shadow-orange-glow border-brand-orange/40 flex items-center gap-2 z-40 max-w-[calc(100%-0.5rem)] whitespace-nowrap">
                 <span className="w-2 h-2 rounded-full bg-brand-orange animate-ping" />
                 <span className="text-[11px] font-bold text-text-main">
                   Live Cluster Latency:{" "}
