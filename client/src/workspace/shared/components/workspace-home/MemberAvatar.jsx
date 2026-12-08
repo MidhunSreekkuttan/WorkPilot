@@ -1,4 +1,5 @@
 import { memo, useState } from "react";
+import { resolveBackendUrl } from "../../../../configs/AxiosInstance";
 import { getInitials } from "../../../../configs/taskHelpers";
 
 const MemberAvatar = memo(
@@ -10,15 +11,16 @@ const MemberAvatar = memo(
         title,
     }) => {
         const [failedSrc, setFailedSrc] = useState("");
-        const showImg = Boolean(src) && failedSrc !== src;
+        const resolvedSrc = resolveBackendUrl(src);
+        const showImg = Boolean(resolvedSrc) && failedSrc !== resolvedSrc;
 
         if (showImg) {
             return (
                 <img
-                    src={src}
+                    src={resolvedSrc}
                     alt={name || "Member"}
                     title={title || name}
-                    onError={() => setFailedSrc(src)}
+                    onError={() => setFailedSrc(resolvedSrc)}
                     className={`${sizeClass} rounded-full object-cover ${ringClass} shrink-0`}
                 />
             );

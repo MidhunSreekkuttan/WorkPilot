@@ -58,32 +58,47 @@ loadPythonCompatibleEnv(path.resolve(__dirname, "../.env"));
 loadPythonCompatibleEnv(path.resolve(__dirname, "../../backend/.env"));
 loadPythonCompatibleEnv(path.resolve(__dirname, "../../django/.env"));
 
-const rawOrigins =
-  process.env.CLIENT_URL ||
+function cleanEnvValue(value) {
+  return String(value ?? "")
+    .trim()
+    .replace(/^['"]+|['"]+$/g, "")
+    .trim();
+}
+
+function cleanOrigin(value) {
+  return cleanEnvValue(value).replace(/\/+$/, "");
+}
+
+const DEFAULT_CLIENT_ORIGINS =
   "http://localhost:5173,http://127.0.0.1:5173,http://localhost:1000,http://127.0.0.1:1000";
 
-export const CLIENT_ORIGINS = rawOrigins
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+const rawOrigins = cleanEnvValue(process.env.CLIENT_URL) || DEFAULT_CLIENT_ORIGINS;
+
+export const CLIENT_ORIGINS = Array.from(
+  new Set(
+    rawOrigins
+      .split(",")
+      .map((origin) => cleanOrigin(origin))
+      .filter(Boolean)
+  )
+);
 
 export const PORT = Number(process.env.PORT || 3000);
-export const DJANGO_API_URL = (
-  process.env.DJANGO_API_URL || "http://127.0.0.1:8000"
-).replace(/\/+$/, "");
+export const DJANGO_API_URL =
+  cleanOrigin(process.env.DJANGO_API_URL) || "http://127.0.0.1:8000";
 
-export const JWT_SECRET =
-  process.env.JWT_SECRET || process.env.DJANGO_SECRET_KEY || "";
+export const JWT_SECRET = cleanEnvValue(
+  process.env.JWT_SECRET || process.env.DJANGO_SECRET_KEY || ""
+);
 
 export const PRESENCE_GRACE_MS = Number(process.env.PRESENCE_GRACE_MS || 3000);
 
-const rawInternalSecret =
-  process.env.REALTIME_INTERNAL_SECRET ||
-  process.env.NODE_INTERNAL_SECRET ||
-  JWT_SECRET ||
-  "workpilot-dev-internal-secret";
-
-export const REALTIME_INTERNAL_SECRET = String(rawInternalSecret);
+export const REALTIME_INTERNAL_SECRET =
+  cleanEnvValue(
+    process.env.REALTIME_INTERNAL_SECRET ||
+      process.env.NODE_INTERNAL_SECRET ||
+      JWT_SECRET
+  ) || "workpilot-dev-internal-secret";
 
 export const INTERNAL_AUTH_TOKEN = crypto
   .createHmac("sha256", REALTIME_INTERNAL_SECRET)

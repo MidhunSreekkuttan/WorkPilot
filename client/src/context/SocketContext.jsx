@@ -46,8 +46,13 @@ const SocketContext = createContext(null);
 const EMPTY_ONLINE_SET = new Set();
 
 const resolveSocketUrl = () => {
-  const configured = import.meta.env.VITE_REALTIME_URL?.trim();
-  return configured ? configured.replace(/\$/, "") : undefined;
+  const raw =
+    import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_REALTIME_URL || "";
+  const configured = raw.trim().replace(/^['"]|['"]$/g, "").replace(/\/+$/, "");
+  if (!configured || !/^(https?|wss?):\/\//i.test(configured)) {
+    return undefined;
+  }
+  return configured;
 };
 
 export const SocketContextProvider = ({ children }) => {

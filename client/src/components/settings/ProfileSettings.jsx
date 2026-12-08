@@ -13,7 +13,7 @@ import {
   FaUpload,
   FaUser,
 } from "react-icons/fa";
-import AxiosInstance from "../../configs/AxiosInstance";
+import AxiosInstance, { resolveBackendUrl } from "../../configs/AxiosInstance";
 import { getInitials } from "../../configs/taskHelpers";
 import { extractApiError } from "../../configs/workspaceHelpers";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../configs/UseBtn";
@@ -224,8 +224,9 @@ const ProfileSettings = () => {
     profile.full_name ||
     formValues.email ||
     "User";
+  const avatarSrc = resolveBackendUrl(profile.avatar_url);
   const showAvatarImage =
-    Boolean(profile.avatar_url) && failedAvatarUrl !== profile.avatar_url;
+    Boolean(avatarSrc) && failedAvatarUrl !== avatarSrc;
 
   if (isProfileLoading && !profile.email) {
     return (
@@ -282,9 +283,9 @@ const ProfileSettings = () => {
           <div className="relative shrink-0">
             {showAvatarImage ? (
               <img
-                src={profile.avatar_url}
+                src={avatarSrc}
                 alt={displayName}
-                onError={() => setFailedAvatarUrl(profile.avatar_url)}
+                onError={() => setFailedAvatarUrl(avatarSrc)}
                 className="w-16 h-16 rounded-full object-cover ring-2 ring-brand-orange"
               />
             ) : (

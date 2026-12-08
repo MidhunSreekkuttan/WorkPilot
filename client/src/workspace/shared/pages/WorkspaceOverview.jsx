@@ -33,7 +33,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useFetchApi, useMutateApi } from "../../../coustom-hooks/UseCallApi";
 import { useSocket } from "../../../context/SocketContext";
-import AxiosInstance from "../../../configs/AxiosInstance";
+import AxiosInstance, { resolveBackendUrl } from "../../../configs/AxiosInstance";
 import { toast } from "react-toastify";
 import WorkspaceSkeleton from "../components/WorkspaceLoaders";
 
@@ -90,15 +90,16 @@ const getWorkspaceAccent = (avatarColor) => {
 };
 
 const WorkspaceMemberAvatar = ({ src, name }) => {
-  const [imgFailed, setImgFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState("");
+  const resolvedSrc = resolveBackendUrl(src);
 
-  if (src && !imgFailed) {
+  if (resolvedSrc && failedSrc !== resolvedSrc) {
     return (
       <img
-        src={src}
+        src={resolvedSrc}
         alt={name || "Team member"}
         title={name || "Team member"}
-        onError={() => setImgFailed(true)}
+        onError={() => setFailedSrc(resolvedSrc)}
         className="w-7 h-7 rounded-full object-cover ring-2 ring-panel dark:ring-surface-container"
       />
     );

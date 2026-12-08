@@ -22,26 +22,44 @@ def _get_env(key, default=""):
     return default
 
 
+def _clean_env_item(value):
+    return str(value or "").strip().strip('"').strip("'").strip()
+
+
+def _parse_csv_env(raw_value, *, strip_trailing_slashes=False):
+    items = []
+    for part in str(raw_value or "").split(","):
+        cleaned = _clean_env_item(part)
+        if strip_trailing_slashes:
+            cleaned = cleaned.rstrip("/")
+        if cleaned and cleaned not in items:
+            items.append(cleaned)
+    return items
+
+
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = _get_env("DJANGO_SECRET_KEY")
+SECRET_KEY = _clean_env_item(_get_env("DJANGO_SECRET_KEY"))
 
-_django_env = _get_env("DJANGO_ENV").strip().lower()
+_django_env = _clean_env_item(_get_env("DJANGO_ENV")).lower()
+_is_render = _clean_env_item(_get_env("RENDER")).lower() == "true"
 is_dev = _django_env == "development"
+IS_DEV = is_dev
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = _get_env(
-    "DJANGO_DEBUG",
-    "false" if _django_env == "production" else "true",
-).strip().lower() in ("1", "true", "yes", "on")
+DEBUG = _clean_env_item(
+    _get_env(
+        "DJANGO_DEBUG",
+        "false" if (_django_env == "production" or _is_render or not is_dev) else "true",
+    )
+).lower() in ("1", "true", "yes", "on")
 
-ALLOWED_HOSTS = [
-    host.strip()
-    for host in _get_env("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
-    if host.strip()
-]
+ALLOWED_HOSTS = _parse_csv_env(_get_env("ALLOWED_HOSTS", "localhost,127.0.0.1"))
+_render_external_hostname = _clean_env_item(os.getenv("RENDER_EXTERNAL_HOSTNAME"))
+if _render_external_hostname and _render_external_hostname not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(_render_external_hostname)
 
 GOOGLE_OAUTH_CLIENT_ID = _get_env("GOOGLE_OAUTH_CLIENT_ID", "")
 
@@ -156,15 +174,38 @@ DATABASES = {
     }
 }
 
-# Allow your Vite React app to make requests
-CORS_ALLOWED_ORIGINS = [
+# Allow your Vite React app and Vercel frontend to make cross-origin credentialed requests
+_DEFAULT_FRONTEND_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://localhost:1000",
     "http://127.0.0.1:1000",
 ]
 
+FRONTEND_ORIGINS = _parse_csv_env(
+    _get_env("FRONTEND_URL", "http://localhost:5173"),
+    strip_trailing_slashes=True,
+)
+FRONTEND_URL = FRONTEND_ORIGINS[0] if FRONTEND_ORIGINS else "http://localhost:5173"
+
+CORS_ALLOWED_ORIGINS = list(_DEFAULT_FRONTEND_ORIGINS)
+for _origin in FRONTEND_ORIGINS:
+    if _origin not in CORS_ALLOWED_ORIGINS:
+        CORS_ALLOWED_ORIGINS.append(_origin)
+
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r"^https://work-pilot.*\.vercel\.app$",
+]
+
 CORS_ALLOW_CREDENTIALS = True
+
+CSRF_TRUSTED_ORIGINS = list(CORS_ALLOWED_ORIGINS)
+
+_use_secure_cross_site_cookies = (not DEBUG) or (not is_dev)
+SESSION_COOKIE_SECURE = _use_secure_cross_site_cookies
+CSRF_COOKIE_SECURE = _use_secure_cross_site_cookies
+SESSION_COOKIE_SAMESITE = "None" if _use_secure_cross_site_cookies else "Lax"
+CSRF_COOKIE_SAMESITE = "None" if _use_secure_cross_site_cookies else "Lax"
 
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
@@ -212,9 +253,6 @@ STATIC_URL = 'static/'
 _EMAIL_USER = _get_env("EMAIL_USER", "").strip()
 _EMAIL_APP_PASSWORD = _get_env("EMAIL_APP_PASSWORD", "").replace(" ", "").strip()
 _EMAIL_PORT = int(_get_env("EMAIL_PORT", "465").strip())
-FRONTEND_URL = _get_env("FRONTEND_URL", "http://localhost:5173").strip().rstrip("/")
-if FRONTEND_URL and FRONTEND_URL not in CORS_ALLOWED_ORIGINS:
-    CORS_ALLOWED_ORIGINS.append(FRONTEND_URL)
 
 if _EMAIL_USER and _EMAIL_APP_PASSWORD:
     MAILERS = {
@@ -248,16 +286,17 @@ REALTIME_ENABLED = _get_env("REALTIME_ENABLED", "true").strip().lower() not in (
     "no",
     "off",
 )
-REALTIME_SERVER_URL = (
+REALTIME_SERVER_URL = _clean_env_item(
     _get_env("REALTIME_SERVER_URL")
     or _get_env("NODE_SERVER_URL")
     or "http://127.0.0.1:3000"
-).strip().rstrip("/")
-NODE_INTERNAL_SECRET = _get_env("NODE_INTERNAL_SECRET", "")
-REALTIME_INTERNAL_SECRET = (
+).rstrip("/")
+_realtime_internal_secret = _clean_env_item(
     _get_env("REALTIME_INTERNAL_SECRET")
-    or NODE_INTERNAL_SECRET
+    or _get_env("NODE_INTERNAL_SECRET")
     or SECRET_KEY
     or "workpilot-dev-internal-secret"
 )
+NODE_INTERNAL_SECRET = _realtime_internal_secret
+REALTIME_INTERNAL_SECRET = _realtime_internal_secret
 REALTIME_TIMEOUT_SECONDS = float(_get_env("REALTIME_TIMEOUT_SECONDS", "2.5").strip())

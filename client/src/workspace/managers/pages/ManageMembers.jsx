@@ -17,7 +17,7 @@ import {
   FaUserPlus,
   FaUsers,
 } from "react-icons/fa";
-import AxiosInstance from "../../../configs/AxiosInstance";
+import AxiosInstance, { resolveBackendUrl } from "../../../configs/AxiosInstance";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
 import WorkspaceSkeleton from "../../shared/components/WorkspaceLoaders";
 import { useGlobalUserContext } from "../../../context/GlobalUserContext";
@@ -66,14 +66,15 @@ const extractApiError = (error, fallback) => {
 };
 
 const MemberAvatar = ({ src, name }) => {
-  const [imgFailed, setImgFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState("");
+  const resolvedSrc = resolveBackendUrl(src);
 
-  if (src && !imgFailed) {
+  if (resolvedSrc && failedSrc !== resolvedSrc) {
     return (
       <img
-        src={src}
+        src={resolvedSrc}
         alt={name || "Teammate"}
-        onError={() => setImgFailed(true)}
+        onError={() => setFailedSrc(resolvedSrc)}
         className="w-10 h-10 rounded-full object-cover ring-2 ring-outline-variant/30"
       />
     );

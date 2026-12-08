@@ -19,11 +19,16 @@ import {
   registerProjectChatHandlers,
 } from "./socket/projectChat.js";
 
+const ALLOWED_CORS_ORIGINS = [
+  ...CLIENT_ORIGINS,
+  /^https:\/\/work-pilot.*\.vercel\.app$/,
+];
+
 export function createRealtimeServer({ graceMs = PRESENCE_GRACE_MS } = {}) {
   const app = express();
   app.use(
     cors({
-      origin: CLIENT_ORIGINS,
+      origin: ALLOWED_CORS_ORIGINS,
       credentials: true,
     })
   );
@@ -32,7 +37,7 @@ export function createRealtimeServer({ graceMs = PRESENCE_GRACE_MS } = {}) {
   const httpServer = http.createServer(app);
   const io = new Server(httpServer, {
     cors: {
-      origin: CLIENT_ORIGINS,
+      origin: ALLOWED_CORS_ORIGINS,
       credentials: true,
     },
   });

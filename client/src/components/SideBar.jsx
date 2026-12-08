@@ -12,7 +12,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useGlobalUserContext } from "../context/GlobalUserContext";
 import { useSocket } from "../context/SocketContext";
 import { toast } from "react-toastify";
-import AxiosInstance from "../configs/AxiosInstance";
+import AxiosInstance, { resolveBackendUrl } from "../configs/AxiosInstance";
 import { clearUserIndexedDBCache } from "../configs/IndexDB";
 
 const NavItem = ({ icon: Icon, label, active, badge = 0, ...props }) => {
@@ -147,7 +147,10 @@ const SideBar = ({ isOpen = false, onClose }) => {
           <div className="flex items-center gap-3 p-3 mb-3 rounded-xl hover:bg-card border border-transparent hover:border-outline-variant/30 transition-all min-w-0">
             <div className="relative shrink-0">
               <img
-                src={userData?.avatar_url ? userData?.avatar_url : "https://www.gravatar.com/avatar/00000000000000000000000000000000?d=mp&f=y&s=200"}
+                src={
+                  resolveBackendUrl(userData?.avatar_url) ||
+                  "https://www.gravatar.com/avatar/00000000000000000000000000000000?d=mp&f=y&s=200"
+                }
                 alt="profile photo"
                 className="w-10 h-10 rounded-full object-cover ring-2 ring-surface-container"
               />

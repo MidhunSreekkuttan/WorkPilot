@@ -1,18 +1,20 @@
 import { memo, useState } from "react";
 import { FaLayerGroup, FaUsers } from "react-icons/fa";
+import { resolveBackendUrl } from "../../configs/AxiosInstance";
 import { getInitials } from "../../configs/taskHelpers";
 
 export const FriendAvatar = memo(({ src, name, online = false, sizeClass = "w-12 h-12" }) => {
   const [failedSrc, setFailedSrc] = useState("");
-  const showImage = Boolean(src) && failedSrc !== src;
+  const resolvedSrc = resolveBackendUrl(src);
+  const showImage = Boolean(resolvedSrc) && failedSrc !== resolvedSrc;
 
   return (
     <div className="relative shrink-0">
       {showImage ? (
         <img
-          src={src}
+          src={resolvedSrc}
           alt={name || "User"}
-          onError={() => setFailedSrc(src)}
+          onError={() => setFailedSrc(resolvedSrc)}
           className={`${sizeClass} rounded-full object-cover ring-2 ring-surface-container-highest`}
         />
       ) : (

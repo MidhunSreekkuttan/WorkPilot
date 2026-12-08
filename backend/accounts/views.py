@@ -37,29 +37,42 @@ from .serializers import (
 
 User = get_user_model()
 
-# cookie helper
+# cookie helpers
+def _use_cross_site_secure_cookies():
+    return (not settings.DEBUG) or (not getattr(settings, "IS_DEV", True))
+
+
 def set_auth_cookies(response, access_token, refresh_token):
-    
     access_lifetime = settings.SIMPLE_JWT["ACCESS_TOKEN_LIFETIME"]
     refresh_lifetime = settings.SIMPLE_JWT["REFRESH_TOKEN_LIFETIME"]
-    
+    is_prod = _use_cross_site_secure_cookies()
+    cookie_kwargs = {
+        "httponly": True,
+        "secure": is_prod,
+        "samesite": "None" if is_prod else "Lax",
+        "path": "/",
+    }
+
     response.set_cookie(
-        key='access_token',
-        value=access_token,
-        httponly=True,
-        secure=settings.DEBUG is False,
-        samesite='Lax',
-        max_age=int(access_lifetime.total_seconds())
+        key="access_token",
+        value=str(access_token),
+        max_age=int(access_lifetime.total_seconds()),
+        **cookie_kwargs,
     )
     response.set_cookie(
-        key='refresh_token',
-        value=refresh_token,
-        httponly=True,
-        secure=settings.DEBUG is False,
-        samesite='Lax',
-        max_age=int(refresh_lifetime.total_seconds())
+        key="refresh_token",
+        value=str(refresh_token),
+        max_age=int(refresh_lifetime.total_seconds()),
+        **cookie_kwargs,
     )
-    
+
+    return response
+
+
+def clear_auth_cookies(response):
+    samesite = "None" if _use_cross_site_secure_cookies() else "Lax"
+    response.delete_cookie("access_token", path="/", samesite=samesite)
+    response.delete_cookie("refresh_token", path="/", samesite=samesite)
     return response
 
 class CookieTokenRefreshView(TokenRefreshView):
@@ -347,9 +360,7 @@ class DeactivateAccountView(APIView):
             {"message": "Your account has been deactivated."},
             status=status.HTTP_200_OK,
         )
-        response.delete_cookie("access_token", path="/", samesite="Lax")
-        response.delete_cookie("refresh_token", path="/", samesite="Lax")
-        return response
+        return clear_auth_cookies(response)
 
 
 class SocketTokenView(APIView):
@@ -366,19 +377,6 @@ class SocketTokenView(APIView):
 def Logout(request):
     response = Response(
         {"message": "Logout successful"},
-        status=status.HTTP_200_OK
+        status=status.HTTP_200_OK,
     )
-    
-    response.delete_cookie(
-        "access_token",
-        path="/",
-        samesite="Lax"
-    )
-    
-    response.delete_cookie(
-        "refresh_token",
-        path="/",
-        samesite="Lax"
-    )
-    
-    return response
+    return clear_auth_cookies(response)

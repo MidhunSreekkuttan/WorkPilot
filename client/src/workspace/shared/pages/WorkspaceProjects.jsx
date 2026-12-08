@@ -25,7 +25,7 @@ import {
   FaTimes,
   FaUsers,
 } from "react-icons/fa";
-import AxiosInstance from "../../../configs/AxiosInstance";
+import AxiosInstance, { resolveBackendUrl } from "../../../configs/AxiosInstance";
 import { GhostBtn, PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
 import WorkspaceSkeleton from "../components/WorkspaceLoaders";
 import { useGlobalUserContext } from "../../../context/GlobalUserContext";
@@ -107,15 +107,16 @@ const ProjectMemberAvatar = ({
   sizeClass = "w-7 h-7",
   ringClass = "ring-2 ring-panel dark:ring-surface-container",
 }) => {
-  const [imgFailed, setImgFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState("");
+  const resolvedSrc = resolveBackendUrl(src);
 
-  if (src && !imgFailed) {
+  if (resolvedSrc && failedSrc !== resolvedSrc) {
     return (
       <img
-        src={src}
+        src={resolvedSrc}
         alt={name || "Squad member"}
         title={name}
-        onError={() => setImgFailed(true)}
+        onError={() => setFailedSrc(resolvedSrc)}
         className={`${sizeClass} rounded-full object-cover ${ringClass} shrink-0`}
       />
     );

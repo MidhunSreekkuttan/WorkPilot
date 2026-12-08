@@ -12,7 +12,7 @@ import {
   FaTrashAlt,
   FaUpload,
 } from "react-icons/fa";
-import AxiosInstance from "../../../configs/AxiosInstance";
+import AxiosInstance, { resolveBackendUrl } from "../../../configs/AxiosInstance";
 import {
   formatFileSize,
   formatRelativeTime,
@@ -32,15 +32,16 @@ export const UserAvatar = ({
   ringClass = "ring-1 ring-outline-variant/40",
   title,
 }) => {
-  const [imgFailed, setImgFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState("");
+  const resolvedSrc = resolveBackendUrl(src);
 
-  if (src && !imgFailed) {
+  if (resolvedSrc && failedSrc !== resolvedSrc) {
     return (
       <img
-        src={src}
+        src={resolvedSrc}
         alt={name || "Team member"}
         title={title || name}
-        onError={() => setImgFailed(true)}
+        onError={() => setFailedSrc(resolvedSrc)}
         className={`${sizeClass} rounded-full object-cover ${ringClass} shrink-0`}
       />
     );
@@ -366,7 +367,9 @@ export const TaskDiscussionAndFiles = ({
                   </div>
                   <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                     <a
-                      href={`/api/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/attachments/${att.id}/download/`}
+                      href={resolveBackendUrl(
+                        `/api/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/attachments/${att.id}/download/`
+                      )}
                       target="_blank"
                       rel="noreferrer"
                       title="Download attachment"

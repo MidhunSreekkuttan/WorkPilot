@@ -18,6 +18,7 @@ import {
 } from "react-icons/fa";
 import { useFetchApi } from "../../../coustom-hooks/UseCallApi";
 import { useSocket } from "../../../context/SocketContext";
+import { resolveBackendUrl } from "../../../configs/AxiosInstance";
 import NotificationBell from "../../../components/NotificationBell";
 
 const getInitials = (name) => {
@@ -30,15 +31,16 @@ const getInitials = (name) => {
 };
 
 const NavMemberAvatar = ({ src, name, title }) => {
-    const [imgFailed, setImgFailed] = useState(false);
+    const [failedSrc, setFailedSrc] = useState("");
+    const resolvedSrc = resolveBackendUrl(src);
 
-    if (src && !imgFailed) {
+    if (resolvedSrc && failedSrc !== resolvedSrc) {
         return (
             <img
-                src={src}
+                src={resolvedSrc}
                 alt={name || "Workspace member"}
                 title={title || name}
-                onError={() => setImgFailed(true)}
+                onError={() => setFailedSrc(resolvedSrc)}
                 className="w-7 h-7 rounded-full object-cover ring-2 ring-panel dark:ring-surface-container"
             />
         );

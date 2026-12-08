@@ -22,6 +22,7 @@ import {
   getTaskSelectOptions,
   isTaskStatusLocked,
 } from "../../../../configs/taskHelpers";
+import { resolveBackendUrl } from "../../../../configs/AxiosInstance";
 import { GhostBtn, PrimaryBtn } from "../../../../configs/UseBtn";
 import { InspectorListSkeleton } from "../WorkspaceLoaders";
 import { ActorIdentity } from "./ProjectSharedUI";
@@ -301,7 +302,9 @@ export const InspectTaskModal = memo(
                   {inspectedAttachments.map((att) => (
                     <a
                       key={att.id}
-                      href={`/api/workspaces/${workspaceId}/projects/${projectId}/tasks/${inspectedTask.id}/attachments/${att.id}/download/`}
+                      href={resolveBackendUrl(
+                        `/api/workspaces/${workspaceId}/projects/${projectId}/tasks/${inspectedTask.id}/attachments/${att.id}/download/`
+                      )}
                       target="_blank"
                       rel="noreferrer"
                       className="p-3 rounded-xl bg-surface-container-lowest border border-outline-variant/30 hover:border-brand-cyan/50 flex items-center justify-between gap-3 text-xs transition-colors"

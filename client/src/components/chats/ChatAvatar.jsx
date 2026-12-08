@@ -1,8 +1,10 @@
 import { memo, useState } from "react";
+import { resolveBackendUrl } from "../../configs/AxiosInstance";
 
 const ChatAvatar = memo(({ src, name, sizeClass = "w-11 h-11" }) => {
   const [failedSrc, setFailedSrc] = useState("");
-  const showImage = Boolean(src) && failedSrc !== src;
+  const resolvedSrc = resolveBackendUrl(src);
+  const showImage = Boolean(resolvedSrc) && failedSrc !== resolvedSrc;
   const initials = (name || "U")
     .trim()
     .split(/\s+/)
@@ -13,9 +15,9 @@ const ChatAvatar = memo(({ src, name, sizeClass = "w-11 h-11" }) => {
   if (showImage) {
     return (
       <img
-        src={src}
+        src={resolvedSrc}
         alt={name || "User"}
-        onError={() => setFailedSrc(src)}
+        onError={() => setFailedSrc(resolvedSrc)}
         className={`${sizeClass} rounded-full object-cover ring-2 ring-surface-container-highest shrink-0`}
       />
     );

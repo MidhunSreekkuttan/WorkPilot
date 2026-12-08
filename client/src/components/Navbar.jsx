@@ -3,6 +3,7 @@ import { FaBars, FaMoon, FaSearch, FaSun, FaUserFriends } from "react-icons/fa";
 import { useGlobalUserContext } from "../context/GlobalUserContext";
 import { useSocket } from "../context/SocketContext";
 import { useTheme } from "../context/ThemeContext";
+import { resolveBackendUrl } from "../configs/AxiosInstance";
 import NotificationBell from "./NotificationBell";
 
 const Navbar = ({ isSidebarOpen = false, onOpenSidebar }) => {
@@ -10,6 +11,7 @@ const Navbar = ({ isSidebarOpen = false, onOpenSidebar }) => {
   const { theme, toggleTheme } = useTheme();
   const { userData } = useGlobalUserContext();
   const { pendingFriendRequestsCount } = useSocket();
+  const avatarSrc = resolveBackendUrl(userData?.avatar_url);
 
   const initials = (userData?.full_name || userData?.email || "U")
     .trim()
@@ -113,10 +115,10 @@ const Navbar = ({ isSidebarOpen = false, onOpenSidebar }) => {
             aria-label="Account Settings"
             className="flex items-center justify-center w-10 h-10 hover:opacity-85 transition-opacity cursor-pointer rounded-full"
           >
-            {userData?.avatar_url ? (
+            {avatarSrc ? (
               <img
                 className="w-8 h-8 rounded-full ring-2 ring-surface-container object-cover"
-                src={userData.avatar_url}
+                src={avatarSrc}
                 alt={userData.full_name || "Profile"}
               />
             ) : (

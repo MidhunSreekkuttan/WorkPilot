@@ -25,7 +25,7 @@ import {
     FaThLarge,
     FaUsers,
 } from "react-icons/fa";
-import AxiosInstance from "../configs/AxiosInstance";
+import AxiosInstance, { resolveBackendUrl } from "../configs/AxiosInstance";
 import { PrimaryBtn, SecondaryBtn } from "../configs/UseBtn";
 import { formatRelativeTime, getInitials } from "../configs/taskHelpers";
 import { extractApiError } from "../configs/workspaceHelpers";
@@ -96,7 +96,8 @@ const getActivityVisual = (action) => {
 
 const DashboardMemberAvatar = memo(({ src, name, isOnline }) => {
     const [failedSrc, setFailedSrc] = useState("");
-    const showImg = Boolean(src) && failedSrc !== src;
+    const resolvedSrc = resolveBackendUrl(src);
+    const showImg = Boolean(resolvedSrc) && failedSrc !== resolvedSrc;
 
     return (
         <div
@@ -105,9 +106,9 @@ const DashboardMemberAvatar = memo(({ src, name, isOnline }) => {
         >
             {showImg ? (
                 <img
-                    src={src}
+                    src={resolvedSrc}
                     alt={name || "Team member"}
-                    onError={() => setFailedSrc(src)}
+                    onError={() => setFailedSrc(resolvedSrc)}
                     className="w-7 h-7 rounded-full object-cover ring-2 ring-panel dark:ring-surface-container"
                 />
             ) : (
@@ -126,14 +127,15 @@ DashboardMemberAvatar.displayName = "DashboardMemberAvatar";
 
 const ActivityAvatarBadge = memo(({ src, name, badgeBg, badgeIcon: BadgeIcon }) => {
     const [failedSrc, setFailedSrc] = useState("");
-    const showImg = Boolean(src) && failedSrc !== src;
+    const resolvedSrc = resolveBackendUrl(src);
+    const showImg = Boolean(resolvedSrc) && failedSrc !== resolvedSrc;
 
     if (showImg) {
         return (
             <img
-                src={src}
+                src={resolvedSrc}
                 alt={name}
-                onError={() => setFailedSrc(src)}
+                onError={() => setFailedSrc(resolvedSrc)}
                 className="w-7 h-7 rounded-full object-cover shrink-0 mt-0.5 ring-1 ring-outline-variant/30"
             />
         );
