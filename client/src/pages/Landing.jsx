@@ -85,7 +85,7 @@ const Landing = () => {
           <div className="grid lg:grid-cols-[0.85fr_1fr] gap-8 sm:gap-10 lg:gap-12 items-center">
 
             {/* Left Side */}
-            <div className="relative w-full lg:mt-[4vh]">
+            <div className="relative w-full min-w-0 lg:mt-[4vh]">
               <div>
                 <h1 className="text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-extrabold tracking-tight leading-[1.08]">
                   Work Together.
@@ -156,7 +156,7 @@ const Landing = () => {
             </div>
 
             {/* Right Side: Interactive Floating Cards */}
-            <div className="relative w-full max-w-[520px] lg:max-w-none mx-auto h-[450px] sm:h-[580px] lg:h-[620px] flex items-center justify-center select-none">
+            <div className="relative w-full min-w-0 max-w-[520px] lg:max-w-none mx-auto h-[450px] sm:h-[580px] lg:h-[620px] flex items-center justify-center select-none">
 
               {/* Orbital Rings & Center Glow */}
               <div className="orbital-ring" />

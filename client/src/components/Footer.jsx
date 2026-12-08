@@ -101,7 +101,7 @@ const Footer = () => {
 
           {/* Navigation Columns */}
           {Object.entries(FOOTER_LINK_COLUMNS).map(([category, links]) => (
-            <div key={category} className="lg:col-span-2 flex flex-col gap-3.5">
+            <div key={category} className="lg:col-span-2 flex flex-col gap-3.5 min-w-0">
               <h4 className="text-label-caps text-text-muted">{category}</h4>
               <ul className="flex flex-col gap-2.5">
                 {links.map((link) => (
@@ -120,7 +120,7 @@ const Footer = () => {
           ))}
 
           {/* Glass CTA Card Matching Landing Hero Panels */}
-          <div className="md:col-span-2 lg:col-span-4">
+          <div className="sm:col-span-2 lg:col-span-4 min-w-0">
             <div className="glass-kinetic p-5 flex flex-col justify-between gap-4 h-full">
               <div className="flex items-start justify-between gap-3">
                 <div>

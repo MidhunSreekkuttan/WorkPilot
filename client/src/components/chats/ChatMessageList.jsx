@@ -41,7 +41,7 @@ const ChatSessionLoader = () => (
         className={`flex flex-col ${row.isMe ? "items-end" : "items-start"} animate-pulse`}
         style={{ animationDelay: row.delay }}
       >
-        <div className="flex items-end gap-2.5">
+        <div className="flex items-end gap-2.5 max-w-full">
           {!row.isMe && (
             <div className="w-7 h-7 rounded-full bg-card dark:bg-surface-container-high border border-outline-variant/30 shrink-0 mb-1" />
           )}
@@ -65,7 +65,7 @@ const ChatSessionLoader = () => (
 
 const MessageBubble = memo(({ msg, isMe, peerAvatar, peerName }) => (
   <div className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}>
-    <div className="flex items-end gap-2 sm:gap-2.5 max-w-[88%] sm:max-w-[72%]">
+    <div className="flex items-end gap-2 sm:gap-2.5 max-w-[88%] sm:max-w-[72%] min-w-0">
       {!isMe && (
         <ChatAvatar
           src={msg.sender_avatar_url || peerAvatar}
@@ -75,7 +75,7 @@ const MessageBubble = memo(({ msg, isMe, peerAvatar, peerName }) => (
       )}
 
       <div
-        className={`px-4 py-3 rounded-2xl text-body-md leading-relaxed shadow-xs whitespace-pre-wrap break-words ${
+        className={`px-4 py-3 rounded-2xl text-body-md leading-relaxed shadow-xs whitespace-pre-wrap break-words [overflow-wrap:anywhere] min-w-0 max-w-full ${
           isMe
             ? "bg-gradient-to-r from-brand-orange-light to-brand-orange-dark text-white rounded-br-xs shadow-orange-glow"
             : "bg-card dark:bg-surface-container-high text-text-main border border-outline-variant/40 rounded-bl-xs"

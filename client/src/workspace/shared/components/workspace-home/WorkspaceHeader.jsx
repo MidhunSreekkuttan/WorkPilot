@@ -33,7 +33,7 @@ const WorkspaceHeader = memo(
                 <div className="absolute -bottom-24 left-1/3 w-64 h-64 rounded-full bg-brand-cyan/10 blur-3xl pointer-events-none" />
 
                 <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                    <div className="flex flex-col gap-2.5 max-w-2xl">
+                    <div className="flex flex-col gap-2.5 max-w-2xl w-full min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-panel/90 dark:bg-surface-container-highest border border-outline-variant/40 text-label-caps text-brand-orange font-mono">
                                 <span className="w-2 h-2 rounded-full bg-brand-orange animate-ping" />

@@ -654,19 +654,19 @@ const Chats = () => {
         <title>WorkPilot | Chats</title>
       </Helmet>
 
-      <div className="min-h-[calc(100dvh-4.5rem)] surface-level-0 text-text-main flex selection:bg-brand-orange selection:text-white">
+      <div className="min-h-[calc(100dvh-4.5rem)] surface-level-0 text-text-main flex flex-col w-full flex-1 min-w-0 selection:bg-brand-orange selection:text-white">
         <main className="flex-1 min-w-0 px-3 sm:px-6 lg:px-8 py-3 sm:py-4 max-w-[1440px] w-full mx-auto flex flex-col">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 h-[calc(100dvh-5.75rem)] sm:h-[calc(100dvh-6.5rem)] min-h-[440px] flex-1">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 h-[calc(100dvh-5.75rem)] sm:h-[calc(100dvh-6.5rem)] min-h-[440px] w-full min-w-0 flex-1">
             {/* LEFT COLUMN: ACTIVE CHAT SESSION (8 COLS) */}
             <section
               className={`${
                 selectedContact ? "flex" : "hidden lg:flex"
-              } lg:col-span-8 min-h-0 bg-panel dark:bg-surface-container rounded-2xl border border-outline-variant/40 shadow-level-2 flex-col overflow-hidden relative`}
+              } lg:col-span-8 min-w-0 w-full min-h-0 bg-panel dark:bg-surface-container rounded-2xl border border-outline-variant/40 shadow-level-2 flex-col overflow-hidden relative`}
             >
               {selectedContact ? (
                 <>
                   <header className="px-3.5 sm:px-5 py-3 sm:py-3.5 bg-panel/90 dark:bg-surface-container-high/60 border-b border-outline-variant/40 flex items-center justify-between gap-2.5 sm:gap-4 shrink-0">
-                    <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+                    <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
                       <button
                         type="button"
                         onClick={() => setSelectedConversationId(null)}
@@ -692,7 +692,7 @@ const Chats = () => {
                         />
                       </div>
 
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                           <h2 className="text-title-md font-bold text-text-main truncate max-w-full">
                             {selectedContact.name}
@@ -781,7 +781,7 @@ const Chats = () => {
                   />
                 </>
               ) : (
-                <div className="flex-1 flex flex-col items-center justify-center p-8 text-center relative overflow-hidden select-none">
+                <div className="flex-1 min-w-0 flex flex-col items-center justify-center p-8 text-center relative overflow-hidden select-none">
                   <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 bg-brand-orange/10 rounded-full blur-3xl pointer-events-none" />
                   <div className="absolute top-1/3 left-1/3 w-48 h-48 bg-brand-cyan/10 rounded-full blur-2xl pointer-events-none" />
 

@@ -85,9 +85,9 @@ const CardGridBodySkeleton = ({ count = 6 }) => (
         style={{ animationDelay: PULSE_DELAYS[idx % PULSE_DELAYS.length] }}
       >
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3 flex-1">
+          <div className="flex items-center gap-3 flex-1 min-w-0">
             <div className="w-11 h-11 rounded-xl bg-brand-cyan/15 border border-brand-cyan/25 shrink-0" />
-            <div className="space-y-2 flex-1">
+            <div className="space-y-2 flex-1 min-w-0">
               <div className="h-4 w-3/4 rounded-full bg-outline-variant/35" />
               <div className="h-2.5 w-1/2 rounded-full bg-outline-variant/25" />
             </div>
@@ -149,11 +149,11 @@ const TableBodySkeleton = ({ rows = 6 }) => (
 
 const SplitPanelSkeleton = () => (
   <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-    <div className="lg:col-span-8 space-y-6">
+    <div className="lg:col-span-8 min-w-0 space-y-6">
       <CardGridBodySkeleton count={4} />
       <TaskStreamSkeleton count={4} />
     </div>
-    <div className="lg:col-span-4 space-y-6">
+    <div className="lg:col-span-4 min-w-0 space-y-6">
       <div className="bg-panel dark:bg-surface-container rounded-2xl p-5 border border-outline-variant/40 shadow-level-2 space-y-3 animate-pulse">
         <div className="h-4 w-32 rounded-full bg-outline-variant/35" />
         {[0, 1, 2, 3].map((idx) => (
@@ -178,7 +178,7 @@ const SplitPanelSkeleton = () => (
 
 const SettingsBodySkeleton = () => (
   <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-    <div className="lg:col-span-8 bg-panel dark:bg-surface-container rounded-2xl p-6 border border-outline-variant/40 shadow-level-2 space-y-5 animate-pulse">
+    <div className="lg:col-span-8 min-w-0 bg-panel dark:bg-surface-container rounded-2xl p-6 border border-outline-variant/40 shadow-level-2 space-y-5 animate-pulse">
       <div className="h-5 w-44 rounded-full bg-outline-variant/35" />
       <div className="space-y-2">
         <div className="h-3 w-28 rounded-full bg-outline-variant/25" />
@@ -197,7 +197,7 @@ const SettingsBodySkeleton = () => (
         <div className="h-10 w-36 rounded-xl bg-brand-orange/25" />
       </div>
     </div>
-    <div className="lg:col-span-4 space-y-6">
+    <div className="lg:col-span-4 min-w-0 space-y-6">
       <div className="bg-panel dark:bg-surface-container rounded-2xl p-6 border border-outline-variant/40 shadow-level-2 space-y-3 animate-pulse">
         <div className="h-4 w-36 rounded-full bg-outline-variant/35" />
         {[0, 1, 2].map((idx) => (
@@ -222,7 +222,7 @@ export const TaskStreamSkeleton = ({ count = 5 }) => (
       >
         <div className="flex items-start gap-3 flex-1 min-w-0">
           <div className="w-1 h-10 rounded-full bg-brand-orange/40 shrink-0" />
-          <div className="space-y-2 flex-1">
+          <div className="space-y-2 flex-1 min-w-0">
             <div className="flex items-center gap-2">
               <div className="h-4 w-16 rounded bg-brand-cyan/20" />
               <div className="h-4 w-14 rounded-full bg-brand-orange/20" />
@@ -248,9 +248,9 @@ export const InspectorListSkeleton = ({ count = 2, label = "Syncing..." }) => (
         className="p-3 rounded-xl bg-surface-container-lowest border border-outline-variant/30 flex items-center justify-between gap-3 animate-pulse"
         style={{ animationDelay: PULSE_DELAYS[idx % PULSE_DELAYS.length] }}
       >
-        <div className="flex items-center gap-2.5 flex-1">
+        <div className="flex items-center gap-2.5 flex-1 min-w-0">
           <div className="w-7 h-7 rounded-lg bg-outline-variant/25 shrink-0" />
-          <div className="space-y-1.5 flex-1">
+          <div className="space-y-1.5 flex-1 min-w-0">
             <div className="h-3 w-36 rounded-full bg-outline-variant/35" />
             <div className="h-2.5 w-24 rounded-full bg-outline-variant/20" />
           </div>
@@ -273,9 +273,9 @@ export const WorkspaceSkeleton = ({
       aria-label={message}
       className={`${
         isFullHeight ? "min-h-dvh py-6 sm:py-8" : "min-h-[calc(100dvh-7.5rem)] py-4 sm:py-6"
-      } surface-level-0 text-text-main select-none`}
+      } surface-level-0 text-text-main select-none w-full flex-1 flex flex-col min-w-0`}
     >
-      <main className="max-w-[1440px] w-full mx-auto px-3 sm:px-6 lg:px-8 flex flex-col gap-5 sm:gap-6">
+      <main className="max-w-[1440px] w-full min-w-0 mx-auto px-3 sm:px-6 lg:px-8 flex flex-col gap-5 sm:gap-6">
         <HeaderSkeleton label={message} hasCta={variant !== "settings"} />
 
         {(variant === "overview" ||

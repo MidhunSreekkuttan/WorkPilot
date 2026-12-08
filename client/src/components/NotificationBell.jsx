@@ -556,7 +556,7 @@ const NotificationBell = ({ workspaceId = null, buttonClassName = "" }) => {
                     className="flex items-start gap-3 animate-pulse"
                   >
                     <div className="w-9 h-9 rounded-xl bg-card dark:bg-surface-container-highest shrink-0" />
-                    <div className="flex-1 space-y-2">
+                    <div className="flex-1 min-w-0 space-y-2">
                       <div className="h-3.5 w-3/4 rounded bg-card dark:bg-surface-container-highest" />
                       <div className="h-3 w-full rounded bg-card/80 dark:bg-surface-container-highest/70" />
                       <div className="h-2.5 w-1/3 rounded bg-card/60 dark:bg-surface-container-highest/50" />
@@ -633,7 +633,7 @@ const NotificationBell = ({ workspaceId = null, buttonClassName = "" }) => {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-2">
                         <p
-                          className={`text-sm leading-snug line-clamp-1 ${
+                          className={`text-sm leading-snug line-clamp-1 break-words ${
                             !item.is_read
                               ? "font-bold text-text-main"
                               : "font-medium text-text-main/90"
@@ -662,7 +662,7 @@ const NotificationBell = ({ workspaceId = null, buttonClassName = "" }) => {
                       </div>
 
                       {item.message && (
-                        <p className="text-xs text-text-muted mt-0.5 line-clamp-2 leading-relaxed">
+                        <p className="text-xs text-text-muted mt-0.5 line-clamp-2 break-words leading-relaxed">
                           {item.message}
                         </p>
                       )}

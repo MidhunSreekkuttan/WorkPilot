@@ -38,10 +38,10 @@ const ProjectOverviewTab = memo(
 
     return (
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        <div className="xl:col-span-8 space-y-6">
+        <div className="xl:col-span-8 min-w-0 space-y-6">
           <section className="bg-panel dark:bg-surface-container rounded-2xl border border-outline-variant/40 p-4 sm:p-6 shadow-level-1 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0 flex-1">
                 <h2 className="text-title-md font-semibold text-text-main">
                   Project Overview & Execution Health
                 </h2>
@@ -87,7 +87,7 @@ const ProjectOverviewTab = memo(
             </div>
 
             {rawProject?.description ? (
-              <p className="text-body-md text-text-muted leading-relaxed bg-card/50 dark:bg-surface-container-low/60 p-4 rounded-xl border border-outline-variant/30">
+              <p className="text-body-md text-text-muted leading-relaxed break-words bg-card/50 dark:bg-surface-container-low/60 p-4 rounded-xl border border-outline-variant/30">
                 {rawProject.description}
               </p>
             ) : null}
@@ -211,7 +211,7 @@ const ProjectOverviewTab = memo(
                     onClick={() => onInspectTask(task)}
                     className="w-full text-left p-3.5 rounded-xl bg-card/55 dark:bg-surface-container-high/45 border border-outline-variant/35 hover:border-brand-orange/45 transition-colors flex items-center justify-between gap-3 cursor-pointer"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="text-body-md font-medium text-text-main truncate">
                         {task.title}
                       </p>
@@ -231,7 +231,7 @@ const ProjectOverviewTab = memo(
           </section>
         </div>
 
-        <div className="xl:col-span-4">{sidebar}</div>
+        <div className="xl:col-span-4 min-w-0">{sidebar}</div>
       </div>
     );
   }

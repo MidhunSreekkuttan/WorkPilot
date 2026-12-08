@@ -64,7 +64,7 @@ const PageNotFound = () => {
         <div className="orbital-ring opacity-40" />
         <div className="orbital-ring-outer opacity-30" />
 
-        <main className="relative z-10 w-full max-w-3xl mx-auto flex flex-col items-center text-center">
+        <main className="relative z-10 w-full max-w-4xl mx-auto flex flex-col items-center text-center">
           {/* Telemetry Status Pill */}
           <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-panel/90 dark:bg-surface-container-high border border-outline-variant/40 shadow-level-2 mb-6">
             <span className="relative flex h-2 w-2">
@@ -110,7 +110,7 @@ const PageNotFound = () => {
             <span className="text-brand-orange">radar.</span>
           </h1>
 
-          <p className="mt-3 text-body-lg text-text-muted leading-relaxed">
+          <p className="mt-3 text-body-lg text-text-muted leading-relaxed max-w-2xl">
             The workspace route, task node, or endpoint you are looking for
             has been relocated, archived, or never existed on this tenant.
           </p>

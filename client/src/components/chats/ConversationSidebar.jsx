@@ -190,10 +190,10 @@ const ConversationSidebar = memo(
     );
 
     return (
-      <aside className={`lg:col-span-4 min-h-0 bg-panel dark:bg-surface-container rounded-2xl border border-outline-variant/40 shadow-level-2 flex-col overflow-hidden ${className}`}>
+      <aside className={`lg:col-span-4 min-w-0 w-full min-h-0 bg-panel dark:bg-surface-container rounded-2xl border border-outline-variant/40 shadow-level-2 flex-col overflow-hidden ${className}`}>
         <div className="p-4 sm:p-5 border-b border-outline-variant/40 flex flex-col gap-3 sm:gap-4 shrink-0">
           <div className="flex items-center justify-between gap-2">
-            <div>
+            <div className="min-w-0 flex-1">
               <h2 className="text-headline-sm text-text-main font-bold tracking-tight">
                 Contacts
               </h2>

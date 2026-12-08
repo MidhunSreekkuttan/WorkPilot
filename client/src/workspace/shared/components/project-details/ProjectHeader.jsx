@@ -109,7 +109,7 @@ const ProjectHeader = memo(
         </div>
 
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
-          <div className="flex flex-col gap-2.5 max-w-3xl">
+          <div className="flex flex-col gap-2.5 max-w-3xl w-full min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">
               <span className="px-2.5 py-0.5 rounded bg-brand-orange/15 border border-brand-orange/30 text-brand-orange text-xs font-mono font-bold">
                 {projectCode}
@@ -147,10 +147,10 @@ const ProjectHeader = memo(
               )}
             </div>
 
-            <h1 className="text-2xl sm:text-3xl font-extrabold font-display text-text-main tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-extrabold font-display text-text-main tracking-tight break-words">
               {rawProject.name}
             </h1>
-            <p className="text-body-md text-text-muted leading-relaxed">
+            <p className="text-body-md text-text-muted leading-relaxed break-words">
               {rawProject.description ||
                 "No project scope description has been provided yet."}
             </p>

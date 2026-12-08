@@ -508,15 +508,15 @@ const ManageMembers = () => {
         <title>WorkPilot | Manage Members ({workspaceName})</title>
       </Helmet>
 
-      <div className="min-h-[calc(100dvh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
-        <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col gap-5 sm:gap-6">
+      <div className="min-h-[calc(100dvh-7.5rem)] w-full flex-1 flex flex-col min-w-0 surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
+        <main className="max-w-[1440px] w-full min-w-0 mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col gap-5 sm:gap-6">
           {/* Header & KPI Summary */}
           <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5 min-w-0">
+            <div className="flex items-center gap-3.5 min-w-0 flex-1">
               <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-brand-cyan/15 border border-brand-cyan/30 text-brand-cyan flex items-center justify-center shrink-0">
                 <FaUsers className="text-lg sm:text-xl" />
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <h1 className="text-headline-sm sm:text-headline-md font-extrabold text-text-main">
                   Workspace Members &amp; Governance
                 </h1>
@@ -539,7 +539,7 @@ const ManageMembers = () => {
 
           {/* Search & Filter Bar */}
           <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3.5">
-            <div className="relative flex-1 min-w-0 flex items-center">
+            <div className="relative w-full md:flex-1 min-w-0 flex items-center">
               <FaSearch className="absolute left-3.5 text-text-muted text-xs pointer-events-none" />
               <input
                 type="text"
@@ -587,14 +587,14 @@ const ManageMembers = () => {
                   return (
                     <div key={member.id} className="p-4 flex flex-col gap-3">
                       <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
                           <div className="relative shrink-0">
                             <MemberAvatar src={member.avatar} name={member.name} />
                             <span
                               className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-panel dark:border-surface-container ${member.dotClass}`}
                             />
                           </div>
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <h3 className="font-bold text-text-main truncate">
                                 {member.name}
@@ -697,7 +697,7 @@ const ManageMembers = () => {
                           className="table-row-kinetic transition-colors"
                         >
                           <td className="py-4 px-5">
-                            <div className="flex items-center gap-3.5">
+                            <div className="flex items-center gap-3.5 min-w-0">
                               <div className="relative shrink-0">
                                 <MemberAvatar
                                   src={member.avatar}
@@ -707,7 +707,7 @@ const ManageMembers = () => {
                                   className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-panel dark:border-surface-container ${member.dotClass}`}
                                 />
                               </div>
-                              <div className="min-w-0">
+                              <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-2">
                                   <h3 className="font-bold text-text-main truncate">
                                     {member.name}

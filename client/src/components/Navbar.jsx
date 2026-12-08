@@ -19,8 +19,12 @@ const Navbar = ({ isSidebarOpen = false, onOpenSidebar }) => {
     .join("");
 
   return (
-    <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-canvas/85 border-b border-outline-variant/40">
-      <div className="flex items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6 lg:px-8 h-14 sm:h-16 mx-auto max-w-[1440px]">
+    <header className="sticky top-0 z-40 w-full">
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 z-0 pointer-events-none backdrop-blur-md bg-canvas/85 border-b border-outline-variant/40"
+      />
+      <div className="relative z-10 flex items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6 lg:px-8 h-14 sm:h-16 mx-auto max-w-[1440px]">
 
         {/* Mobile Menu Trigger + Compact Brand */}
         <div className="flex items-center gap-2 lg:hidden min-w-0">
@@ -43,7 +47,7 @@ const Navbar = ({ isSidebarOpen = false, onOpenSidebar }) => {
               alt="WorkPilot"
               className="w-7 h-7 shrink-0"
             />
-            <span className="font-display font-extrabold text-base text-text-main tracking-tight truncate hidden xs:inline sm:inline">
+            <span className="font-display font-extrabold text-base text-text-main tracking-tight truncate hidden min-[360px]:inline sm:inline">
               WorkPilot
             </span>
           </Link>

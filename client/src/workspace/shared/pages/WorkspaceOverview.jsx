@@ -478,7 +478,7 @@ const WorkspaceOverview = () => {
         <title>WorkPilot | Joined Workspaces</title>
       </Helmet>
 
-      <div className="min-h-[calc(100dvh-4.5rem)] surface-level-0 text-text-main flex selection:bg-brand-orange selection:text-white">
+      <div className="min-h-[calc(100dvh-4.5rem)] surface-level-0 text-text-main flex flex-col w-full flex-1 min-w-0 selection:bg-brand-orange selection:text-white">
         <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-4 sm:py-6 max-w-[1440px] w-full mx-auto flex flex-col gap-5 sm:gap-6">
           {/* =========================================================
               1. HEADER BANNER & GLOBAL TELEMETRY
@@ -487,7 +487,7 @@ const WorkspaceOverview = () => {
             <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-brand-orange/10 blur-3xl pointer-events-none" />
             <div className="absolute -bottom-24 left-1/3 w-64 h-64 rounded-full bg-brand-cyan/10 blur-3xl pointer-events-none" />
 
-            <div className="relative z-10 flex flex-col gap-2 max-w-2xl">
+            <div className="relative z-10 flex flex-col gap-2 max-w-2xl w-full min-w-0">
               <button
                 className="flex w-fit items-center gap-1.5 text-text-muted hover:text-text-main transition-colors cursor-pointer mr-2 active:scale-95 pb-2"
                 onClick={() => navigate('/dashboard')}
@@ -587,8 +587,8 @@ const WorkspaceOverview = () => {
             </div>
 
             {/* Right: Search Input & Grid/List Toggle */}
-            <div className="flex items-center gap-3">
-              <div className="relative flex-1 sm:w-64 flex items-center">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="relative flex-1 min-w-0 sm:w-64 flex items-center">
                 <FaSearch className="absolute left-3.5 text-text-muted text-xs pointer-events-none" />
                 <input
                   type="text"
@@ -869,14 +869,14 @@ const WorkspaceOverview = () => {
                       onClick={() => navigate(`/work-space/${ws.id}`)}
                       className="p-4 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 table-row-kinetic cursor-pointer"
                     >
-                      <div className="flex items-center gap-4 min-w-0">
+                      <div className="flex items-center gap-4 min-w-0 flex-1">
                         <div
                           style={ws.iconStyle}
                           className="w-11 h-11 rounded-xl border flex items-center justify-center shrink-0"
                         >
                           <Icon className="text-lg" />
                         </div>
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 flex-wrap">
                             <h3 className="text-title-md font-bold text-text-main truncate">
                               {ws.name}

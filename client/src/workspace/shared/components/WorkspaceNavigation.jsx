@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
-    FaBars,
     FaCheck,
     FaClipboardList,
     FaCode,
     FaCog,
     FaCopy,
+    FaEllipsisV,
     FaFolderOpen,
     FaRegFileAlt,
     FaShieldAlt,
@@ -207,10 +207,14 @@ const WorkspaceNavigation = ({
 
     return (
         <>
-            <header className="w-full bg-panel/90 dark:bg-surface-container/90 backdrop-blur-md border-b border-outline-variant/40 relative lg:sticky lg:top-16 z-30">
-                <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8">
+            <header className="w-full relative lg:sticky lg:top-0 z-30">
+                <div
+                    aria-hidden="true"
+                    className="absolute inset-0 z-0 pointer-events-none bg-panel/90 dark:bg-surface-container/90 backdrop-blur-md border-b border-outline-variant/40"
+                />
+                <div className="relative z-10 max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8">
                     {/* Top Strip: Workspace Identity & Quick Telemetry */}
-                    <div className="py-3 flex items-center justify-between gap-2.5 sm:gap-4 border-b border-outline-variant/25">
+                    <div className="py-2.5 sm:py-3 flex items-center justify-between gap-2.5 sm:gap-4 lg:border-b lg:border-outline-variant/25">
                         {/* Left: Back + Workspace Avatar, Title & Role Pill */}
                         <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
                             <button
@@ -240,7 +244,7 @@ const WorkspaceNavigation = ({
                                     {shortIdLabel && (
                                         <span
                                             title={workspaceId}
-                                            className="hidden sm:inline-flex px-2 py-0.5 rounded bg-card dark:bg-surface-container-highest border border-outline-variant/40 text-[11px] font-mono text-text-muted shrink-0"
+                                            className="hidden xl:inline-flex px-2 py-0.5 rounded bg-card dark:bg-surface-container-highest border border-outline-variant/40 text-[11px] font-mono text-text-muted shrink-0"
                                         >
                                             #{shortIdLabel}
                                         </span>
@@ -267,10 +271,10 @@ const WorkspaceNavigation = ({
 
                         {/* Right: Active Squad Avatars, Key & Mobile Drawer Trigger */}
                         <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
-                            {/* Online Squad Stack */}
+                            {/* Online Squad Stack (xl+) */}
                             <div
                                 title={`${onlineCount} online of ${totalMembers} members`}
-                                className="hidden md:flex items-center gap-2 pr-3 border-r border-outline-variant/40"
+                                className="hidden xl:flex items-center gap-2 pr-3 border-r border-outline-variant/40"
                             >
                                 <div className="flex -space-x-2">
                                     {visibleMembers.map((member) => (
@@ -309,13 +313,13 @@ const WorkspaceNavigation = ({
                                 buttonClassName="w-10 h-10 flex items-center justify-center"
                             />
 
-                            {/* Copy Workspace Key Trigger (sm+) */}
+                            {/* Copy Workspace Key Trigger (lg+) */}
                             {workspaceKey && (
                                 <button
                                     type="button"
                                     onClick={handleCopyInvite}
                                     title="Copy Workspace Key"
-                                    className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/50 hover:border-brand-orange/60 text-xs font-mono text-text-main transition-all cursor-pointer active:scale-95 max-w-[200px]"
+                                    className="hidden lg:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/50 hover:border-brand-orange/60 text-xs font-mono text-text-main transition-all cursor-pointer active:scale-95 max-w-[165px] xl:max-w-[200px]"
                                 >
                                     <span className="text-text-muted shrink-0">KEY:</span>
                                     <span className="font-semibold text-brand-orange truncate">
@@ -337,15 +341,15 @@ const WorkspaceNavigation = ({
                                 aria-expanded={isDrawerOpen}
                                 className="lg:hidden w-10 h-10 rounded-xl bg-surface-container-lowest border border-outline-variant/40 text-text-main hover:border-brand-orange/50 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                             >
-                                <FaBars className="text-sm" />
+                                <FaEllipsisV className="text-sm" />
                             </button>
                         </div>
                     </div>
 
-                    {/* Bottom Strip: Scannable Workspace Route Tabs */}
+                    {/* Bottom Strip: Scannable Workspace Route Tabs (Desktop lg+) */}
                     <nav
                         aria-label="Workspace navigation"
-                        className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar pt-1"
+                        className="hidden lg:flex items-center gap-1 xl:gap-1.5 overflow-x-auto no-scrollbar pt-1"
                     >
                         {navigations.map((item) => {
                             const Icon = item.icon;
@@ -355,7 +359,7 @@ const WorkspaceNavigation = ({
                                     to={item.path || "."}
                                     end={item.label === "Overview"}
                                     className={({ isActive }) =>
-                                        `group relative flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 min-h-[42px] text-xs sm:text-label-lg whitespace-nowrap rounded-t-lg transition-all duration-150 select-none shrink-0 ${
+                                        `group relative flex items-center gap-1.5 xl:gap-2 px-3 xl:px-4 py-2.5 min-h-[42px] text-label-md xl:text-label-lg whitespace-nowrap rounded-t-lg transition-all duration-150 select-none shrink-0 ${
                                             isActive
                                                 ? "text-brand-orange font-semibold bg-brand-orange/[0.06]"
                                                 : "text-text-muted hover:text-text-main hover:bg-card/60"
@@ -407,7 +411,7 @@ const WorkspaceNavigation = ({
                 <div
                     aria-hidden="true"
                     onClick={() => setDrawerPathname(null)}
-                    className="fixed inset-0 z-40 bg-background/75 backdrop-blur-xs lg:hidden"
+                    className="fixed inset-0 z-[45] bg-background/75 backdrop-blur-xs lg:hidden"
                 />
             )}
 

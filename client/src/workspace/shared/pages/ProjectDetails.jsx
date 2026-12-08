@@ -884,8 +884,8 @@ const ProjectDetails = () => {
         </title>
       </Helmet>
 
-      <div className="min-h-[calc(100dvh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
-        <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col gap-5 sm:gap-6">
+      <div className="min-h-[calc(100dvh-7.5rem)] w-full flex-1 flex flex-col min-w-0 surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
+        <main className="max-w-[1440px] w-full min-w-0 mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col gap-5 sm:gap-6">
           <ProjectHeader
             workspaceId={workspaceId}
             projectId={projectId}
@@ -972,7 +972,7 @@ const ProjectDetails = () => {
           )}
 
           {activeTab === "tasks" && (
-            <div className="w-full">
+            <div className="w-full min-w-0">
               <ProjectTasksView
                 isManager={isManager}
                 tasksCtaLabel={tasksCtaLabel}

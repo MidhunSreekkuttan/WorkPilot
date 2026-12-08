@@ -742,7 +742,7 @@ const Friends = () => {
         <title>WorkPilot | Friends &amp; Connections</title>
       </Helmet>
 
-      <div className="relative min-h-[calc(100dvh-4.5rem)] surface-level-0 text-text-main flex selection:bg-brand-orange selection:text-white">
+      <div className="relative min-h-[calc(100dvh-4.5rem)] surface-level-0 text-text-main flex flex-col w-full flex-1 min-w-0 selection:bg-brand-orange selection:text-white">
         <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-4 sm:py-6 max-w-[1440px] w-full mx-auto">
           <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-5 sm:gap-6">
             {/* Top Header & Primary CTA */}

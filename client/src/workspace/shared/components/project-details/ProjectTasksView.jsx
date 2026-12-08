@@ -183,10 +183,10 @@ const ListAuditRow = memo(
             )}
           </div>
 
-          <h3 className="text-title-md font-bold text-text-main mt-2">
+          <h3 className="text-title-md font-bold text-text-main mt-2 break-words">
             {task.title}
           </h3>
-          <p className="text-body-sm text-text-muted mt-1 leading-relaxed">
+          <p className="text-body-sm text-text-muted mt-1 leading-relaxed break-words">
             {task.description || "No task description recorded."}
           </p>
         </div>
@@ -354,11 +354,11 @@ const ProjectTasksView = memo(
     }, [filteredTasks]);
 
     return (
-      <div className="xl:col-span-8 flex flex-col gap-5">
+      <div className="w-full min-w-0 flex flex-col gap-5">
         {/* Filter, Search & Read-Only Notice */}
         <div className="bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col gap-3">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-            <div className="relative flex-1 min-w-0 flex items-center">
+            <div className="relative w-full sm:flex-1 min-w-0 flex items-center">
               <FaSearch className="absolute left-3.5 text-text-muted text-xs pointer-events-none" />
               <input
                 type="text"
@@ -519,7 +519,7 @@ const ProjectTasksView = memo(
             )}
           </div>
         ) : boardMode === "kanban" ? (
-          <div className="flex gap-4 overflow-x-auto snap-x snap-mandatory custom-scrollbar pb-3 items-start">
+          <div className="w-full min-w-0 flex gap-4 overflow-x-auto snap-x snap-mandatory custom-scrollbar pb-3 items-start">
             {KANBAN_COLUMNS.map((col) => {
               const colTasks = tasksByStatus[col.id] || [];
               const colStyle = getTaskStatusStyle(col.id);

@@ -17,7 +17,17 @@ const GlobalLayout = () => {
         "/privacy",
         "/privacy-policy",
     ].includes(pathname);
-    const hideFooter = ["/dashboard", "/chats", "/friends", "/settings", "/login", "/terms", "/privacy"].includes(pathname);
+    const hideFooter = [
+        "/dashboard",
+        "/chats",
+        "/friends",
+        "/settings",
+        "/login",
+        "/terms",
+        "/terms-of-service",
+        "/privacy",
+        "/privacy-policy",
+    ].includes(pathname);
 
     const isSidebarOpen = !hideComp && drawerPathname === pathname;
 
@@ -49,14 +59,14 @@ const GlobalLayout = () => {
                         onClose={() => setDrawerPathname(null)}
                     />
                 )}
-                <div className="flex-1 min-w-0 flex flex-col">
+                <div className="flex-1 min-w-0 w-full flex flex-col">
                     {!hideComp && (
                         <Navbar
                             isSidebarOpen={isSidebarOpen}
                             onOpenSidebar={() => setDrawerPathname(pathname)}
                         />
                     )}
-                    <div className="flex-1 min-w-0">
+                    <div className="flex-1 min-w-0 w-full flex flex-col">
                         <Outlet />
                     </div>
                 </div>

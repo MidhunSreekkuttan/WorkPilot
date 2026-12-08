@@ -58,7 +58,7 @@ const TaskTableOrBoard = memo(
 
     if (viewMode === "kanban") {
       return (
-        <section className="flex gap-4 overflow-x-auto snap-x snap-mandatory custom-scrollbar pb-3 items-start">
+        <section className="w-full min-w-0 flex gap-4 overflow-x-auto snap-x snap-mandatory custom-scrollbar pb-3 items-start">
           {TASK_STATUS_COLUMNS.map((col) => {
             const colTasks = tasksByStatus[col.id] || [];
             const colStyle = getTaskStatusStyle(col.id);

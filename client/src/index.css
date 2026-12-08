@@ -256,18 +256,18 @@
     --radius-xl: 1.5rem;
     --radius-full: 9999px;
 
-    /* Spacing (Static across themes) */
+    /* Custom layout spacing tokens (kept out of --spacing-* scale names like xs..xl so Tailwind max-w-* utilities aren't overridden) */
     --spacing-gutter: 1.5rem;
     --spacing-gutter-tablet: 1rem;
     --spacing-gutter-mobile: 0.75rem;
     --spacing-margin: 2rem;
     --spacing-margin-tablet: 1.5rem;
     --spacing-margin-mobile: 1rem;
-    --spacing-xs: 0.25rem;
-    --spacing-sm: 0.5rem;
-    --spacing-md: 1rem;
-    --spacing-lg: 1.5rem;
-    --spacing-xl: 2.5rem;
+    --layout-space-xs: 0.25rem;
+    --layout-space-sm: 0.5rem;
+    --layout-space-md: 1rem;
+    --layout-space-lg: 1.5rem;
+    --layout-space-xl: 2.5rem;
     --spacing-sidebar-desktop: 260px;
     --spacing-sidebar-tablet: 72px;
 

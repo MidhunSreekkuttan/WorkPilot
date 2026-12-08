@@ -411,18 +411,18 @@ const WorkspaceProjects = () => {
         <title>WorkPilot | Projects • {workspaceName}</title>
       </Helmet>
 
-      <div className="min-h-[calc(100dvh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
-        <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col gap-5 sm:gap-6">
+      <div className="min-h-[calc(100dvh-7.5rem)] w-full flex-1 flex flex-col min-w-0 surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
+        <main className="max-w-[1440px] w-full min-w-0 mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col gap-5 sm:gap-6">
           {/* =========================================================
                         1. PORTFOLIO HEADER & CONTROLS BAR
                        ========================================================= */}
           <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="flex items-start gap-3.5">
+              <div className="flex items-start gap-3.5 min-w-0 flex-1">
                 <div className="w-11 h-11 rounded-xl bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center shrink-0 mt-0.5">
                   <FaFolderOpen className="text-lg" />
                 </div>
-                <div>
+                <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h1 className="text-headline-sm sm:text-headline-md text-text-main font-bold tracking-tight">
                       Workspace Projects
@@ -442,7 +442,7 @@ const WorkspaceProjects = () => {
 
               {/* Search, View Switcher & Manager CTA */}
               <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto">
-                <div className="relative flex items-center flex-1 min-w-0 sm:flex-initial sm:w-60">
+                <div className="relative flex items-center w-full sm:w-60">
                   <FaSearch className="absolute left-3.5 text-text-muted text-xs pointer-events-none" />
                   <input
                     type="text"
@@ -755,7 +755,7 @@ const WorkspaceProjects = () => {
                         : "table-row-kinetic cursor-pointer group"
                     }`}
                   >
-                    <div className="flex flex-col gap-1.5 min-w-0">
+                    <div className="flex flex-col gap-1.5 min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="px-2 py-0.5 rounded bg-card dark:bg-surface-container-highest border border-outline-variant/40 text-xs font-mono font-bold text-brand-orange">
                           {project.code}

@@ -275,7 +275,7 @@ const Login = () => {
 
                     <div className="grid grid-cols-1 lg:grid-cols-12 min-h-dvh">
                         {/* Left Column: High-Velocity Showcase & Telemetry Panel (5 cols) */}
-                        <div className="lg:col-span-5 bg-card/70 dark:bg-surface-container relative p-5 sm:p-8 lg:px-10 lg:py-8 flex flex-col justify-between overflow-hidden border-b lg:border-b-0 lg:border-r border-outline-variant/50">
+                        <div className="lg:col-span-5 min-w-0 bg-card/70 dark:bg-surface-container relative p-5 sm:p-8 lg:px-10 lg:py-8 flex flex-col justify-between overflow-hidden border-b lg:border-b-0 lg:border-r border-outline-variant/50">
                             {/* Background Atmospheric Glows */}
                             <div className="absolute -top-24 -left-24 w-80 h-80 rounded-full bg-brand-orange/15 blur-[90px] pointer-events-none" />
                             <div className="absolute bottom-10 right-0 w-64 h-64 rounded-full bg-brand-cyan/10 blur-[80px] pointer-events-none" />
@@ -427,7 +427,7 @@ const Login = () => {
                         </div>
 
                         {/* Right Column: Registration Form Panel (7 cols) */}
-                        <div className="lg:col-span-7 bg-panel p-5 sm:p-8 lg:px-12 lg:py-8 flex flex-col justify-center">
+                        <div className="lg:col-span-7 min-w-0 bg-panel p-5 sm:p-8 lg:px-12 lg:py-8 flex flex-col justify-center">
                             <div className="w-full max-w-xl mx-auto lg:max-w-none flex flex-col gap-4">
                                 {/* Form Title & Subtitle */}
                                 <div className="flex flex-col gap-1">

@@ -93,7 +93,7 @@ const Onboarding = () => {
                         </div>
 
                         {/* Main Headings */}
-                        <div className="mt-6 text-center max-w-3xl">
+                        <div className="mt-6 text-center w-full max-w-3xl">
                             <h1 className="text-display-hero text-on-surface tracking-tight">
                                 Your team journey{" "}
                                 <span className="bg-gradient-to-r from-primary to-primary-container bg-clip-text 
@@ -111,7 +111,7 @@ const Onboarding = () => {
                         {/* Hero Telemetry Visual Canvas Mosaic */}
                         <div className="mt-10 w-full grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
                             {/* Left Metric Tile */}
-                            <div className="md:col-span-3 bg-surface-container-low rounded-xl p-4 shadow-lg border 
+                            <div className="md:col-span-3 min-w-0 bg-surface-container-low rounded-xl p-4 shadow-lg border 
                                 border-outline-variant/30 flex flex-col gap-1 relative overflow-hidden group hover:scale-[1.02]
                                      transition-transform duration-300">
                                 <div className="absolute top-0 right-0 w-24 h-24 bg-primary-container/10 rounded-full blur-xl
@@ -140,7 +140,7 @@ const Onboarding = () => {
                             </div>
 
                             {/* Center Operational Node Hub */}
-                            <div className="md:col-span-6 bg-surface-container rounded-xl p-4 sm:p-6 shadow-xl border 
+                            <div className="md:col-span-6 min-w-0 bg-surface-container rounded-xl p-4 sm:p-6 shadow-xl border 
                                 border-outline-variant/30 relative overflow-hidden">
                                 <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                                     <div className="flex items-center gap-2">
@@ -230,7 +230,7 @@ const Onboarding = () => {
                             </div>
 
                             {/* Right Metric Tile */}
-                            <div className="md:col-span-3 bg-surface-container-low rounded-xl p-4 shadow-lg border 
+                            <div className="md:col-span-3 min-w-0 bg-surface-container-low rounded-xl p-4 shadow-lg border 
                                 border-outline-variant/30 flex flex-col gap-1 relative overflow-hidden group hover:scale-[1.02] 
                                     transition-transform duration-300">
                                 <div className="absolute top-0 right-0 w-24 h-24 bg-secondary/10 rounded-full blur-xl 

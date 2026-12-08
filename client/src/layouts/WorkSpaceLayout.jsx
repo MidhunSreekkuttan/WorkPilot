@@ -51,7 +51,7 @@ const WorkSpaceLayout = () => {
                     workspaceSubtitle={activeWorkspace?.description || "Workspace Collaboration Hub"}
                 />
             )}
-            <div className="flex-1 min-w-0">
+            <div className="flex-1 min-w-0 w-full flex flex-col">
                 <Outlet context={{ role, isWorkspaceLoading, workspace: activeWorkspace }} />
             </div>
         </div>

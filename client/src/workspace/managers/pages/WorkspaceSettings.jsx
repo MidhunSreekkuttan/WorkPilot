@@ -233,18 +233,18 @@ const WorkspaceSettings = () => {
         <title>WorkPilot | Settings • {ws.name}</title>
       </Helmet>
 
-      <div className="min-h-[calc(100dvh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
-        <main className="max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 flex flex-col gap-5 sm:gap-6">
+      <div className="min-h-[calc(100dvh-7.5rem)] w-full flex-1 flex flex-col min-w-0 surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
+        <main className="max-w-4xl w-full min-w-0 mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 flex flex-col gap-5 sm:gap-6">
           {/* Header */}
           <div className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-4 min-w-0">
+            <div className="flex items-center gap-4 min-w-0 flex-1">
               <div
                 style={{ backgroundColor: formValues.avatarColor }}
                 className="w-12 h-12 rounded-xl text-white flex items-center justify-center font-bold text-lg shadow-md shrink-0 transition-colors"
               >
                 {getInitials(formValues.name || ws.name)}
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h1 className="text-headline-md font-extrabold text-text-main truncate">
                     Workspace Settings

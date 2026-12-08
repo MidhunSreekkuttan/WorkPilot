@@ -181,7 +181,7 @@ const MessageItem = memo(
           </div>
         )}
 
-        <div className="flex items-end gap-2 sm:gap-2.5 max-w-[88%] sm:max-w-[74%]">
+        <div className="flex items-end gap-2 sm:gap-2.5 max-w-[88%] sm:max-w-[74%] min-w-0">
           {!isMe && (
             <div className="w-7 shrink-0 mb-0.5">
               {showSenderHeader ? (
@@ -198,7 +198,7 @@ const MessageItem = memo(
             <div className={`flex flex-col gap-1.5 min-w-0 ${isMe ? "items-end" : "items-start"}`}>
               {msg.content ? (
                 <div
-                  className={`px-4 py-2.5 rounded-2xl text-body-md leading-relaxed shadow-xs whitespace-pre-wrap break-words ${
+                  className={`px-4 py-2.5 rounded-2xl text-body-md leading-relaxed shadow-xs whitespace-pre-wrap break-words [overflow-wrap:anywhere] min-w-0 max-w-full ${
                     isMe
                       ? "bg-gradient-to-r from-brand-orange-light to-brand-orange-dark text-white rounded-br-xs shadow-orange-glow"
                       : "bg-card dark:bg-surface-container-high text-text-main border border-outline-variant/40 rounded-bl-xs"
@@ -265,18 +265,18 @@ const MessageItem = memo(
               </div>
 
               {msg.content ? (
-                <div className="px-2.5 pt-2 pb-1">
-                  <p className="text-body-md leading-relaxed whitespace-pre-wrap break-words">
+                <div className="px-2.5 pt-2 pb-1 min-w-0">
+                  <p className="text-body-md leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
                     {msg.content}
                   </p>
                 </div>
               ) : null}
             </div>
           ) : (
-            <div className="flex flex-col gap-1.5 min-w-0">
+            <div className="flex flex-col gap-1.5 min-w-0 max-w-full">
               {msg.content ? (
                 <div
-                  className={`px-4 py-2.5 rounded-2xl text-body-md leading-relaxed shadow-xs whitespace-pre-wrap break-words ${
+                  className={`px-4 py-2.5 rounded-2xl text-body-md leading-relaxed shadow-xs whitespace-pre-wrap break-words [overflow-wrap:anywhere] min-w-0 max-w-full ${
                     isMe
                       ? "bg-gradient-to-r from-brand-orange-light to-brand-orange-dark text-white rounded-br-xs shadow-orange-glow"
                       : "bg-card dark:bg-surface-container-high text-text-main border border-outline-variant/40 rounded-bl-xs"
@@ -301,13 +301,13 @@ const MessageItem = memo(
                     }
                   }}
                   title={`Preview ${activeAttachment.name}`}
-                  className={`p-3 rounded-2xl border shadow-xs flex items-center justify-between gap-2.5 sm:gap-3 w-full min-w-0 max-w-xs sm:min-w-[230px] sm:max-w-sm cursor-pointer transition-colors hover:border-brand-orange/50 ${
+                  className={`p-3 rounded-2xl border shadow-xs flex items-center justify-between gap-2.5 sm:gap-3 w-full min-w-0 max-w-full sm:w-[min(100%,320px)] sm:max-w-sm cursor-pointer transition-colors hover:border-brand-orange/50 ${
                     isMe
                       ? "bg-card dark:bg-surface-container-high border-brand-orange/35"
                       : "bg-card dark:bg-surface-container-high border-outline-variant/45"
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <div className="w-9 h-9 rounded-xl bg-panel dark:bg-surface-container border border-outline-variant/40 flex items-center justify-center shrink-0">
                       {isOpeningPreview ? (
                         <FaSpinner className="animate-spin text-brand-orange text-xs" />
@@ -315,7 +315,7 @@ const MessageItem = memo(
                         renderAttachmentIcon(activeAttachment.file_type)
                       )}
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p
                         title={activeAttachment.name}
                         className="text-body-sm font-semibold text-text-main truncate"

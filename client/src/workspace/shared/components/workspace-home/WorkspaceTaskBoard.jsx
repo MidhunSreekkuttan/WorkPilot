@@ -56,9 +56,9 @@ const ProjectMatrixCard = memo(({ project, onOpenProject }) => {
                     </span>
                 </div>
 
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 min-w-0">
                     <h3
-                        className={`text-title-md font-bold ${
+                        className={`text-title-md font-bold min-w-0 break-words ${
                             isLocked
                                 ? "text-text-main/90"
                                 : "text-text-main group-hover:text-brand-orange transition-colors"
@@ -74,7 +74,7 @@ const ProjectMatrixCard = memo(({ project, onOpenProject }) => {
                     )}
                 </div>
 
-                <p className="text-body-sm text-text-muted line-clamp-2">
+                <p className="text-body-sm text-text-muted line-clamp-2 break-words">
                     {project.description || "No description added yet."}
                 </p>
             </div>
@@ -147,7 +147,7 @@ const SprintQueueRow = memo(({ task }) => {
                 isHighOrUrgent && !task.completed ? "priority-bar-left" : ""
             }`}
         >
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs font-mono font-bold text-brand-orange">
                         #{task.shortCode}
@@ -263,7 +263,7 @@ const WorkspaceTaskBoard = memo(
         return (
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
                 {/* LEFT / CENTER COLUMN (8 COLS) */}
-                <div className="xl:col-span-8 flex flex-col gap-6">
+                <div className="xl:col-span-8 min-w-0 flex flex-col gap-6">
                     {/* A. ACTIVE PROJECTS MATRIX */}
                     <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-5">
                         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -402,7 +402,7 @@ const WorkspaceTaskBoard = memo(
                 </div>
 
                 {/* RIGHT COLUMN (4 COLS) */}
-                <aside className="xl:col-span-4 flex flex-col gap-6">
+                <aside className="xl:col-span-4 min-w-0 flex flex-col gap-6">
                     {/* A. TASK VELOCITY TELEMETRY */}
                     <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-5 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4">
                         <div className="flex items-center justify-between">
@@ -512,7 +512,7 @@ const WorkspaceTaskBoard = memo(
                                                 }`}
                                             />
                                         </div>
-                                        <div className="min-w-0">
+                                        <div className="min-w-0 flex-1">
                                             <p className="text-label-lg text-text-main font-semibold truncate">
                                                 {member.name}
                                             </p>

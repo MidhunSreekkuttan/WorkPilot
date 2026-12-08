@@ -72,7 +72,7 @@ const Settings = () => {
         <title>WorkPilot | Settings</title>
       </Helmet>
 
-      <div className="min-h-dvh surface-level-0 text-text-main flex selection:bg-brand-orange selection:text-white">
+      <div className="min-h-dvh surface-level-0 text-text-main flex flex-col w-full flex-1 min-w-0 selection:bg-brand-orange selection:text-white">
         <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-4 sm:py-6 max-w-[1440px] w-full mx-auto">
           {/* Header Banner & Responsive Tabs */}
           <header className="mb-6 flex flex-col gap-5 pb-5 border-b border-outline-variant/40">

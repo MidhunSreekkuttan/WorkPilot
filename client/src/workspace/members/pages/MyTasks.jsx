@@ -307,18 +307,18 @@ const MyTasks = () => {
         <title>WorkPilot | My Tasks • {workspaceName}</title>
       </Helmet>
 
-      <div className="min-h-[calc(100dvh-7.5rem)] surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
-        <main className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col gap-5 sm:gap-6">
+      <div className="min-h-[calc(100dvh-7.5rem)] w-full flex-1 flex flex-col min-w-0 surface-level-0 text-text-main selection:bg-brand-orange selection:text-white">
+        <main className="max-w-[1440px] w-full min-w-0 mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col gap-5 sm:gap-6">
           {/* =========================================================
               1. PERSONAL TELEMETRY HEADER
              ========================================================= */}
           <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 sm:p-6 border border-outline-variant/40 shadow-level-2 flex flex-col gap-5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="flex items-start sm:items-center gap-3.5">
+              <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
                 <div className="w-12 h-12 rounded-xl bg-brand-orange/15 border border-brand-orange/30 text-brand-orange flex items-center justify-center shrink-0 shadow-xs">
                   <FaClipboardList className="text-xl" />
                 </div>
-                <div>
+                <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-brand-cyan/15 border border-brand-cyan/30 text-brand-cyan text-label-caps font-mono">
                       <FaBolt className="text-[10px]" />
@@ -445,7 +445,7 @@ const MyTasks = () => {
               2. SEARCH & FILTER BAR
              ========================================================= */}
           <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3.5">
-            <div className="relative flex-1 min-w-0 flex items-center">
+            <div className="relative w-full xl:flex-1 min-w-0 flex items-center">
               <FaSearch className="absolute left-3.5 text-text-muted text-xs pointer-events-none" />
               <input
                 type="text"
@@ -748,7 +748,7 @@ const MyTasks = () => {
             </section>
           ) : (
             /* KANBAN BOARD VIEW (ALL 5 STATUS COLUMNS) */
-            <section className="flex gap-4 overflow-x-auto snap-x snap-mandatory custom-scrollbar pb-3 items-start">
+            <section className="w-full min-w-0 flex gap-4 overflow-x-auto snap-x snap-mandatory custom-scrollbar pb-3 items-start">
               {TASK_STATUS_COLUMNS.map((col) => {
                 const colTasks = filteredTasks.filter(
                   (t) => t.status === col.id
@@ -798,7 +798,7 @@ const MyTasks = () => {
                                 </span>
                               </div>
 
-                              <h3 className="text-body-md font-bold text-text-main leading-snug">
+                              <h3 className="text-body-md font-bold text-text-main leading-snug break-words min-w-0">
                                 {task.title}
                               </h3>
 

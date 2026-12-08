@@ -177,13 +177,13 @@ const DashboardWorkspaceCard = memo(
                 className="relative bg-panel dark:bg-surface-container rounded-2xl p-5 border border-outline-variant/40 shadow-level-2 card-kinetic-interactive flex flex-col justify-between gap-5 cursor-pointer"
             >
                 <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3.5 min-w-0">
+                    <div className="flex items-start gap-3.5 min-w-0 flex-1">
                         <div
                             className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${visual.iconBg}`}
                         >
                             <Icon className="text-xl" />
                         </div>
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5">
                                 <h3 className="text-headline-sm text-text-main leading-snug truncate">
                                     {ws.name}
@@ -481,19 +481,19 @@ const Dashboard = () => {
                 <title>WorkPilot | Dashboard</title>
             </Helmet>
 
-            <div className="min-h-dvh surface-level-0 text-text-main flex selection:bg-brand-orange selection:text-white">
-                <div className="flex-1 flex flex-col min-w-0">
-                    <main className="flex-1 px-4 sm:px-6 lg:px-8 py-4 sm:py-3 max-w-[1440px] w-full mx-auto">
+            <div className="min-h-dvh surface-level-0 text-text-main flex flex-col w-full flex-1 min-w-0 selection:bg-brand-orange selection:text-white">
+                <div className="flex-1 flex flex-col min-w-0 w-full">
+                    <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-4 sm:py-3 max-w-[1440px] w-full mx-auto">
                         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 sm:gap-6 items-start">
                             {/* LEFT / CENTER COLUMN */}
-                            <div className="xl:col-span-8 flex flex-col gap-6 sm:gap-7">
+                            <div className="xl:col-span-8 min-w-0 flex flex-col gap-6 sm:gap-7">
                                 {/* HERO BANNER */}
                                 <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary-container/40 via-panel to-secondary-container/30 dark:from-surface-container-high dark:via-surface-container dark:to-surface-container-lowest border border-outline-variant/40 p-4 sm:p-6 md:p-8 shadow-level-2">
                                     <div className="absolute -top-20 -right-16 w-72 h-72 rounded-full bg-brand-orange/15 blur-3xl pointer-events-none" />
                                     <div className="absolute -bottom-20 right-1/4 w-60 h-60 rounded-full bg-brand-cyan/15 blur-3xl pointer-events-none" />
 
                                     <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-                                        <div className="lg:col-span-7 flex flex-col items-start">
+                                        <div className="lg:col-span-7 min-w-0 w-full flex flex-col items-start">
                                             <div className="flex flex-wrap items-center justify-between gap-2 w-full mb-4">
                                                 <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-panel/80 dark:bg-surface-container-highest/80 border border-outline-variant/40 shadow-xs">
                                                     <span className="text-brand-orange text-xs">✦</span>
@@ -547,7 +547,7 @@ const Dashboard = () => {
                                             </div>
                                         </div>
 
-                                        <div className="lg:col-span-5">
+                                        <div className="lg:col-span-5 min-w-0 w-full">
                                             <Hero3DIllustration />
                                         </div>
                                     </div>
@@ -686,7 +686,7 @@ const Dashboard = () => {
                             </div>
 
                             {/* RIGHT COLUMN */}
-                            <div className="xl:col-span-4 flex flex-col gap-6">
+                            <div className="xl:col-span-4 min-w-0 flex flex-col gap-6">
                                 {/* QUICK OVERVIEW */}
                                 <section className="bg-panel dark:bg-surface-container rounded-2xl p-5 border border-outline-variant/40 shadow-level-2 flex flex-col gap-4">
                                     <div className="inline-flex items-center gap-2 self-start px-3 py-1.5 rounded-full bg-card dark:bg-surface-container-high border border-outline-variant/30">
@@ -785,7 +785,7 @@ const Dashboard = () => {
                                                             : ""
                                                             }`}
                                                     >
-                                                        <div className="flex items-start gap-3 min-w-0">
+                                                        <div className="flex items-start gap-3 min-w-0 flex-1">
                                                             <span
                                                                 className={`relative z-10 mt-2.5 w-2 h-2 rounded-full shrink-0 ring-4 ring-panel dark:ring-surface-container ${visual.dotColor}`}
                                                             />
@@ -797,7 +797,7 @@ const Dashboard = () => {
                                                                 badgeIcon={visual.badgeIcon}
                                                             />
 
-                                                            <p className="text-body-sm text-text-muted leading-snug">
+                                                            <p className="text-body-sm text-text-muted leading-snug min-w-0 flex-1 break-words">
                                                                 <strong className="text-text-main font-semibold">
                                                                     {item.actor_name || "System"}
                                                                 </strong>{" "}
@@ -835,7 +835,7 @@ const Dashboard = () => {
                                         />
                                     </svg>
 
-                                    <div className="relative z-10 flex flex-col items-start max-w-full sm:max-w-[68%]">
+                                    <div className="relative z-10 flex flex-col items-start min-w-0 flex-1 max-w-full sm:max-w-[68%]">
                                         <div className="w-6 h-6 mb-2 rounded-md flex items-center justify-center text-indigo-600/60 dark:text-indigo-400/40">
                                             <svg viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5">
                                                 <path d="M21 3L3 10.53v.98l6.84 2.65L12.48 21h.98L21 3z" />

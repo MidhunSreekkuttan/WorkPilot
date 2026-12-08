@@ -26,17 +26,17 @@ const LoadingScreen = ({ message = "Loading..." }) => {
             </div>
 
             {/* Loading Typography */}
-            <div className="mt-8 flex flex-col items-center gap-2">
+            <div className="mt-8 px-4 max-w-full flex flex-col items-center gap-2 text-center">
                 <h2 className="text-headline-sm font-display font-extrabold text-text-main tracking-tight">
                     WorkPilot
                 </h2>
 
-                <div className="flex items-center gap-2.5 bg-panel/50 px-3 py-1.5 rounded-full border border-outline-variant/30 backdrop-blur-sm">
-                    <span className="relative flex h-2 w-2">
+                <div className="flex items-center gap-2.5 max-w-full bg-panel/50 px-3 py-1.5 rounded-full border border-outline-variant/30 backdrop-blur-sm">
+                    <span className="relative flex h-2 w-2 shrink-0">
                         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75" />
                         <span className="relative inline-flex rounded-full h-2 w-2 bg-brand-orange" />
                     </span>
-                    <p className="text-label-caps text-text-muted font-mono tracking-widest">
+                    <p className="text-label-caps text-text-muted font-mono tracking-widest min-w-0 break-words">
                         {message}
                     </p>
                 </div>

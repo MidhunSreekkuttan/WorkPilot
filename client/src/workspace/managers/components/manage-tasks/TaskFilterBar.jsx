@@ -43,7 +43,7 @@ const TaskFilterBar = memo(
 
     return (
       <section className="bg-panel dark:bg-surface-container rounded-2xl p-4 border border-outline-variant/40 shadow-level-2 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3.5">
-        <div className="relative flex-1 min-w-0 flex items-center">
+        <div className="relative w-full lg:flex-1 min-w-0 flex items-center">
           <FaSearch className="absolute left-3.5 text-text-muted text-xs pointer-events-none" />
           <input
             type="text"
