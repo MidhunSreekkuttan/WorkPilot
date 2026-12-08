@@ -6,7 +6,6 @@ import {
     useParams,
     useSearchParams,
 } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import {
     FaFolderOpen,
@@ -15,19 +14,7 @@ import {
     FaTerminal,
 } from "react-icons/fa";
 import AxiosInstance from "../../../configs/AxiosInstance";
-import {
-    applyOptimisticTaskStatusInCaches,
-    restoreQuerySnapshot,
-    syncServerTaskInCaches,
-} from "../../../configs/realtimeCache";
-import {
-    TASK_LOCKED_TOOLTIP,
-    canUserUpdateTaskStatus,
-    getTaskInvalidationKeys,
-    invalidateAllTaskQueries,
-    requiresTaskCompletionConfirm,
-} from "../../../configs/taskHelpers";
-import TaskStatusConfirmModal from "../components/TaskStatusConfirmModal";
+import { getTaskInvalidationKeys } from "../../../configs/taskHelpers";
 import { PrimaryBtn, SecondaryBtn } from "../../../configs/UseBtn";
 import { extractApiError } from "../../../configs/workspaceHelpers";
 import { useSocket } from "../../../context/SocketContext";
@@ -47,7 +34,6 @@ import {
 const Workspace = () => {
     const { workspaceId } = useParams();
     const navigate = useNavigate();
-    const queryClient = useQueryClient();
     const { isUserOnline } = useSocket();
     const outletContext = useOutletContext() || {};
     const rawOutletRole = outletContext.role || "member";
@@ -86,8 +72,6 @@ const Workspace = () => {
     const [searchQueryParams, setSearchQueryParams] = useSearchParams()
     const [searchQuery, setSearchQuery] = useState(() => searchQueryParams.get("search-project") || "");
     const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
-    const [pendingTaskIds, setPendingTaskIds] = useState(() => new Set());
-    const [pendingConfirmTask, setPendingConfirmTask] = useState(null);
 
     const handleSearchQuery = useCallback((searchQuery) => {
         setSearchQuery(searchQuery?.trim())
@@ -232,54 +216,6 @@ const Workspace = () => {
         }));
     }, [overview.activities]);
 
-    const toggleTaskMutation = useMutateApi(
-        ({ projectId, taskId, nextStatus }) =>
-            AxiosInstance.patch(
-                `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/`,
-                { status: nextStatus }
-            ),
-        {
-            invalidateKeys: (_data, variables) =>
-                getTaskInvalidationKeys(workspaceId, variables.projectId, {
-                    taskId: variables.taskId,
-                    includeNotifications: true,
-                }),
-            onMutate: async ({ projectId, taskId, nextStatus }) =>
-                applyOptimisticTaskStatusInCaches(queryClient, {
-                    workspaceId,
-                    projectId,
-                    taskId,
-                    nextStatus,
-                }),
-            onSuccess: (response, variables) => {
-                if (response?.data) {
-                    syncServerTaskInCaches(queryClient, {
-                        workspaceId,
-                        projectId: variables.projectId,
-                        task: response.data,
-                    });
-                }
-            },
-            onError: (err, _variables, context) => {
-                restoreQuerySnapshot(queryClient, context?.snapshot);
-                toast.error(extractApiError(err, "Unable to update task status."));
-            },
-            onSettled: (_data, error, variables) => {
-                setPendingTaskIds((prev) => {
-                    const updated = new Set(prev);
-                    updated.delete(String(variables.taskId));
-                    return updated;
-                });
-                if (error) {
-                    invalidateAllTaskQueries(queryClient, workspaceId, variables.projectId, {
-                        taskId: variables.taskId,
-                        includeNotifications: true,
-                    });
-                }
-            },
-        }
-    );
-
     const createTaskMutation = useMutateApi(
         ({ projectId, payload }) =>
             AxiosInstance.post(
@@ -299,44 +235,6 @@ const Workspace = () => {
                 toast.error(extractApiError(err, "Unable to create task."));
             },
         }
-    );
-
-    const executeToggleTask = useCallback(
-        (task, nextStatus) => {
-            setPendingTaskIds((prev) => {
-                const updated = new Set(prev);
-                updated.add(task.id);
-                return updated;
-            });
-
-            toggleTaskMutation.mutate({
-                projectId: task.projectId,
-                taskId: task.id,
-                nextStatus,
-            });
-        },
-        [toggleTaskMutation]
-    );
-
-    const handleToggleTask = useCallback(
-        (task) => {
-            if (!canUserUpdateTaskStatus(task, isManager)) {
-                if (!isManager && task.completed) {
-                    toast.info(TASK_LOCKED_TOOLTIP);
-                }
-                return;
-            }
-            if (pendingTaskIds.has(task.id)) return;
-
-            const nextStatus = task.completed ? "in_progress" : "completed";
-            if (requiresTaskCompletionConfirm(nextStatus, isManager)) {
-                setPendingConfirmTask({ task, nextStatus });
-                return;
-            }
-
-            executeToggleTask(task, nextStatus);
-        },
-        [executeToggleTask, isManager, pendingTaskIds]
     );
 
     const handleOpenAssignModal = useCallback(() => {
@@ -586,7 +484,6 @@ const Workspace = () => {
                         filteredTasks={filteredTasks}
                         projectFilter={projectFilter}
                         taskFilter={taskFilter}
-                        pendingTaskIds={pendingTaskIds}
                         weeklyAvg={telemetry.weeklyAvg}
                         velocityBars={velocityBars}
                         openTasksCount={telemetry.openTasksCount}
@@ -603,7 +500,6 @@ const Workspace = () => {
                         onNavigateTasks={handleNavigateTasks}
                         onNavigateMembers={handleNavigateMembers}
                         onNavigateFiles={handleNavigateFiles}
-                        onToggleTask={handleToggleTask}
                     />
                 </main>
 
@@ -617,23 +513,6 @@ const Workspace = () => {
                         onCreateTask={createTaskMutation.mutate}
                     />
                 )}
-
-                <TaskStatusConfirmModal
-                    isOpen={Boolean(pendingConfirmTask)}
-                    taskTitle={pendingConfirmTask?.task?.title}
-                    taskShortCode={pendingConfirmTask?.task?.shortCode}
-                    isPending={Boolean(
-                        pendingConfirmTask &&
-                            pendingTaskIds.has(pendingConfirmTask.task?.id)
-                    )}
-                    onCancel={() => setPendingConfirmTask(null)}
-                    onConfirm={() => {
-                        if (!pendingConfirmTask) return;
-                        const { task, nextStatus } = pendingConfirmTask;
-                        setPendingConfirmTask(null);
-                        executeToggleTask(task, nextStatus);
-                    }}
-                />
             </div>
         </>
     );

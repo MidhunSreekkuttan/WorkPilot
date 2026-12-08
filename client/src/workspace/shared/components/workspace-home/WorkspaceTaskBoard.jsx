@@ -2,7 +2,6 @@ import { memo } from "react";
 import {
     FaArrowRight,
     FaChartLine,
-    FaCheck,
     FaCheckCircle,
     FaClock,
     FaExclamationTriangle,
@@ -13,11 +12,6 @@ import {
     FaTasks,
     FaUsers,
 } from "react-icons/fa";
-import {
-    TASK_LOCKED_TOOLTIP,
-    canUserUpdateTaskStatus,
-    isTaskCompletedLocked,
-} from "../../../../configs/taskHelpers";
 import { GhostBtn, SecondaryBtn } from "../../../../configs/UseBtn";
 import MemberAvatar from "./MemberAvatar";
 import {
@@ -143,9 +137,7 @@ const ProjectMatrixCard = memo(({ project, onOpenProject }) => {
 
 ProjectMatrixCard.displayName = "ProjectMatrixCard";
 
-const SprintQueueRow = memo(({ task, isManager, isPending, onToggleTask }) => {
-    const isCompletedLocked = isTaskCompletedLocked(task, isManager);
-    const canToggle = canUserUpdateTaskStatus(task, isManager);
+const SprintQueueRow = memo(({ task }) => {
     const isHighOrUrgent =
         task.priority === "high" || task.priority === "urgent";
 
@@ -155,75 +147,42 @@ const SprintQueueRow = memo(({ task, isManager, isPending, onToggleTask }) => {
                 isHighOrUrgent && !task.completed ? "priority-bar-left" : ""
             }`}
         >
-            <div className="flex items-start sm:items-center gap-3 min-w-0">
-                <div className="relative flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
-                    {canToggle ? (
-                        <>
-                            <input
-                                type="checkbox"
-                                checked={task.completed}
-                                disabled={isPending}
-                                onChange={() => onToggleTask(task)}
-                                aria-label={`Mark ${task.shortCode} complete`}
-                                className="peer checkbox-kinetic disabled:opacity-60"
-                            />
-                            <FaCheck className="absolute text-[9px] text-white opacity-0 peer-checked:opacity-100 pointer-events-none transition-opacity" />
-                        </>
-                    ) : isCompletedLocked && task.isMine ? (
-                        <span
-                            title={TASK_LOCKED_TOOLTIP}
-                            aria-label={TASK_LOCKED_TOOLTIP}
-                            className="w-[18px] h-[18px] rounded bg-brand-emerald/20 border border-brand-emerald/45 flex items-center justify-center text-brand-emerald cursor-not-allowed"
-                        >
-                            <FaLock className="text-[9px]" />
-                        </span>
-                    ) : (
-                        <span
-                            title="Assigned to another teammate"
-                            className="w-[18px] h-[18px] rounded bg-card dark:bg-surface-container-high border border-outline-variant/40 flex items-center justify-center text-text-placeholder"
-                        >
-                            <FaLock className="text-[9px]" />
+            <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-mono font-bold text-brand-orange">
+                        #{task.shortCode}
+                    </span>
+                    <p
+                        className={`text-body-md font-semibold truncate ${
+                            task.completed
+                                ? "line-through text-text-muted"
+                                : "text-text-main"
+                        }`}
+                    >
+                        {task.title}
+                    </p>
+                    {task.isMine && (
+                        <span className="px-1.5 py-0.2 rounded bg-brand-cyan/15 text-brand-cyan text-[10px] font-mono font-semibold">
+                            YOU
                         </span>
                     )}
                 </div>
-
-                <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-mono font-bold text-brand-orange">
-                            #{task.shortCode}
-                        </span>
-                        <p
-                            className={`text-body-md font-semibold truncate ${
-                                task.completed
-                                    ? "line-through text-text-muted"
-                                    : "text-text-main"
-                            }`}
-                        >
-                            {task.title}
-                        </p>
-                        {task.isMine && (
-                            <span className="px-1.5 py-0.2 rounded bg-brand-cyan/15 text-brand-cyan text-[10px] font-mono font-semibold">
-                                YOU
-                            </span>
-                        )}
-                    </div>
-                    <div className="flex items-center gap-2 text-body-sm text-text-muted mt-0.5 flex-wrap">
-                        <span>{task.projectName}</span>
-                        <span>•</span>
-                        <span>
-                            {task.assignee
-                                ? `Assigned to ${task.assignee.fullName}`
-                                : "Unassigned"}
-                        </span>
-                        <span>•</span>
-                        <span className="font-mono text-[11px]">
-                            {formatTaskDue(task.dueDate, task.completed)}
-                        </span>
-                    </div>
+                <div className="flex items-center gap-2 text-body-sm text-text-muted mt-0.5 flex-wrap">
+                    <span>{task.projectName}</span>
+                    <span>•</span>
+                    <span>
+                        {task.assignee
+                            ? `Assigned to ${task.assignee.fullName}`
+                            : "Unassigned"}
+                    </span>
+                    <span>•</span>
+                    <span className="font-mono text-[11px]">
+                        {formatTaskDue(task.dueDate, task.completed)}
+                    </span>
                 </div>
             </div>
 
-            <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pl-7 sm:pl-0">
+            <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
                 {isHighOrUrgent && !task.completed && (
                     <span className="px-2 py-0.5 rounded bg-error/15 text-error border border-error/30 text-[10px] font-mono font-bold uppercase flex items-center gap-1">
                         <FaExclamationTriangle className="text-[9px]" />
@@ -232,19 +191,11 @@ const SprintQueueRow = memo(({ task, isManager, isPending, onToggleTask }) => {
                 )}
 
                 <span
-                    title={
-                        isCompletedLocked && task.isMine
-                            ? TASK_LOCKED_TOOLTIP
-                            : undefined
-                    }
-                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-medium ${getTaskStatusBadgeClass(
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-medium select-none ${getTaskStatusBadgeClass(
                         task.status
                     )}`}
                 >
                     {task.statusDisplay}
-                    {isCompletedLocked && task.isMine && (
-                        <FaLock className="text-[9px]" />
-                    )}
                 </span>
 
                 {task.assignee ? (
@@ -292,7 +243,6 @@ const WorkspaceTaskBoard = memo(
         filteredTasks,
         projectFilter,
         taskFilter,
-        pendingTaskIds,
         weeklyAvg,
         velocityBars,
         openTasksCount,
@@ -309,7 +259,6 @@ const WorkspaceTaskBoard = memo(
         onNavigateTasks,
         onNavigateMembers,
         onNavigateFiles,
-        onToggleTask,
     }) => {
         return (
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
@@ -398,8 +347,8 @@ const WorkspaceTaskBoard = memo(
                                     </h2>
                                     <p className="text-body-sm text-text-muted">
                                         {isManager
-                                            ? "Manager mode: assign, audit, or toggle any squad task"
-                                            : "Member mode: view squad queue and check off tasks assigned to you"}
+                                            ? "Read-only squad queue — open Manage Tasks to update status or assign tasks"
+                                            : "Read-only squad queue — open My Tasks to update status on tasks assigned to you"}
                                     </p>
                                 </div>
                             </div>
@@ -439,9 +388,6 @@ const WorkspaceTaskBoard = memo(
                                     <SprintQueueRow
                                         key={task.id}
                                         task={task}
-                                        isManager={isManager}
-                                        isPending={pendingTaskIds.has(task.id)}
-                                        onToggleTask={onToggleTask}
                                     />
                                 ))
                             ) : (
