@@ -1,4 +1,3 @@
-from email.utils import parseaddr
 import logging
 from smtplib import SMTPAuthenticationError, SMTPException, SMTPServerDisconnected
 
@@ -11,6 +10,8 @@ from rest_framework.exceptions import APIException
 
 logger = logging.getLogger(__name__)
 
+EMAILJS_API_URL = "https://api.emailjs.com/api/v1.0/email/send"
+
 
 class EmailDeliveryError(APIException):
     """Raised when an invitation or transactional email fails to send."""
@@ -22,80 +23,62 @@ class EmailDeliveryError(APIException):
     default_code = "email_delivery_failed"
 
 
-def _parse_sender():
-    from_header = (
-        getattr(settings, "DEFAULT_FROM_EMAIL", "") or "WorkPilot <noreply@workpilot.local>"
-    ).strip()
-    display_name, email_addr = parseaddr(from_header)
-    return from_header, (display_name or "WorkPilot"), email_addr
+def _is_production_env():
+    return bool(getattr(settings, "IS_PRODUCTION", False))
 
 
-def _send_via_brevo(*, api_key, subject, text_body, html_body, recipient_list):
-    _, sender_name, sender_email = _parse_sender()
-    if not sender_email:
-        raise EmailDeliveryError(
-            detail="BREVO_FROM_EMAIL or EMAIL_USER must be set to a verified Brevo sender address."
+def send_via_emailjs(template_id: str, template_params: dict) -> bool:
+    """Send a transactional email over HTTPS via EmailJS without blocking callers."""
+    service_id = (getattr(settings, "EMAILJS_SERVICE_ID", "") or "").strip()
+    public_key = (getattr(settings, "EMAILJS_PUBLIC_KEY", "") or "").strip()
+    private_key = (getattr(settings, "EMAILJS_PRIVATE_KEY", "") or "").strip()
+    cleaned_template_id = (template_id or "").strip()
+
+    if not all([service_id, cleaned_template_id, public_key, private_key]):
+        logger.warning(
+            "EmailJS configuration is incomplete; skipping EmailJS delivery for template '%s'.",
+            cleaned_template_id or "<unset>",
         )
+        return False
 
-    response = http_requests.post(
-        "https://api.brevo.com/v3/smtp/email",
-        headers={
-            "accept": "application/json",
-            "content-type": "application/json",
-            "api-key": api_key,
-        },
-        json={
-            "sender": {"name": sender_name, "email": sender_email},
-            "to": [{"email": addr} for addr in recipient_list],
-            "subject": subject,
-            "htmlContent": html_body,
-            "textContent": text_body,
-        },
-        timeout=15,
-    )
-    if response.status_code >= 400:
+    payload = {
+        "service_id": service_id,
+        "template_id": cleaned_template_id,
+        "user_id": public_key,
+        "accessToken": private_key,
+        "template_params": dict(template_params or {}),
+    }
+
+    try:
+        response = http_requests.post(
+            EMAILJS_API_URL,
+            json=payload,
+            headers={"Content-Type": "application/json"},
+            timeout=10,
+        )
+        if 200 <= response.status_code < 300:
+            return True
+
         logger.error(
-            "Brevo API error (%s) sending email '%s' to %s: %s",
+            "EmailJS request failed for template '%s' with HTTP %s: %s",
+            cleaned_template_id,
             response.status_code,
-            subject,
-            recipient_list,
             response.text[:300],
         )
-        raise EmailDeliveryError(
-            detail=f"Brevo email API failed (HTTP {response.status_code}). Verify BREVO_API_KEY and verified sender email."
+        return False
+    except http_requests.RequestException as exc:
+        logger.exception(
+            "EmailJS network error sending template '%s': %s",
+            cleaned_template_id,
+            exc,
         )
-    return True
-
-
-def _send_via_resend(*, api_key, subject, text_body, html_body, recipient_list):
-    from_header, _, _ = _parse_sender()
-    response = http_requests.post(
-        "https://api.resend.com/emails",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
-        json={
-            "from": from_header,
-            "to": list(recipient_list),
-            "subject": subject,
-            "html": html_body,
-            "text": text_body,
-        },
-        timeout=15,
-    )
-    if response.status_code >= 400:
-        logger.error(
-            "Resend API error (%s) sending email '%s' to %s: %s",
-            response.status_code,
-            subject,
-            recipient_list,
-            response.text[:300],
+        return False
+    except Exception:
+        logger.exception(
+            "Unexpected EmailJS error sending template '%s'",
+            cleaned_template_id,
         )
-        raise EmailDeliveryError(
-            detail=f"Resend email API failed (HTTP {response.status_code}). Verify RESEND_API_KEY and verified sender domain."
-        )
-    return True
+        return False
 
 
 def _send_templated_email(
@@ -106,52 +89,18 @@ def _send_templated_email(
     recipient_list,
     raise_on_error=False,
 ):
-    """Send a multipart plain-text + HTML email via HTTPS API (when configured) or Django mailer."""
-    provider = (getattr(settings, "EMAIL_PROVIDER", "") or "").strip().lower()
-    brevo_api_key = (getattr(settings, "BREVO_API_KEY", "") or "").strip()
-    resend_api_key = (getattr(settings, "RESEND_API_KEY", "") or "").strip()
+    """Send a multipart plain-text + HTML email through Django's default mailer."""
+    message = EmailMultiAlternatives(
+        subject=subject,
+        body=text_body,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=recipient_list,
+    )
+    message.attach_alternative(html_body, "text/html")
 
     try:
-        if provider == "brevo" or (brevo_api_key and provider not in ("resend", "smtp")):
-            if not brevo_api_key:
-                raise EmailDeliveryError(detail="BREVO_API_KEY is required when EMAIL_PROVIDER=brevo.")
-            return _send_via_brevo(
-                api_key=brevo_api_key,
-                subject=subject,
-                text_body=text_body,
-                html_body=html_body,
-                recipient_list=recipient_list,
-            )
-
-        if provider == "resend" or (resend_api_key and provider != "smtp"):
-            if not resend_api_key:
-                raise EmailDeliveryError(detail="RESEND_API_KEY is required when EMAIL_PROVIDER=resend.")
-            return _send_via_resend(
-                api_key=resend_api_key,
-                subject=subject,
-                text_body=text_body,
-                html_body=html_body,
-                recipient_list=recipient_list,
-            )
-
-        message = EmailMultiAlternatives(
-            subject=subject,
-            body=text_body,
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            to=recipient_list,
-        )
-        message.attach_alternative(html_body, "text/html")
         message.send(using="default")
         return True
-    except EmailDeliveryError:
-        if raise_on_error:
-            raise
-        return False
-    except http_requests.RequestException as exc:
-        logger.exception("HTTP email API failure sending '%s' to %s", subject, recipient_list)
-        if raise_on_error:
-            raise EmailDeliveryError() from exc
-        return False
     except SMTPAuthenticationError as exc:
         logger.exception(
             "SMTP authentication failed sending email '%s' to %s",
@@ -177,13 +126,6 @@ def _send_templated_email(
     except (SMTPException, OSError) as exc:
         logger.exception("SMTP failure sending email '%s' to %s", subject, recipient_list)
         if raise_on_error:
-            if isinstance(exc, OSError) and not isinstance(exc, SMTPException):
-                raise EmailDeliveryError(
-                    detail=(
-                        "SMTP connection failed or timed out. Render free web services block outbound "
-                        "SMTP ports (465/587) — set BREVO_API_KEY or RESEND_API_KEY to send emails over HTTPS."
-                    )
-                ) from exc
             raise EmailDeliveryError() from exc
         return False
     except Exception as exc:
@@ -238,14 +180,30 @@ def _render_email_shell(*, heading, preheader, body_html, footer_note):
 
 def send_welcome_email(user):
     """Send a welcome email when a user creates their WorkPilot account for the first time."""
-    if not user or not user.email:
+    if not user or not getattr(user, "email", None):
         return False
 
     display_name = user.get_full_name() or user.email.split("@")[0]
     frontend_url = getattr(settings, "FRONTEND_URL", "http://localhost:5173").rstrip("/")
     onboarding_url = f"{frontend_url}/work-space"
-
     subject = "Welcome to WorkPilot — Your workspace hub is ready"
+
+    if _is_production_env():
+        return send_via_emailjs(
+            getattr(settings, "WELCOME_MAIL_TEMP_ID", ""),
+            {
+                "to_email": user.email,
+                "email": user.email,
+                "to_name": display_name,
+                "name": display_name,
+                "from_name": "WorkPilot",
+                "app_url": onboarding_url,
+                "action_url": onboarding_url,
+                "subject": subject,
+                "message": "Welcome to WorkPilot! Your account has been created successfully.",
+            },
+        )
+
     text_body = (
         f"Hi {display_name},\n\n"
         "Welcome to WorkPilot! Your account has been created successfully.\n\n"
@@ -295,8 +253,88 @@ def send_welcome_email(user):
     )
 
 
+def send_friend_request_email(*, sender, receiver):
+    """Notify a user via email when someone sends them a WorkPilot friend request."""
+    if not sender or not receiver or not getattr(receiver, "email", None):
+        return False
+
+    try:
+        receiver_name = receiver.get_full_name() or receiver.email.split("@")[0]
+        sender_name = sender.get_full_name() or (
+            sender.email.split("@")[0] if getattr(sender, "email", None) else "Someone"
+        )
+        sender_email = getattr(sender, "email", "") or ""
+        frontend_url = getattr(settings, "FRONTEND_URL", "http://localhost:5173").rstrip("/")
+        action_url = f"{frontend_url}/friends?tab=requests"
+        subject = f"{sender_name} sent you a friend request on WorkPilot"
+        message_text = f"{sender_name} ({sender_email}) wants to connect with you on WorkPilot."
+
+        if _is_production_env():
+            return send_via_emailjs(
+                getattr(settings, "FRIEND_REQ_TEMP_ID", ""),
+                {
+                    "to_email": receiver.email,
+                    "email": receiver.email,
+                    "to_name": receiver_name,
+                    "name": receiver_name,
+                    "sender_name": sender_name,
+                    "from_name": sender_name,
+                    "sender_email": sender_email,
+                    "action_url": action_url,
+                    "subject": subject,
+                    "message": message_text,
+                },
+            )
+
+        text_body = (
+            f"Hi {receiver_name},\n\n"
+            f"{message_text}\n\n"
+            f"Review request: {action_url}\n\n"
+            "The WorkPilot Team"
+        )
+        body_html = f"""
+      <p style="margin:0 0 16px;color:#f8fafc;font-size:15px;">Hi <strong>{escape(receiver_name)}</strong>,</p>
+      <p style="margin:0 0 18px;">
+        <strong style="color:#f8fafc;">{escape(sender_name)}</strong>
+        (<span style="color:#38bdf8;">{escape(sender_email)}</span>) sent you a friend request on WorkPilot.
+      </p>
+      <div style="margin:22px 0 6px;">
+        <a href="{escape(action_url)}" style="display:inline-block;padding:12px 22px;border-radius:10px;background:linear-gradient(180deg,#ff7a00 0%,#ff5500 100%);color:#ffffff;font-weight:700;font-size:14px;text-decoration:none;">
+          View Friend Request
+        </a>
+      </div>
+    """
+        html_body = _render_email_shell(
+            heading="New Friend Request",
+            preheader=message_text,
+            body_html=body_html,
+            footer_note="You received this email because someone sent you a connection request on WorkPilot.",
+        )
+
+        return _send_templated_email(
+            subject=subject,
+            text_body=text_body,
+            html_body=html_body,
+            recipient_list=[receiver.email],
+            raise_on_error=False,
+        )
+    except Exception:
+        logger.exception(
+            "Unexpected error sending friend request email to user %s",
+            getattr(receiver, "id", None),
+        )
+        return False
+
+
 def send_workspace_invitation_email(*, invitation, raw_token, invited_by):
     """Send a workspace invitation email containing the invitation token to join."""
+    if _is_production_env():
+        logger.info(
+            "Skipping outbound SMTP workspace invitation email to %s in production (Render blocks SMTP ports).",
+            invitation.email,
+        )
+        return False
+
     workspace_name = invitation.workspace.name
     inviter_name = invited_by.get_full_name() or invited_by.email
     role_label = invitation.get_role_display()
@@ -379,6 +417,14 @@ def send_notification_email(
     if not recipient or not getattr(recipient, "email", None):
         return False
 
+    if _is_production_env():
+        logger.info(
+            "Skipping outbound SMTP notification email '%s' to %s in production (Render blocks SMTP ports).",
+            title,
+            recipient.email,
+        )
+        return False
+
     display_name = recipient.get_full_name() or recipient.email.split("@")[0]
     frontend_url = getattr(settings, "FRONTEND_URL", "http://localhost:5173").rstrip("/")
     clean_path = target_path if str(target_path or "").startswith("/") else f"/{target_path}"
@@ -440,5 +486,3 @@ def send_notification_email(
         recipient_list=[recipient.email],
         raise_on_error=False,
     )
-
-

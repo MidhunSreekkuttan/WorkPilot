@@ -47,6 +47,7 @@ _django_env = _clean_env_item(_get_env("DJANGO_ENV")).lower()
 _is_render = _clean_env_item(_get_env("RENDER")).lower() == "true"
 is_dev = _django_env == "development"
 IS_DEV = is_dev
+IS_PRODUCTION = _django_env == "production"
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = _clean_env_item(
@@ -254,26 +255,6 @@ _EMAIL_USER = _clean_env_item(_get_env("EMAIL_USER", ""))
 _EMAIL_APP_PASSWORD = _clean_env_item(_get_env("EMAIL_APP_PASSWORD", "")).replace(" ", "")
 _EMAIL_PORT = int(_clean_env_item(_get_env("EMAIL_PORT", "465")) or "465")
 
-EMAIL_PROVIDER = _clean_env_item(_get_env("EMAIL_PROVIDER", "")).lower()
-BREVO_API_KEY = _clean_env_item(_get_env("BREVO_API_KEY", ""))
-RESEND_API_KEY = _clean_env_item(_get_env("RESEND_API_KEY", ""))
-
-_explicit_from_email = _clean_env_item(
-    _get_env("DEFAULT_FROM_EMAIL")
-    or _get_env("BREVO_FROM_EMAIL")
-    or _get_env("RESEND_FROM_EMAIL")
-)
-_from_candidate = _explicit_from_email or _EMAIL_USER
-if not _from_candidate and RESEND_API_KEY:
-    _from_candidate = "onboarding@resend.dev"
-
-if _from_candidate:
-    DEFAULT_FROM_EMAIL = (
-        _from_candidate if "<" in _from_candidate else f"WorkPilot <{_from_candidate}>"
-    )
-else:
-    DEFAULT_FROM_EMAIL = "WorkPilot <noreply@workpilot.local>"
-
 if _EMAIL_USER and _EMAIL_APP_PASSWORD:
     MAILERS = {
         "default": {
@@ -289,12 +270,21 @@ if _EMAIL_USER and _EMAIL_APP_PASSWORD:
             },
         },
     }
+    DEFAULT_FROM_EMAIL = f"WorkPilot <{_EMAIL_USER}>"
 else:
     MAILERS = {
         "default": {
             "BACKEND": "django.core.mail.backends.console.EmailBackend",
         },
     }
+    DEFAULT_FROM_EMAIL = "WorkPilot <noreply@workpilot.local>"
+
+# EmailJS HTTP API settings (used only when DJANGO_ENV=production)
+EMAILJS_SERVICE_ID = _clean_env_item(_get_env("EMAILJS_SERVICE_ID", ""))
+EMAILJS_PUBLIC_KEY = _clean_env_item(_get_env("EMAILJS_PUBLIC_KEY", ""))
+EMAILJS_PRIVATE_KEY = _clean_env_item(_get_env("EMAILJS_PRIVATE_KEY", ""))
+WELCOME_MAIL_TEMP_ID = _clean_env_item(_get_env("WELCOME_MAIL_TEMP_ID", ""))
+FRIEND_REQ_TEMP_ID = _clean_env_item(_get_env("FRIEND_REQ_TEMP_ID", ""))
 
 
 # Realtime Socket.IO bridge settings

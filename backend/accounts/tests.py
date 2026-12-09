@@ -152,6 +152,70 @@ class AccountWelcomeEmailTests(APITestCase):
         self.assertFalse(response.json()["welcome_email_sent"])
         self.assertTrue(User.objects.filter(email="sam@workpilot.dev").exists())
 
+    @override_settings(
+        IS_PRODUCTION=True,
+        EMAILJS_SERVICE_ID="service_wp",
+        EMAILJS_PUBLIC_KEY="pub_key",
+        EMAILJS_PRIVATE_KEY="priv_key",
+        WELCOME_MAIL_TEMP_ID="tpl_welcome",
+        FRIEND_REQ_TEMP_ID="tpl_friend",
+        FRONTEND_URL="https://work-pilot-topaz.vercel.app",
+    )
+    @patch("backend.emails.http_requests.post")
+    def test_production_routes_welcome_and_friend_emails_to_emailjs_only(self, mock_post):
+        mock_post.return_value = MagicMock(status_code=200, text="OK")
+        with patch("backend.emails.EmailMultiAlternatives.send") as mock_smtp:
+            resp = self.client.post(
+                self.signup_url,
+                data={
+                    "full_name": "Elena Vance",
+                    "email": "elena@workpilot.dev",
+                    "password": "StrongPassword123!",
+                },
+                format="json",
+            )
+            self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+            self.assertTrue(resp.json()["welcome_email_sent"])
+            mock_smtp.assert_not_called()
+
+        mock_post.assert_called_once()
+        args, kwargs = mock_post.call_args
+        self.assertEqual(args[0], "https://api.emailjs.com/api/v1.0/email/send")
+        self.assertEqual(kwargs["json"]["service_id"], "service_wp")
+        self.assertEqual(kwargs["json"]["template_id"], "tpl_welcome")
+        self.assertEqual(kwargs["json"]["user_id"], "pub_key")
+        self.assertEqual(kwargs["json"]["accessToken"], "priv_key")
+        self.assertEqual(kwargs["json"]["template_params"]["to_email"], "elena@workpilot.dev")
+        self.assertEqual(kwargs["json"]["template_params"]["to_name"], "Elena Vance")
+        self.assertEqual(
+            kwargs["json"]["template_params"]["app_url"],
+            "https://work-pilot-topaz.vercel.app/work-space",
+        )
+
+    @override_settings(
+        IS_PRODUCTION=True,
+        EMAILJS_SERVICE_ID="service_wp",
+        EMAILJS_PUBLIC_KEY="pub_key",
+        EMAILJS_PRIVATE_KEY="priv_key",
+        WELCOME_MAIL_TEMP_ID="tpl_welcome",
+    )
+    @patch("backend.emails.http_requests.post")
+    def test_signup_succeeds_even_if_emailjs_fails_in_production(self, mock_post):
+        mock_post.return_value = MagicMock(status_code=500, text="EmailJS error")
+        with self.assertLogs("backend.emails", level="ERROR"):
+            resp = self.client.post(
+                self.signup_url,
+                data={
+                    "full_name": "Noah Patel",
+                    "email": "noah@workpilot.dev",
+                    "password": "StrongPassword123!",
+                },
+                format="json",
+            )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertFalse(resp.json()["welcome_email_sent"])
+        self.assertTrue(User.objects.filter(email="noah@workpilot.dev").exists())
+
 
 class AccountSettingsAPITests(APITestCase):
     def setUp(self):
