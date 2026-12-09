@@ -484,7 +484,7 @@ class WorkspaceInvitationCreateView(APIView):
             metadata={"role": role},
         )
 
-        send_workspace_invitation_email(
+        email_sent = send_workspace_invitation_email(
             invitation=invitation,
             raw_token=raw_token,
             invited_by=request.user,
@@ -525,7 +525,7 @@ class WorkspaceInvitationCreateView(APIView):
         )
 
         data = WorkspaceInvitationSerializer(invitation).data
-        data["email_sent"] = True
+        data["email_sent"] = bool(email_sent)
         data["invited_user_id"] = str(invited_user.id) if invited_user else None
 
         # Also include raw token in DEBUG mode for local development convenience.

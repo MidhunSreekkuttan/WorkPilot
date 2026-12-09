@@ -7,6 +7,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
+from backend.emails import send_friend_request_email
 from notifications.models import Notification
 from notifications.realtime import (
     emit_realtime_batch,
@@ -328,6 +329,7 @@ def send_friend_request(*, sender, receiver, require_shared_workspace=False):
         data={"sender_id": str(sender.id), "request_id": str(friend_request.id)},
     )
     _emit_friend_request_created(friend_request)
+    send_friend_request_email(sender=sender, receiver=receiver)
 
     return friend_request, {
         "created": True,
